@@ -185,11 +185,13 @@ async function fits(page, id) {
       await d.page.click("#solo-card .s-primary");
       // A voice on the mic: minutes later, still not hosting.
       ok(await until(async () => (await solo(d.page)).mic, 8000), "the mic level meter starts");
-      await wait(3000);
+      const dbg = () => d.page.evaluate(() => window.RosinBrain.solo.state().dbg);
+      const hits0 = (await dbg()).hits;
+      await until(async () => (await dbg()).hits > hits0, 12000);
       const heard = await d.page.evaluate(() => Date.now() - window.RosinBrain.solo.state().lastVoice);
       ok(heard < 4000, "the meter hears the voice on the mic", String(heard) + " " + JSON.stringify(await d.page.evaluate(() => window.RosinBrain.solo.state().dbg)));
       for (let i = 0; i < 15; i++) { await skip(d.page, 20000); await wait(2000); }   // five minutes, in steps
-      ok(!(await solo(d.page)).on, "with a voice on the mic, five minutes on, Rosin doesn't take over", JSON.stringify(await solo(d.page)));
+      ok(!(await solo(d.page)).on, "with a voice on the mic, five minutes on, Rosin doesn't take over", JSON.stringify(await solo(d.page)) + " " + JSON.stringify(await dbg()));
       first = false;
     } else {
       await d.page.click("#solo .s-primary").catch(async () => { await openSolo(d.page); await d.page.click("#solo .s-primary"); });

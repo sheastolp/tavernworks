@@ -36,7 +36,7 @@
   // The device that answers chat is the one that decides by itself (the others follow "Take over now" only).
   const answering = () => tw().on && (!H.answerHere || H.answerHere()) && !H.holdChat?.();
   const watching = () => S.auto && !OBSVIEW && answering();
-  const det = { lastVoice: Date.now(), loud: [], mic: null, micStarting: false, micErr: "", micId: null, obsMuted: null, obsMutedAt: 0, obsIgnore: false, obsInputs: null, obsTried: 0, dbg: { ticks: 0, suspended: 0, busy: 0, rms: 0, rmsMax: 0, floor: 0, ctx: "" } };
+  const det = { lastVoice: Date.now(), loud: [], mic: null, micStarting: false, micErr: "", micId: null, obsMuted: null, obsMutedAt: 0, obsIgnore: false, obsInputs: null, obsTried: 0, dbg: { ticks: 0, suspended: 0, busy: 0, ignored: 0, loud: 0, hits: 0, rms: 0, rmsMax: 0, floor: 0, ctx: "" } };
   let hosting = false, since = 0, why = "";
 
   // The mic: only how loud it is, a few times a second. Rosin's own voice doesn't count (it waits while Rosin talks).
@@ -78,7 +78,7 @@
     if (m.ctx.state === "suspended") { g.suspended++; m.ctx.resume().catch(() => {}); return; }
     const now = Date.now();
     if (H.busy()) { g.busy++; ignoreUntil = now + 1500; det.loud = []; return; }
-    if (now < ignoreUntil) return;
+    if (now < ignoreUntil) { g.ignored++; return; }
     m.an.getFloatTimeDomainData(m.buf);
     let sum = 0; for (let i = 0; i < m.buf.length; i++) sum += m.buf[i] * m.buf[i];
     const rms = Math.sqrt(sum / m.buf.length);
@@ -88,8 +88,9 @@
     m.floor = rms < m.floor ? m.floor * 0.7 + rms * 0.3 : m.floor * 0.995 + rms * 0.005;
     const loud = rms > Math.max(0.012, Math.min(0.08, m.floor * 2.5));
     if (!loud) return;
+    g.loud++;
     det.loud = det.loud.filter((t) => now - t < 3 * SEC); det.loud.push(now);
-    if (det.loud.length >= 6) { det.lastVoice = now; det.loud = []; }
+    if (det.loud.length >= 6) { g.hits++; det.lastVoice = now; det.loud = []; }
   }
   // Browsers only open the mic after a tap; the apps can open it at once.
   const inApp = /RosinApp|Electron/.test(navigator.userAgent) || /[?&]app=/.test(location.search);
