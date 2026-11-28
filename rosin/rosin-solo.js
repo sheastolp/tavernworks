@@ -225,7 +225,9 @@
   // What rosin-web.js asks.
   H.solo.on = () => hosting;
   H.solo.pace = () => [0.75, 1.75];   // minutes of quiet before small talk, while hosting alone
-  H.solo.note = () => "Sheamus is muted or away from the mic right now, so you're hosting the stream on your own: keep it flowing and talk to chat yourself; if anyone asks for him, he'll be back soon";
+  // Chat already heard he stepped away (the one line when Rosin takes over), so the note says to leave it there:
+  // host as usual, and talk about him being away only when someone asks for him.
+  H.solo.note = () => "you're hosting the stream on your own right now: keep it flowing and talk with chat yourself, as usual. Chat already knows Sheamus stepped away, so don't bring that up; only if someone asks for him, say he'll be back soon";
   let lastAway = 0;
   H.chatterTopics.push(() => {
     if (!hosting) return [];
@@ -238,7 +240,8 @@
     ];
     const song = (() => { try { return window.RosinMusic?.now?.(); } catch { return null; } })();
     if (song && song.playing && song.title) t.push(`say one quick thing about the song that's on, "${clean(song.title, 80)}"${song.by ? " by " + clean(song.by, 60) : ""}, and ask chat what they think of it`);
-    if (Date.now() - lastAway > 10 * MIN && Date.now() - since > 5 * MIN) { lastAway = Date.now(); t.push("let chat know in a light way that Sheamus will be back soon and you're keeping his seat warm"); }
+    // A light "he'll be back" only on a long stretch: not before 20 minutes, then at most once every half hour.
+    if (Date.now() - since > 20 * MIN && Date.now() - Math.max(lastAway, since) > 30 * MIN) { lastAway = Date.now(); t.push("let chat know in a light way that Sheamus will be back soon"); }
     return [...t, ...t];   // weighed over the everyday topics
   });
 

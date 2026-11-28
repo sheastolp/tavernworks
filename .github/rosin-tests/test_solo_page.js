@@ -155,6 +155,7 @@ async function fits(page, id) {
     ok(await until(() => asks.some((a) => /stepped away from the mic/.test(lastUser(a))), 15000), `${s.name}: Rosin tells chat it has the stream`);
     const hand = asks.find((a) => /stepped away from the mic/.test(lastUser(a))) || { messages: [] };
     ok(/hosting the stream on your own/.test(lastUser(hand)), "the solo note rides in the turn note", lastUser(hand).slice(0, 300));
+    ok(/don't bring that up; only if someone asks for him/.test(lastUser(hand)) && !/muted or away/.test(lastUser(hand)), "the solo note tells Rosin not to keep mentioning he's away");
     ok(!/hosting the stream on your own/.test(hand.messages[0]?.content || ""), "the system prompt doesn't change (the laptop's cache stays warm)");
     if (first) {
       await wait(6000);
