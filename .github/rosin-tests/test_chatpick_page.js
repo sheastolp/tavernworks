@@ -1,6 +1,7 @@
 // Rosin in Chrome with a fake Twitch chat and a fake model: it lets "lol" go by, answers the question, follows a viewer's
 // follow-up without the name inside the 90 s wait, gives a quick burst one answer with the earlier lines as context,
-// and ⋯ → Twitch says who it's talking with, at phone, Legion Go 2 and PC sizes.
+// and ⋯ → Twitch says who it's talking with, at phone, Legion Go 2 and PC sizes. Viewers' game answers (sudoku moves)
+// are summed up in one line instead of each read out.
 // Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_chatpick_page.js
 const { chromium } = require("playwright");
 const SHOTS = process.env.SHOTS;
@@ -156,6 +157,30 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
       const b = asks[asks.length - 1];
       ok(b.messages.some((m) => m.role === "user" && /Bo: what game is this/.test(m.content)), "Bo's earlier line is still in view", lastUser(b));
     }
+    await d.ctx.close();
+  }
+  // A game in chat: sudoku moves from several viewers are summed up in one short line, never read out one by one,
+  // while normal chat still gets answered. A bot's moves don't count.
+  for (const s of sizes) {
+    const tw = fakeTwitch(), asks = [];
+    const d = await device(browser, { ...s, twitch: tw, asks, seed: {} });
+    await until(() => d.page.evaluate(() => window.RosinBrain._hooks.twitchStatus().state === "watching"));
+    const moves = [["Amy", "B7 4"], ["Bo", "b7 5"], ["Cy", "c3 1"], ["Amy", "d4 2, e5 6"], ["Dee", "A1A3?67"], ["Eve", "f6=3"],
+      ["Bo", "g2 8"], ["Amy", "h1 9"], ["Nightbot", "i9 1"], ["Cy", "a2 7"]];
+    for (const [u, t] of moves) { tw.say(u, t); await wait(150); }
+    tw.say("Fin", "how long have you been streaming today?");
+    ok(await until(() => asks.some((b) => /Fin: how long have you been streaming/.test(lastUser(b))), 15000), `${s.name}: normal chat is still answered during a game`);
+    ok(await until(() => asks.some((b) => /\[Twitch chat game\]/.test(lastUser(b))), 45000), `${s.name}: the game gets one summary`, asks.map(lastUser).join(" || "));
+    await wait(1500);
+    const all = asks.map(lastUser).join("\n");
+    ok(!moves.some(([u, t]) => all.includes(`${u}: ${t}`)), `${s.name}: no move is read out by itself`, all);
+    const g = asks.find((b) => /\[Twitch chat game\]/.test(lastUser(b)));
+    ok(g && /5 viewers played 8 sudoku moves and 1 pencil note/.test(lastUser(g)) && /Amy 4/.test(lastUser(g)), `${s.name}: the summary counts players and moves (not the bot's)`, g && lastUser(g));
+    ok(g && /sum it up in one short, cheerful line/.test(lastUser(g)), `${s.name}: the model is told to sum it up, not read it out`);
+    ok(asks.filter((b) => /\[Twitch chat game\]/.test(lastUser(b))).length === 1, `${s.name}: just one summary for the round`);
+    const shown = await d.page.evaluate(() => window.RosinBrain._hooks.history().filter((m) => m.role === "user").map((m) => m.content).join(" "));
+    ok(!/sum it up/.test(shown), `${s.name}: the note for the model isn't shown in the chat history`);
+    if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/chatgame-${s.name.replace(/\W+/g, "-")}.png` });
     await d.ctx.close();
   }
   await browser.close();

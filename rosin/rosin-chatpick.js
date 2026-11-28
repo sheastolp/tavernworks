@@ -10,6 +10,10 @@
  *
  * Answer everyone (mode "all", the default): nothing but bots, commands and spam is skipped. batch() hands a busy
  * chat over a few viewers at a time, longest-waiting first, so every viewer gets an answer and nobody is dropped.
+ *
+ * Game answers: lines that are only sudoku moves or pencil notes ("B7 4", "b74", "A1A3?67"), and lone guesses (a number,
+ * or A to D) once two viewers are guessing, aren't read out one by one. They're tallied, and every half a minute or so
+ * Rosin gets one short summary to cheer (how many played, who played most, a cell several went for).
  */
 (function (root) {
   "use strict";
@@ -38,6 +42,23 @@
     const at = /^@([\w]{2,25})\b/.exec(String(line.text || "").trim());
     if (at) return at[1].toLowerCase();
     return line.replyTo || "";
+  }
+
+  // ---------- game answers ----------
+  // Sudoku moves and pencil notes, as the stream's sudoku takes them (spaces, "=", ":" or "-" allowed, up to a few a line).
+  const MOVE_RX = /^(?:[a-i][1-9])+(?:[=:\-]?[1-9]|\?-?[1-9x]*)(?:[,;]?(?:[a-i][1-9])+(?:[=:\-]?[1-9]|\?-?[1-9x]*))*[,;.!]?$/;
+  const ONE_MOVE = /([a-i])([1-9])[=:\-]?([1-9])(?![0-9])/g;
+  const GUESS_RX = /^(?:#?\d{1,4}|[a-d])[.!]?$/i;
+  const GAME_WAIT = 25000, GAME_QUIET = 5000, GAME_MAX_WAIT = 60000, GUESS_MS = 30000, GAME_ON_MS = 2 * 60000;
+  function gameKind(text) {
+    const raw = String(text || "").trim();
+    const t = raw.toLowerCase().replace(/\s+/g, "");
+    if (t.length && t.length <= 120 && MOVE_RX.test(t)) {
+      const moves = [...t.matchAll(ONE_MOVE)].map((m) => ({ cell: m[1].toUpperCase() + m[2], n: +m[3] }));
+      return { kind: "sudoku", moves, notes: /\?/.test(t) };
+    }
+    if (raw.length <= 6 && GUESS_RX.test(raw)) return { kind: "guess", answer: raw.replace(/[#.!]/g, "").toUpperCase() };
+    return null;
   }
 
   function create(opts = {}) {
@@ -179,15 +200,76 @@
 
     // Who Rosin is talking with right now, newest first (for ⋯ → Twitch).
     function talking(t = now()) { prune(t); return [...convos.values()].filter((c) => c.until > t).sort((a, b) => b.lastAnswerAt - a.lastAnswerAt).map((c) => c.user); }
-    function reset() { convos.clear(); log.length = 0; }
+    function reset() { convos.clear(); log.length = 0; game.lines.length = 0; game.guesses.length = 0; game.guessOn = 0; game.sudokuAt = 0; }
 
-    return { heard, score, choose, batch, gather, context, answered, talking, reset, inConvo };
+    // ---------- game answers: tally them, then one summary ----------
+    const game = { lines: [], guesses: [], guessOn: 0, sudokuAt: 0 };
+    // A chat line that's a game answer: kept for the summary, and it isn't answered by itself. Returns null for normal
+    // chat, or { pulled } with the ids of earlier lone guesses (still waiting to be answered) that now count as game too.
+    function gameLine(line, t = now()) {
+      const g = gameKind(line?.text);
+      if (!g || !line?.login) return null;
+      if (g.kind === "sudoku") {
+        game.sudokuAt = t;
+        game.lines.push({ login: line.login, user: line.user, t, kind: "sudoku", moves: g.moves, notes: g.notes && !g.moves.length });
+        if (game.lines.length > 300) game.lines.shift();
+        return { pulled: [] };
+      }
+      // A lone number or letter: a guess only once a second viewer is guessing too (or a guessing game is on).
+      game.guesses = game.guesses.filter((x) => t - x.t < GUESS_MS);
+      const entry = { login: line.login, user: line.user, t, kind: "guess", answer: g.answer, id: line.id };
+      const others = game.guesses.filter((x) => x.login !== line.login);
+      game.guesses.push(entry);
+      if (t >= game.guessOn && !others.length) return null;
+      game.guessOn = t + GAME_ON_MS;
+      const pulled = [];
+      for (const x of game.guesses) if (!game.lines.includes(x)) { game.lines.push(x); if (x !== entry && x.id) pulled.push(x.id); }
+      if (game.lines.length > 300) game.lines.shift();
+      return { pulled };
+    }
+    // Ready to sum up: the first answer has waited a while and chat has paused (or it's waited long enough anyway).
+    function gameSummary(t = now()) {
+      while (game.lines.length && t - game.lines[0].t > 3 * GAME_MAX_WAIT) game.lines.shift();   // too old to cheer about
+      if (!game.lines.length) return null;
+      const first = game.lines[0].t, last = game.lines[game.lines.length - 1].t;
+      if (!((t - first >= GAME_WAIT && t - last >= GAME_QUIET) || t - first >= GAME_MAX_WAIT)) return { wait: true };
+      const lines = game.lines.splice(0);
+      const people = new Map();
+      for (const l of lines) { const p = people.get(l.login) || { user: l.user, moves: 0, notes: 0, guesses: [] }; people.set(l.login, p);
+        if (l.kind === "sudoku") { p.moves += l.moves.length; if (l.notes) p.notes++; } else p.guesses.push(l.answer); p.user = l.user; }
+      const list = [...people.values()];
+      const sudokuMoves = list.reduce((a, p) => a + p.moves, 0), noteLines = list.reduce((a, p) => a + p.notes, 0);
+      const guesses = list.flatMap((p) => p.guesses);
+      const parts = [];
+      if (sudokuMoves || noteLines) {
+        const players = list.filter((p) => p.moves || p.notes).sort((a, b) => b.moves - a.moves);
+        parts.push(`${players.length} viewer${players.length === 1 ? "" : "s"} played ${sudokuMoves} sudoku move${sudokuMoves === 1 ? "" : "s"}`
+          + (noteLines ? ` and ${noteLines} pencil note${noteLines === 1 ? "" : "s"}` : "")
+          + `: ${players.slice(0, 5).map((p) => `${p.user} ${p.moves}`).join(", ")}${players.length > 5 ? `, and ${players.length - 5} more` : ""}`);
+        const cells = new Map();
+        for (const l of lines) if (l.kind === "sudoku") for (const m of l.moves) { const c = cells.get(m.cell) || new Map(); c.set(l.user, m.n); cells.set(m.cell, c); }
+        const busy = [...cells].filter(([, c]) => c.size >= 2).sort((a, b) => b[1].size - a[1].size)[0];
+        if (busy) { const nums = new Set(busy[1].values());
+          parts.push(`${busy[1].size} went for ${busy[0]}${nums.size > 1 ? " with different numbers" : ` and all said ${[...nums][0]}`}`); }
+      }
+      if (guesses.length) {
+        const count = new Map(); for (const g of guesses) count.set(g, (count.get(g) || 0) + 1);
+        const top = [...count].sort((a, b) => b[1] - a[1]);
+        const guessers = list.filter((p) => p.guesses.length).length;
+        parts.push(`${guessers} viewer${guessers === 1 ? "" : "s"} guessed ${guesses.length} time${guesses.length === 1 ? "" : "s"}`
+          + (top[0][1] >= 2 ? `, most often ${top[0][0]} (${top[0][1]} times)` : `: ${top.slice(0, 5).map(([g]) => g).join(", ")}`));
+      }
+      return { text: parts.join("; ") + ".", users: list.map((p) => p.user), lines: lines.length, t };
+    }
+    const gameWaiting = () => game.lines.length;
+
+    return { heard, score, choose, batch, gather, context, answered, talking, reset, inConvo, gameLine, gameSummary, gameWaiting };
   }
 
   const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  const api = { create, isReaction, MIN_SCORE, CONVO_MS };
+  const api = { create, isReaction, gameKind, MIN_SCORE, CONVO_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.RosinChatPick = api;
 })(typeof window !== "undefined" ? window : globalThis);

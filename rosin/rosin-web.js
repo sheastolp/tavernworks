@@ -1233,6 +1233,12 @@
           const seen = { kind: "chat", id: tags.id, login, user: tags["display-name"] || login, text: msg, tags, badges, bot: BOTS.has(login), flagged: false };
           window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: seen }));
           tw.seen++; tw.lastMsg = { user: seen.user, text: msg.slice(0, 200), at: Date.now() }; twEvent();
+          // A game answer ("B7 4", or a lone guess once a few viewers are guessing) is tallied for one short summary,
+          // never answered by itself. Rosin's own account and bots don't count (Rosin playing along posts as itself).
+          if (!BOTS.has(login) && !extraBots.has(login)) {
+            const gl = pick.gameLine({ id: tags.id, login, user: tags["display-name"] || login, text: msg });
+            if (gl) { if (gl.pulled.length) tw.pending = tw.pending.filter((p) => !gl.pulled.includes(p.id)); continue; }
+          }
           if (seen.flagged || twitchSkip(login, msg, tags)) continue;
           // A Twitch reply starts with "@whoever": that's in the reply tags, so it comes off the text.
           const replyTo = (tags["reply-parent-user-login"] || "").toLowerCase();
@@ -1290,9 +1296,22 @@
     if (now - tw.lastSent < chatGap()) return;
     // Answering everyone keeps lines waiting up to five minutes; the other modes let a line go after a minute.
     tw.pending = tw.pending.filter((p) => now - p.t < (chatMode() === "all" ? 300000 : 60000));
+    // Viewers playing a game in chat: one short summary now and then, never each move read out.
+    const game = chatMode() === "mention" ? null : pick.gameSummary(now);
+    const gameReady = game && !game.wait ? game : null;
+    const gameNote = "(Viewers are playing a game in chat. Don't read their answers out one by one: sum it up in one short, cheerful line, "
+      + "like how many played and who played most. You can't tell which answers were right, so don't say.)";
+    const gameAsk = async () => {
+      tw.lastSent = now; tw.sinceAnswer = 0;
+      const text = `[Twitch chat game] ${gameReady.text}`;
+      await ask(text, { fromChat: true, who: "Chat game (Twitch)", chat: { user: "", users: gameReady.users, text: text.slice(0, 400), game: true }, context: gameNote });
+      await whenQuiet();
+      tw.lastSent = Date.now();
+    };
     if (chatMode() === "all") {
       const viewers = new Set(tw.pending.map((p) => p.login)).size;
       const groups = pick.batch(tw.pending, { max: Math.min(8, Math.max(4, viewers)), t: now });
+      if ((!groups || groups.wait) && gameReady) return gameAsk();
       if (!groups || groups.wait) return;
       const drop = groups.flatMap((g) => g.drop);
       tw.pending = tw.pending.filter((p) => !drop.includes(p));
@@ -1302,14 +1321,16 @@
       const inView = (u) => history.slice(-8).some((m) => m.role === "user" && String(m.who || "").replace(/ \(Twitch\)$/, "").split(", ").includes(u));
       const notes = groups.map((g) => pick.context(g.line, g.earlier, { seen: inView(g.line.user), t: now })).filter(Boolean);
       if (groups.length > 1) notes.push(`(${groups.length} viewers at once: answer each of them by name, a short line each, in one reply.)`);
-      const text = groups.map((g) => `[Twitch chat] ${g.line.user}: ${g.line.text}`).join("\n");
-      const chat = groups.length === 1 ? { ...groups[0].line, earlier: groups[0].earlier, groups }
+      if (gameReady) notes.push(gameNote);
+      const text = groups.map((g) => `[Twitch chat] ${g.line.user}: ${g.line.text}`).join("\n") + (gameReady ? `\n[Twitch chat game] ${gameReady.text}` : "");
+      const chat = groups.length === 1 && !gameReady ? { ...groups[0].line, earlier: groups[0].earlier, groups }
         : { user: "", users: names, text: text.slice(0, 400), groups };
       await ask(text, { fromChat: true, who: names.join(", ") + " (Twitch)", chat, context: notes.join("\n") });
       await whenQuiet();
       tw.lastSent = Date.now();
       return;
     }
+    if (gameReady) return gameAsk();
     if (chatMode() === "every" && tw.sinceAnswer < chatEvery() && !tw.pending.some((p) => p.convo || p.direct)) return;
     // A viewer talking with Rosin, or naming it, doesn't wait out the 90 seconds; a hello or a question beats "lol".
     const best = pick.choose(tw.pending, { lastUser: tw.lastUser, cooldown: tw.userCooldown, t: now });
