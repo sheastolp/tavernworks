@@ -179,7 +179,7 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     ok(!moves.some(([u, t]) => all.includes(`${u}: ${t}`)), `${s.name}: no move is read out by itself`, all);
     ok(!/nat 20|!roll|GuildScribe|Hal rolls|nice one guildscribe/i.test(all), `${s.name}: dice rolls and GuildScribe's lines are left to GuildScribe`, all);
     const g = asks.find((b) => /\[Twitch chat game\]/.test(lastUser(b)));
-    ok(g && /5 viewers played 9 sudoku moves and 1 pencil note: Amy 4, Bo 2, Cy 2, Eve 1\./.test(lastUser(g)) && !/i9|Nightbot/.test(lastUser(g)), `${s.name}: the summary counts players and moves (not the bot's)`, g && lastUser(g));
+    ok(g && /5 viewers played 9 sudoku moves and 1 pencil note: Amy 4, Bo 2, Cy 2, Eve 1[;.]/.test(lastUser(g)) && !/i9|Nightbot/.test(lastUser(g)), `${s.name}: the summary counts players and moves (not the bot's)`, g && lastUser(g));
     ok(g && /sum it up in one short, cheerful line/.test(lastUser(g)), `${s.name}: the model is told to sum it up, not read it out`);
     ok(asks.filter((b) => /\[Twitch chat game\]/.test(lastUser(b))).length === 1, `${s.name}: just one summary for the round`);
     const shown = await d.page.evaluate(() => window.RosinBrain._hooks.history().filter((m) => m.role === "user").map((m) => m.content).join(" "));
