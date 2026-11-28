@@ -135,6 +135,7 @@ for (const [t, k] of [["B7 4", "sudoku"], ["b74", "sudoku"], ["B7=4", "sudoku"],
 for (const t of ["B7 4 lol nice", "hello", "what about B7?", "gg", "be", "bro", "dad", "good game", "up for it?", "lol"]) ok(!P.gameKind(t), `"${t}" is normal chat`, JSON.stringify(P.gameKind(t)));
 // Dice are GuildScribe's.
 for (const t of ["!roll 2d6", "roll", "roll for initiative", "rolled a 17", "rolled a nat 20", "nat 20 lets go", "2d6+3", "d20", "crit fail lmao"]) ok(P.isDice(t), `"${t}" is a dice roll`);
+ok(P.gameKind("d4 2, e5 6")?.kind === "sudoku" && P.gameKind("d4 2, e5 6").moves.length === 2, "a sudoku move on D4 stays a move, not a die");
 for (const t of ["I rolled my eyes", "rolling down the hill", "r u ok", "dad", "B7 4", "random thought"]) ok(!P.isDice(t), `"${t}" isn't a dice roll`);
 const gp = P.create({ now: clock });
 T += 1000;
