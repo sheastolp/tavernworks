@@ -7,6 +7,9 @@
  * A conversation: once Rosin answers a viewer, it keeps the last few lines of that exchange (theirs and its own) for
  * a few minutes, lets their follow-ups past the per-viewer wait, and sends the recent lines with the next answer as
  * context. A viewer who sends a few lines in a row gets one answer to all of them.
+ *
+ * Answer everyone (mode "all", the default): nothing but bots, commands and spam is skipped. batch() hands a busy
+ * chat over a few viewers at a time, longest-waiting first, so every viewer gets an answer and nobody is dropped.
  */
 (function (root) {
   "use strict";
