@@ -8,16 +8,58 @@ const FACES = ["normal", "happy", "laugh", "surprise", "anger", "confused", "sto
 const gaze = document.getElementById("gaze"), gazeImg = gaze.querySelector("img"), turn = document.getElementById("turn");
 const OPEN_EYES = ["normal", "surprise", "anger", "confused"];
 
-// ---------- Rosin turns toward the middle of the screen, from wherever it sits ----------
-let facingLeft = false;
+// ---------- Rosin looks toward the middle of the screen, from wherever it sits ----------
+// Rosin faces straight ahead; only its eye and a slight tilt follow the middle of the screen.
 api.onGaze((g) => {
   const x = Math.max(-1, Math.min(1, Number(g && g.x) || 0)), y = Math.max(-1, Math.min(1, Number(g && g.y) || 0));
-  // The drawing faces right (its eye is right of the middle), so on the right of the screen Rosin is mirrored to face
-  // left. In between the two marks it keeps facing the same way, so it doesn't flap while dragged across the middle.
-  if (x < -0.08) facingLeft = true; else if (x > 0.08) facingLeft = false;
-  // The eye moves before the mirroring, so across is the other way round while Rosin faces left.
-  gazeImg.style.transform = `translate(${((facingLeft ? -x : x) * 3.7).toFixed(2)}px, ${(y * 2.7).toFixed(2)}px)`;
-  turn.style.transform = `rotateY(${(x * 24).toFixed(1)}deg) rotateX(${(-y * 14).toFixed(1)}deg) scaleX(${facingLeft ? -1 : 1})`;
+  gazeImg.style.transform = `translate(${(x * 3.7).toFixed(2)}px, ${(y * 2.7).toFixed(2)}px)`;
+  turn.style.transform = `perspective(600px) rotateY(${(x * 14).toFixed(1)}deg) rotateX(${(-y * 10).toFixed(1)}deg)`;
+});
+
+// ---------- the song from Spotify: the crystals' glow and the music bar ----------
+const music = document.getElementById("music"), song = document.getElementById("song");
+const bPlay = document.getElementById("b-play"), bLike = document.getElementById("b-like");
+const PAUSED_SHOW_MS = 5 * 60 * 1000;
+let tune = null, pausedAt = 0, barHidden = false, barTimer = null, lastKey = "";
+function showMusic(m) {
+  tune = m && m.title ? m : null;
+  const root = document.documentElement.style;
+  if (!tune) {
+    root.setProperty("--song-on", "0"); document.documentElement.classList.remove("song-playing");
+    music.classList.remove("on"); return;
+  }
+  const color = tune.color || "#c9a0ff";
+  root.setProperty("--song", tune.liked ? "#ffbf3f" : color);
+  root.setProperty("--bar-edge", tune.liked ? "#ffbf3f" : color);
+  root.setProperty("--song-on", tune.playing ? "1" : "0.45");
+  document.documentElement.classList.toggle("song-playing", !!tune.playing);
+  const key = tune.title + "\n" + tune.by;
+  if (key !== lastKey) { lastKey = key; barHidden = false; }   // a new song brings the bar back
+  if (tune.playing) pausedAt = 0; else if (!pausedAt) pausedAt = Date.now();
+  song.textContent = tune.by ? `${tune.title} · ${tune.by}` : tune.title;
+  bPlay.textContent = tune.playing ? "⏸" : "▶";
+  bPlay.title = bPlay.ariaLabel = tune.playing ? "Pause" : "Play";
+  bLike.textContent = tune.liked ? "♥" : "♡";
+  bLike.classList.toggle("liked", !!tune.liked);
+  bLike.title = bLike.ariaLabel = tune.liked ? "In your Liked Songs" : "Save to Liked Songs";
+  bLike.disabled = !tune.canLike && !tune.liked;
+  placeBar();
+}
+function placeBar() {
+  clearTimeout(barTimer); barTimer = null;
+  const fresh = tune && (tune.playing || Date.now() - pausedAt < PAUSED_SHOW_MS);
+  music.classList.toggle("on", !!(fresh && !barHidden));
+  if (tune && !tune.playing && fresh) barTimer = setTimeout(placeBar, PAUSED_SHOW_MS - (Date.now() - pausedAt) + 50);
+}
+api.onMusicToggle(() => { barHidden = music.classList.contains("on"); if (!barHidden) pausedAt = tune && !tune.playing ? Date.now() : 0; placeBar(); });
+music.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-cmd]");
+  if (!b || b.disabled || !tune) return;
+  const cmd = b.dataset.cmd;
+  // Show the change at once; the app's next update sets the truth.
+  if (cmd === "toggle") showMusic({ ...tune, playing: !tune.playing });
+  else if (cmd === "like" && !tune.liked) showMusic({ ...tune, liked: true });
+  api.music(cmd);
 });
 
 // ---------- what Rosin is doing, from the app window ----------
@@ -29,6 +71,7 @@ function tailOf(t, max) {
 }
 api.onState((s) => {
   s = s || {};
+  if ("music" in s) showMusic(s.music);
   const f = s.thinking ? "stoned" : (FACES.includes(s.face) ? s.face : "normal");
   if (f !== face) { face = f; img.src = gazeImg.src = `assets/faces/${f}.webp`; gaze.classList.toggle("on", OPEN_EYES.includes(f)); }
   const words = String(s.subs || "").replace(/\s+/g, " ").trim();
@@ -43,7 +86,7 @@ api.onState((s) => {
   }
 });
 
-// ---------- the mouse: only on Rosin ----------
+// ---------- the mouse: only on Rosin and the music bar ----------
 let over = false, press = null;
 function onRosin(x, y) {
   const r = img.getBoundingClientRect();   // the bob moves it a little; close enough
@@ -57,9 +100,11 @@ function setOver(o) {
   document.body.style.cursor = o ? "pointer" : "";
   api.send(o ? "over" : "out");
 }
-window.addEventListener("mousemove", (e) => { if (!press) setOver(onRosin(e.clientX, e.clientY)); });
+const onBar = (x, y) => music.classList.contains("on") && !!document.elementFromPoint(x, y)?.closest("#music");
+window.addEventListener("mousemove", (e) => { if (!press) setOver(onRosin(e.clientX, e.clientY) || onBar(e.clientX, e.clientY)); });
 document.addEventListener("mouseleave", () => { if (!press) setOver(false); });
 window.addEventListener("pointerdown", (e) => {
+  if (e.target.closest && e.target.closest("#music")) return;   // the bar's buttons work as buttons
   e.preventDefault();
   if (e.button !== 0 || !onRosin(e.clientX, e.clientY)) return;
   press = { x: e.screenX, y: e.screenY, moved: false };
@@ -76,6 +121,6 @@ window.addEventListener("pointerup", (e) => {
   if (!press) return;
   const p = press; press = null;
   api.send(p.moved ? "drag-end" : "open");
-  setOver(onRosin(e.clientX, e.clientY));
+  setOver(onRosin(e.clientX, e.clientY) || onBar(e.clientX, e.clientY));
 });
 window.addEventListener("contextmenu", (e) => { e.preventDefault(); if (onRosin(e.clientX, e.clientY)) api.send("menu"); });

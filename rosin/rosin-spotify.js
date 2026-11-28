@@ -781,7 +781,7 @@
   // ---------- keeping it up to date ----------
   let slowTicks = 0;   // panel closed: every 10 s, so the antennae catch a new song
   H.tick(1000, () => { if (!music.hidden && state?.is_playing) drawBar(); });
-  H.tick(5000, () => { if (!connected() || document.hidden) return; if (!music.hidden) refreshState(); else if ((antOn() || window.RosinNative) && ++slowTicks % 2 === 0) refreshState(); });   // the Android app's floating Rosin shows the song too
+  H.tick(5000, () => { if (!connected() || document.hidden) return; if (!music.hidden) refreshState(); else if ((antOn() || window.RosinNative || document.documentElement.classList.contains("rosin-desktop")) && ++slowTicks % 2 === 0) refreshState(); });   // the apps' floating Rosin shows the song too
   H.tick(60000, () => { if (connected() && !music.hidden) refreshDevices(); });
 
   // ---------- start ----------

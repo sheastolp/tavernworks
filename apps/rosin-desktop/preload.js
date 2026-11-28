@@ -51,12 +51,14 @@ window.addEventListener("DOMContentLoaded", () => {
         thinking: !!document.getElementById("rosin")?.classList.contains("thinking"),
         busy: document.getElementById("send")?.dataset.stop === "true",
         listening: !!document.getElementById("mic")?.classList.contains("live"),
+        music: (() => { try { return (window.RosinMusic && window.RosinMusic.now && window.RosinMusic.now()) || null; } catch { return null; } })(),
       };
       const s = JSON.stringify(state);
       if (s !== last) { last = s; window.postMessage({ __rosinState: true, state }, location.origin); }
     }
     let queued = false;
     const soon = () => { if (!queued) { queued = true; Promise.resolve().then(() => { queued = false; post(); }); } };
+    window.addEventListener("rosin-music", soon);   // the song changed, paused or was liked (rosin-spotify.js)
     for (const k of ["talking", "subs", "thinking", "setExpression", "status", "micLive"]) {
       const f = R[k];
       if (typeof f !== "function") continue;
