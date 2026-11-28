@@ -40,6 +40,10 @@
   // Initiative (rosin-initiative.js): holds stop Rosin speaking up on its own (quiet times, hush); chatterHolds stop only
   // its small talk; chatterTopics add ideas for that small talk.
   const holds = [], chatterHolds = [], chatterTopics = [];
+  // Solo host (rosin-solo.js): while Sheamus is muted or away, Rosin carries the stream. on() says whether it's hosting
+  // alone right now, pace() gives the minutes of quiet before small talk then, and note() a few words for the turn note.
+  const solo = { on: () => false, pace: () => null, note: () => "" };
+  const soloOn = () => { try { return !!solo.on(); } catch { return false; } };
   const held = (list) => list.some((f) => { try { return f(); } catch { return false; } });
   let noTools = false;   // the chosen model turned tools down
   const liveExtras = () => extraTools.filter((t) => { try { return t.on(); } catch { return false; } });
@@ -142,7 +146,7 @@
   });
   // Speaking up on its own (set up further down): any activity starts the quiet over.
   const PACES = { chatty: [0.5, 1.5], often: [1, 3], sometimes: [2, 6], rarely: [8, 20] };   // minutes of quiet before Rosin speaks up
-  const chatterWait = () => { const [a, b] = PACES[S.chatterPace] || PACES.sometimes; return (a + Math.random() * (b - a)) * 60000; };
+  const chatterWait = () => { const [a, b] = (soloOn() && solo.pace()) || PACES[S.chatterPace] || PACES.sometimes; return (a + Math.random() * (b - a)) * 60000; };
   let chatterAt = Date.now() + chatterWait(), chatting = false, lastTopic = -1;
   let lastHeardAt = Date.now(), lastTurnAt = 0;   // any activity; the last time someone actually said something
   function heardFrom() { chatterAt = Date.now() + chatterWait(); lastHeardAt = Date.now(); }
@@ -182,8 +186,9 @@
     // Only a mood set by hand goes to the model (Auto follows Rosin's own replies, so telling it back would only feed itself).
     const mood = S.moodAuto ? "" : S.mood < 0.35 ? "; " + MOODS.calm : S.mood > 0.65 ? "; " + MOODS.lively : "";
     const onCall = callMode.on ? "; " + ON_CALL : "";
+    const alone = soloOn() ? (solo.note() || "") : "";
     // It goes before what they said, not after: models echo the last words they were given.
-    return `((${when}, ${deviceNote()}${onCall}${mood}))\n\n`;
+    return `((${when}, ${deviceNote()}${onCall}${mood}${alone ? "; " + alone : ""}))\n\n`;
   }
   // ---------- who Rosin is: from the Grand Orrery ----------
   // Rosin's look and personality live in the Grand Orrery (sheastolp/grand-orrery): its roster row ("rosin") and its
@@ -1149,9 +1154,10 @@
   const MENTION = /(^!rosin\b|@?\brosin\b)/i;
   // How Rosin picks what to answer (⋯ → Twitch, shared between devices): "pick" the best line it hasn't answered,
   // "mention" only lines that name Rosin, "every" one line in every N. chat.gap is the seconds between answers.
-  const chatMode = () => (["pick", "mention", "every"].includes(store.get("chat.mode", "pick")) ? store.get("chat.mode", "pick") : "pick");
+  // Hosting alone (rosin-solo.js), Rosin picks the lines worth answering whatever the mode, and waits at most 10 s between them.
+  const chatMode = () => (soloOn() ? "pick" : ["pick", "mention", "every"].includes(store.get("chat.mode", "pick")) ? store.get("chat.mode", "pick") : "pick");
   const chatEvery = () => Math.min(50, Math.max(2, Math.round(Number(store.get("chat.every", 5)) || 5)));
-  const chatGap = () => Math.min(600, Math.max(5, Number(store.get("chat.gap", 20)) || 20)) * 1000;
+  const chatGap = () => Math.min(soloOn() ? 10 : 600, Math.max(5, Number(store.get("chat.gap", 20)) || 20)) * 1000;
   const twEvent = () => window.dispatchEvent(new CustomEvent("rosin-twitch-state"));
   function twState(s, error = "") { if (tw.state === s && tw.error === error) return; tw.state = s; tw.error = error; twEvent(); }
   function twitchSkip(login, msg, tags) {
@@ -1300,10 +1306,11 @@
     const said = history.filter((m) => !m.idle);
     const fresh = said.length && Date.now() - (said[said.length - 1].at || 0) < 3 * 3600000;
     const twitch = S.twitchOn && S.channel && tw.ws?.readyState === 1;
+    const alone = soloOn();   // hosting on its own: nobody to ask but chat
     const topics = [
       "share a random passing thought, the kind you'd have while a bit stoned",
       "say one quick, offhand thing about the Wellhouse, like a regular, the ale or the hearth, the way you'd mention it to a friend",
-      `ask ${who} a short, friendly question about what they're up to`,
+      ...(alone ? [] : [`ask ${who} a short, friendly question about what they're up to`]),
       `say something about it being ${partOfDay()}`,
       "make one bad pun about plants, smoke or taverns",
       "wonder out loud about something small and strange",
@@ -1332,7 +1339,7 @@
     finally { chatting = false; heardFrom(); }
   }
   tick(5000, () => {
-    if (!S.chatter || chatting || Date.now() < chatterAt) return;
+    if (!(S.chatter || soloOn()) || chatting || Date.now() < chatterAt) return;
     if (busy || say.playing || ear.on) return;                       // it starts the quiet over when it's done
     if (!online || locked || !S.model || sayBox()?.value.trim() || (R.LITE && document.hidden)) { heardFrom(); return; }
     if (S.twitchOn && tw.pending.length) return;                     // chat goes first
@@ -1583,7 +1590,7 @@
     // Nothing private where an audience can hear: OBS, or while Rosin answers a Twitch chat.
     onAir: () => deviceNow() === "obs" || R.OBS || !!(S.twitchOn && S.channel),
     deviceLen: () => deviceInfo().len, name: () => S.name.trim(),
-    speakUp, heardFrom, holds, chatterHolds, chatterTopics, holdChat: null, syncSettings: () => syncSettings(),
+    speakUp, heardFrom, holds, chatterHolds, chatterTopics, solo, holdChat: null, syncSettings: () => syncSettings(),
     dropChat: (drop) => { tw.pending = tw.pending.filter((p) => !drop(p)); },
     twitch: () => ({ on: !!(S.twitchOn && S.channel), channel: S.channel, connected: tw.ws?.readyState === 1 }),
     twitchStatus: () => ({ on: !!(S.twitchOn && S.channel), channel: S.channel, state: S.twitchOn && S.channel ? tw.state : "off", joinedAt: tw.joinedAt,

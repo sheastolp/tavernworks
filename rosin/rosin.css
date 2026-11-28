@@ -539,3 +539,35 @@ body.mirror.mirror-green #embers { display: none; }
 /* Under the version: whether this device syncs through the laptop, and whether Spotify is shared (rosin-sync.js). */
 #more .sync-ver { order: 100; border-top: 0; margin-top: 0; padding-top: 2px; font-size: 13px; }
 #more .sync-ver[data-ok="0"] { color: #f0b46c; opacity: 1; }
+
+/* Solo host (rosin-solo.js): the chip shows while Rosin hosts on its own; ⋯ → Solo host has the rest; the card says what he missed. */
+#controls .solo-chip { align-self: center; min-height: 36px; padding: 4px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
+  background: rgba(40, 20, 6, 0.92); border: 1px solid #e0884a; color: #ffcf9a; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#controls .solo-chip[hidden] { display: none; }
+#solo { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+        background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+        max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+        -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#solo > * { min-width: 0; flex-shrink: 0; }
+#solo[hidden], #solo [hidden] { display: none !important; }
+#solo p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#solo .s-h { font-weight: 600; color: #e8c877; }
+#solo .s-now { font-weight: 600; color: #b9f0bb; }
+#solo .s-now.on { color: #ffb36b; }
+#solo .s-dim { opacity: 0.8; font-size: 14px; }
+#solo .field { flex: 0 0 auto; }
+#solo select { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid #6b3b1f; box-sizing: border-box;
+  background: rgba(20, 14, 8, 0.95); color: inherit; font: inherit; font-size: 16px; width: 100%; color-scheme: dark; }
+#solo button { min-height: 44px; }
+#solo .s-primary, #solo-card .s-primary { min-height: 52px; font-weight: 700; background: #5a2a0e; border-color: #e0884a; }
+#solo-card { width: min(640px, 100%); box-sizing: border-box; padding: 10px 12px; border: 1px solid #e0884a; border-radius: 12px;
+             background: rgba(20, 12, 6, 0.95); display: flex; flex-direction: column; gap: 6px; align-self: center;
+             max-height: 40vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#solo-card[hidden] { display: none; }
+#solo-card p { margin: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+#solo-card .s-head { font-weight: 600; font-size: 15px; color: #ffb36b; }
+#solo-card .s-ask b { color: #e8c877; }
+#solo-card .s-btns { display: flex; gap: 8px; }
+#solo-card button { flex: 1 1 auto; }
+@media (max-height: 500px) { #solo { width: 100%; } #solo-card { max-height: calc(100vh - 170px); } }
+body.obs #solo, body.obs #solo-card, body.obs .solo-chip, html.buddy #solo, html.buddy #btn-solo, html.buddy #solo-card, html.buddy .solo-chip { display: none !important; }

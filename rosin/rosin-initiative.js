@@ -57,7 +57,9 @@
     return a === b ? false : a < b ? now >= a && now < b : now >= a || now < b;
   }
   const hushed = () => Date.now() < I.hushUntil;
-  const quietNow = () => hushed() || inQuietTimes();
+  // Hosting the stream alone (rosin-solo.js) carries on through quiet times; "hush" still means hush.
+  const soloOn = () => { try { return !!H.solo?.on(); } catch { return false; } };
+  const quietNow = () => hushed() || (inQuietTimes() && !soloOn());
   const away = () => R.LITE && document.hidden;   // a phone with the page in the background
   H.holds.push(quietNow);   // anything Rosin would say on its own (small talk, the mood compass, everything here)
   const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -233,9 +235,10 @@
   H.extraPrompt.push(() => I.mod && tw().on && !I.modOnly ? "Auto-Mod: if a [Twitch chat] message is hateful, harassing, a threat, sexual, or spam (like selling followers), don't answer it: reply with only [mod: the reason in a few words], and the app shows it to Sheamus. If a viewer asks something only Sheamus can answer (his plans, his schedule, his life, a decision about the stream), or you're not sure, answer them briefly and kindly, say Sheamus will see it, and end your reply with [ask sheamus]." : "");
 
   // Small talk on stream waits until chat has actually gone quiet, and stays off with "start a topic" unticked.
-  H.chatterHolds.push(() => tw().on && (I.modOnly || !I.topics || (tw().connected && Date.now() - lastChatAt < 90 * SEC)));
+  // Hosting alone, Rosin fills a quiet chat sooner (40 s) and starts topics even with that box unticked.
+  H.chatterHolds.push(() => tw().on && (I.modOnly || (!I.topics && !soloOn()) || (tw().connected && Date.now() - lastChatAt < (soloOn() ? 40 : 90) * SEC)));
   H.chatterTopics.push(() => {
-    if (!onStream() || !I.topics) return [];
+    if (!onStream() || (!I.topics && !soloOn())) return [];
     const quiet = lastChatAt ? Math.round((Date.now() - lastChatAt) / MIN) : 0;
     return quiet >= 2 ? [`Twitch chat has gone quiet for about ${quiet} minutes, so start a fun topic the viewers can jump in on`, "ask chat a playful either-or question to get them talking", "start a fun topic the viewers can jump in on"] : [];
   });
@@ -532,5 +535,5 @@
   });
 
   B.initiative = { settings: I, quietNow, flags: () => flags.slice(), lines: () => lines.slice(), checkGoogle, checkCalendar, checkMail, followName, ruleCheck,
-    obs: () => ({ ok: obs.ok, err: obs.err }), screenCue, lookAtScreen, flushBatch, draw };
+    obs: () => ({ ok: obs.ok, err: obs.err }), obsReq, screenCue, lookAtScreen, flushBatch, draw };
 })();
