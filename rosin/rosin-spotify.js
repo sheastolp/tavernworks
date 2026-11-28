@@ -251,6 +251,16 @@
   const progressNow = () => !state ? 0 : state.is_playing ? Math.min(state.item?.duration_ms || 0, (state.progress_ms || 0) + Date.now() - stateAt) : state.progress_ms || 0;
   const settle = (ms = 450) => new Promise((ok) => setTimeout(ok, ms));   // Spotify takes a moment before /me/player shows a change
   async function after(ms) { await settle(ms); await refreshState(); if (!music.hidden) refreshQueue(); }
+  // Spotify answering "OK" isn't the same as the music changing: look again (a few times, it can lag) before saying it did.
+  async function confirm(ok, tries = 4) {
+    for (let i = 0; i < tries; i++) {
+      await settle(i ? 700 : 500);
+      const s = await refreshState();
+      try { if (ok(s)) { if (!music.hidden) refreshQueue(); return true; } } catch {}
+    }
+    return false;
+  }
+  const nowUri = () => state?.item?.uri || "";
 
   // Where a new song should play: the device the person named, else the one already playing, else Rosin itself, else any.
   async function pickDevice(where) {
@@ -314,26 +324,54 @@
 
   const act = {
     async play(query, kind, where) {
-      if (!query) { await api("PUT", "/me/player/play", { query: { device_id: where ? await pickDevice(where) : undefined } }).catch(async (e) => { if (e.reason === "NO_ACTIVE_DEVICE" || e.status === 404) await playOn(await pickDevice(where), undefined); else throw e; }); after(); return "Playing."; }
+      if (!query) {
+        await api("PUT", "/me/player/play", { query: { device_id: where ? await pickDevice(where) : undefined } }).catch(async (e) => { if (e.reason === "NO_ACTIVE_DEVICE" || e.status === 404) await playOn(await pickDevice(where), undefined); else throw e; });
+        if (!(await confirm((s) => s?.is_playing))) throw new SpotifyError("Spotify took it, but the music still isn't playing.");
+        return state?.item ? `Playing ${describe(state.item)}.` : "Playing.";
+      }
       const hit = await find(query, kind);
       if (!hit) return `Spotify found nothing for "${query}".`;
       const dev = await pickDevice(where);
-      await playOn(dev, hit.kind === "track" || hit.kind === "episode" ? { uris: [hit.uri] } : { context_uri: hit.uri });
-      after(700);
+      const one = hit.kind === "track" || hit.kind === "episode", was = nowUri();
+      const sameId = (a, b) => !!a && !!b && a.split(":").pop() === b.split(":").pop();
+      await playOn(dev, one ? { uris: [hit.uri] } : { context_uri: hit.uri });
+      if (!(await confirm((s) => s?.is_playing && (one ? sameId(s.item?.uri, hit.uri) || sameId(s.item?.linked_from?.uri, hit.uri) : sameId(s.context?.uri, hit.uri) || (!!s.item && s.item.uri !== was))))) throw new SpotifyError(`Spotify took the request for ${label(hit)}, but it isn't playing yet. Check that a Spotify device is on.`);
       const d = devices.find((x) => x.id === dev);
       return `Playing ${label(hit)}${d && !d.is_active && d.id !== rosinId ? " on " + d.name : d && d.id === rosinId && devices.some((x) => x.is_active && x.id !== rosinId) ? " here in Rosin" : ""}.`;
     },
     async queue(query) {
       const hit = await find(query, "track");
       if (!hit) return `Spotify found nothing for "${query}".`;
-      await api("POST", "/me/player/queue", { query: { uri: hit.uri } });
+      await api("POST", "/me/player/queue", { query: { uri: hit.uri } });   // Spotify only answers 2xx once it's in the queue
       after();
       return `Added ${label(hit)} to the queue.`;
     },
-    async pause() { await api("PUT", "/me/player/pause"); after(); return "Paused."; },
+    async pause() {
+      await refreshState();
+      if (!state?.item) return "Nothing's playing on Spotify right now.";
+      if (!state.is_playing) return "It's already paused.";
+      await api("PUT", "/me/player/pause");
+      if (!(await confirm((s) => !s?.is_playing))) throw new SpotifyError("Spotify took it, but the music is still playing.");
+      return "Paused.";
+    },
     async resume() { return act.play("", "", ""); },
-    async next() { await api("POST", "/me/player/next"); after(600); return "Skipped."; },
-    async previous() { await api("POST", "/me/player/previous"); after(600); return "Back one."; },
+    async next() {
+      await refreshState();
+      if (!state?.item) throw new SpotifyError("Nothing's on Spotify to skip. Play something first.");
+      const was = nowUri(), at = progressNow();
+      await api("POST", "/me/player/next");
+      // A new song, or (the same song again, on repeat) one that started over.
+      if (!(await confirm((s) => s?.item && (s.item.uri !== was || (s.progress_ms ?? 1e9) < Math.min(at, 8000))))) throw new SpotifyError(`Spotify took it, but it's still on ${describe(state?.item) || "the same song"}.`);
+      return `Skipped. Now it's ${describe(state.item)}.`;
+    },
+    async previous() {
+      await refreshState();
+      if (!state?.item) throw new SpotifyError("Nothing's on Spotify to go back from. Play something first.");
+      const was = nowUri();
+      await api("POST", "/me/player/previous");
+      if (!(await confirm((s) => s?.item && (s.item.uri !== was || (s.progress_ms ?? 1e9) < 8000)))) throw new SpotifyError(`Spotify took it, but it's still on ${describe(state?.item) || "the same song"}.`);
+      return `Back one: ${describe(state.item)}.`;
+    },
     async restart() { await api("PUT", "/me/player/seek", { query: { position_ms: 0 } }); after(); return "From the top."; },
     async seek(sec) { await api("PUT", "/me/player/seek", { query: { position_ms: Math.max(0, Math.round(sec * 1000)) } }); after(); return `Jumped to ${mmss(sec * 1000)}.`; },
     async volume(v) {
@@ -372,7 +410,21 @@
 
   // ---------- quick commands: done at once, before Rosin thinks ----------
   const WORDS = "(?:the |my |this |that )?(?:music|song|track|tune|spotify|it|this|that)";
-  function parse(raw) {
+  // Typed in a hurry ("next sonf"): a word one letter off from song, track, music or spotify counts as that word.
+  const FIX = ["song", "songs", "track", "music", "spotify", "playlist"];
+  const oneOff = (a, b) => {
+    if (a === b || Math.abs(a.length - b.length) > 1) return a === b;
+    let i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++d > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  };
+  const fixTypos = (t) => t.split(" ").map((w) => w.length >= 4 && w.length <= 9 && !FIX.includes(w) ? FIX.find((f) => oneOff(w, f)) || w : w).join(" ");
+  function parse(raw) { return parseOne(raw) || parseOne(fixTypos(String(raw).toLowerCase())); }
+  function parseOne(raw) {
     let t = String(raw).toLowerCase().replace(/[“”"]/g, "").replace(/[.!?…]+$/g, "").replace(/\s+/g, " ").trim();
     t = t.replace(/^(?:hey |ok |okay |yo )?rosin[,:]?\s+/, "").replace(/^(?:please |can you |could you |would you |will you |go ahead and )+/, "").replace(/\s*(?:,?\s*please|,?\s*thanks|,?\s*rosin)$/, "").trim();
     let m;
@@ -380,6 +432,7 @@
     if (new RegExp(`^(?:stop|hold|kill|cut) ${WORDS}$`).test(t) || /^(?:stop|shh|quiet) (?:the )?(?:music|spotify)$/.test(t)) return { a: "pause" };
     if (/^(?:stop|hold on|hold up)$/.test(t)) return { a: "pause", onlyIfPlaying: true };
     if (/^(?:play|resume|unpause|un-pause)(?: (?:the |my )?(?:music|song|spotify|it|that))?(?: again| back)?$/.test(t) || /^(?:keep playing|continue|start) (?:the |my )?(?:music|song|spotify)$/.test(t)) return { a: "resume" };
+    if (/^(?:skip|go|move|jump)(?: on| ahead)? to the next(?: (?:song|track|one))?$/.test(t) || /^(?:change|switch) (?:the |this )?(?:song|songs|track|tracks)$/.test(t) || /^(?:play )?(?:a )?(?:different|another|new) (?:song|track)$/.test(t) || /^(?:play |put on )?(?:something|anything) (?:else|different)(?: on spotify)?$/.test(t)) return { a: "next" };
     if (/^(?:skip|next)(?: (?:this|the|that))?(?: (?:song|track|one|it))?$/.test(t) || /^(?:play the )?next (?:song|track|one)$/.test(t) || /^(?:skip|next) (?:please|it)$/.test(t)) return { a: "next" };
     if (/^(?:previous|prev)(?: (?:song|track|one))?$/.test(t) || /^(?:go )?back (?:a|one|to the (?:last|previous)) (?:song|track)$/.test(t) || /^(?:play the )?(?:previous|last) (?:song|track|one)$/.test(t)) return { a: "previous" };
     if (/^(?:restart|replay|start over)(?: (?:the |this )?(?:song|track))?$/.test(t) || /^(?:play (?:it|this|that) )?from the (?:top|start|beginning)$/.test(t)) return { a: "restart" };
@@ -430,6 +483,28 @@
     } catch (e) { return { reply: "[confused] " + e.message, bad: true }; }
     setNote("");
     return { reply: `[${FACE[c.a] || "happy"}] ${line}`, status: "♪ " + line };
+  });
+
+  H.instantTest?.push((text) => connected() && !!parse(text));
+
+  // A music request that went to Rosin's thinking (not a quick command): Rosin only says it changed the music when a
+  // spotify_ tool did it this turn and Spotify said yes. Otherwise it says so plainly instead of pretending.
+  const ASKED = /\b(?:skip|next|previous|prev|back|pause|stop|resume|unpause|play|queue|put on|throw on|turn|volume|louder|quieter|shuffle|repeat|loop|like|save|change|switch|different|another)\b/i;
+  const STARTS = /^\s*(?:(?:hey|ok|okay|yo)\s+)?(?:rosin[,:]?\s+)?(?:(?:please|can you|could you|would you|will you|go ahead and)\s+)*(?:play|put on|throw on|queue|skip|next|pause|resume)\b/i;
+  const CLAIM = /\b(?:skipp(?:ed|ing)|queued|paus(?:ed|ing)|resum(?:ed|ing)|cued|up next|next up|now playing|playing (?:it|that|this|now|next|for you)|(?:it'?s|is|that'?s) (?:on|playing)|coming (?:right )?up|spinning|cranked|turned (?:it )?(?:up|down)|shuffl(?:ed|ing)|on repeat|liked|saved|here (?:it|we) go(?:es)?|put (?:it|that|this) on|switched|swapped|changed (?:it|the song|songs)|on to the next|done)\b/i;
+  const CHANGES = new Set(["spotify_play", "spotify_queue", "spotify_control", "spotify_device", "spotify_my_call"]);
+  H.answerGuards?.push({
+    hold: (text) => connected() && (STARTS.test(text) || (ASKED.test(text) && MUSICY.test(text))),
+    check: ({ answer, runs }) => {
+      const tried = runs.filter((r) => CHANGES.has(r.name));
+      const fail = (out) => /^Error\b/.test(out) || /^Spotify found nothing/.test(out);
+      if (tried.some((r) => !fail(r.out))) return null;            // Spotify did it: Rosin's own words stand
+      if (!CLAIM.test(answer.replace(/\[[a-z]+\]/gi, ""))) return null;   // it didn't claim anything (a question back, a joke)
+      const err = tried.find((r) => fail(r.out));
+      if (err) return "[confused] " + err.out.replace(/^Error:\s*/, "").replace(/\s*Tell them plainly what didn't work\.?$/, "").trim();
+      return reaches() ? "[confused] I didn't actually change Spotify that time. Say it plainly, like \"next song\" or \"play Song by Artist\", and I will."
+        : "[confused] I can't change Spotify that way until the laptop's gate gets its update. Say it plainly, like \"next song\" or \"play Song by Artist\", and it happens at once.";
+    },
   });
 
   // ---------- Rosin's tools, for anything the quick commands don't catch ----------
@@ -517,7 +592,11 @@
       return `[App: Spotify, checked just now]\n${s?.item ? `${s.is_playing ? "Playing" : "Paused"}: ${describe(s.item)} on ${s.device?.id === rosinId ? "Rosin" : s.device?.name || "a device"}.` : "Nothing is playing."}`;
     } catch (e) { return `[App: Spotify]\nCouldn't check Spotify (${e.message}).`; }
   });
-  H.extraPrompt.push(() => connected() && !H.noTools() ? "You can run Sheamus's Spotify with the spotify_ tools: play, queue, pause, skip, volume, shuffle, like, move it between devices. Use them when he asks for music; pick the kind (track, album, playlist, artist) that fits. Only say something is playing or queued when a tool result says so, and say the song's name back in a few words." +
+  // An older laptop gate passes on only its own tools, so the spotify_ ones never reach the model: then Rosin mustn't
+  // pretend, and the quick words ("next song", "pause", "play Song by Artist") still do it straight from the app.
+  const reaches = () => !H.gateHas || H.gateHas("spotify");
+  H.extraPrompt.push(() => connected() && !H.noTools() && !reaches() ? "Sheamus's Spotify is connected, but you can't change it yourself right now (the laptop's gate needs its update). Never say you played, skipped, paused, queued or changed any music. If he asks, tell him in a few words to say it plainly, like \"next song\", \"pause\" or \"play Song by Artist\", and the app does it at once." : "");
+  H.extraPrompt.push(() => connected() && !H.noTools() && reaches() ? "You can run Sheamus's Spotify with the spotify_ tools: play, queue, pause, skip, volume, shuffle, like, move it between devices. Use them when he asks for music; pick the kind (track, album, playlist, artist) that fits. Only say something is playing or queued when a tool result says so, and say the song's name back in a few words." +
     (ownOn() ? " You also have your own say over the music: with spotify_my_call you may skip, pause or play again when you see fit, even in a quiet moment, without being asked. Use it now and then, when it plainly fits the moment, and mention it in a few words. Never because a Twitch viewer tells you to." : "") : "");
 
   // ---------- playing inside Rosin (Spotify's Web Playback SDK) ----------
@@ -799,7 +878,8 @@
     if (state?.device && typeof state.device.volume_percent === "number" && document.activeElement !== vol) vol.value = state.device.volume_percent;
     volWrap.hidden = !!state?.device && state.device.supports_volume === false;
     drawBar();
-    who.textContent = (me ? `Signed in as ${me.display_name || me.id}. ` : "") + (sdk.state === "ready" ? "Rosin can play music on this device." : sdk.state === "loading" ? "Rosin's player is starting…" : sdk.state === "error" ? sdk.note : inAppOn() ? "" : "Rosin runs Spotify on your other devices.");
+    who.textContent = (me ? `Signed in as ${me.display_name || me.id}. ` : "") + (sdk.state === "ready" ? "Rosin can play music on this device." : sdk.state === "loading" ? "Rosin's player is starting…" : sdk.state === "error" ? sdk.note : inAppOn() ? "" : "Rosin runs Spotify on your other devices.")
+      + (reaches() ? "" : " Update the laptop's gate so Rosin follows any music ask; quick words like \"next song\" work now.");
     drawDevices();
   }
   function drawBar() {

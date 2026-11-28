@@ -37,6 +37,12 @@
   const extraContext = [];
   // Commands the app does at once, before (and instead of) asking the model: see ask().
   const instant = [];
+  // Checks on a reply before Rosin says it (rosin-spotify.js: never "skipped!" unless Spotify really skipped).
+  // hold(text) says whether to wait for the whole reply before speaking; check({ text, answer, runs }) returns a
+  // reply to say instead, or null. runs are the tools this turn ran: [{ name, out }].
+  const answerGuards = [];
+  // What a quick command looks like, without doing it (so a line of Sheamus's own in Twitch chat can go at once).
+  const instantTest = [];
   // Initiative (rosin-initiative.js): holds stop Rosin speaking up on its own (quiet times, hush); chatterHolds stop only
   // its small talk; chatterTopics add ideas for that small talk.
   const holds = [], chatterHolds = [], chatterTopics = [];
@@ -296,6 +302,7 @@
 
   // ---------- talking to the laptop ----------
   let models = [], online = false, locked = false, lastNote = "";
+  let gateTools = [];   // page tools the laptop's gate passes on to the model besides web and Google (e.g. "spotify")
   let selfReady = false;   // the laptop can draft changes to Rosin's own app (it has a GitHub token)
   let eyes = false;        // the AI Pool's model can see images (llama-server has its vision file)
   // "pool" is the AI Pool (one big model spread over Sheamus's machines). When it's off, the gate has an Ollama model stand in.
@@ -321,7 +328,7 @@
     try {
       // A gate from before the key and resume update can't take this page's requests: say so plainly.
       const h = await fetch(GATE + "/health", { signal: timeout(8000), cache: "no-store" }).then((x) => x.json()).catch(() => null);
-      if (h && h.ok) { selfReady = !!h.selfUpdate; eyes = !!h.poolVision; }
+      if (h && h.ok) { selfReady = !!h.selfUpdate; eyes = !!h.poolVision; gateTools = Array.isArray(h.pageTools) ? h.pageTools.map(String) : []; }
       if (h && h.ok && h.locked === undefined) {
         online = false; models = []; fillModels();
         if (!busy) R.status("The AI laptop's gate needs its update before Rosin can talk. Steps: tavernworks.dev/local-ai/");
@@ -429,7 +436,9 @@
     if (extra) {
       // Never for Twitch chat, only while it's still switched on (not on air), and in a quiet-moment line only a tool
       // made for that (idleOk: Rosin changing the music on its own).
-      if ((ctx.idle && !extra.idleOk) || ctx.fromChat || !liveExtras().includes(extra)) return "Error: that isn't available right now. Don't try it again in this reply.";
+      // Sheamus's own lines in his Twitch chat (Twitch marks them as the broadcaster's) may run the music tools, nothing else.
+      const ownerOk = ctx.owner && /^spotify_/.test(call.function?.name || "");
+      if ((ctx.idle && !extra.idleOk) || (ctx.fromChat && !ownerOk) || !liveExtras().includes(extra)) return "Error: that isn't available right now. Don't try it again in this reply.";
       try { return String(await extra.run(args, signal, ctx)); }
       catch (e) { if (e.name === "AbortError") throw e; return `Error: ${e.message}. Tell them plainly what didn't work.`; }
     }
@@ -631,7 +640,7 @@
     if (!text) return false;
     // Quick commands (rosin-spotify.js: "pause", "skip", "play X by Y") are done right away by the app, with no wait
     // for the laptop: a hook gets what was said and returns { reply, status } when it handled it, or null to let Rosin think.
-    if (!idle && !opts.fromChat && !pics.length && instant.length) {
+    if (!idle && (!opts.fromChat || opts.owner) && !pics.length && instant.length) {
       for (const f of instant) {
         let r = null;
         try { r = await f(text); } catch (e) { r = { reply: "[confused] " + (e.message || "That didn't work."), status: e.message, bad: true }; }
@@ -688,12 +697,16 @@
       return tidy(t);
     };
     const feed = (final) => {
+      if (guards.length && !final) return;
       const t = visible();
       let end = spoken;
       if (final) end = t.length;
       else { BOUNDARY.lastIndex = spoken; let m; while ((m = BOUNDARY.exec(t))) end = m.index + m[0].length; }
       if (end > spoken) { const chunk = t.slice(spoken, end); spoken = end; if (chunk.trim()) speakLine(chunk); }
     };
+    // A reply that has to be checked first (a music request) is said in one go once it's checked, not sentence by sentence.
+    const guards = !idle && (!opts.fromChat || opts.owner) ? answerGuards.filter((g) => { try { return !!g.hold(text); } catch { return false; } }) : [];
+    const runs = [];
     let seen = text;   // what this turn showed Rosin (his words, fetched notes, tool results): the only places a video link may come from
     try {
       // The very first time (nothing kept from the Orrery yet), give it a moment to answer.
@@ -707,7 +720,7 @@
         seen += "\n" + notes.join("\n");
       }
       // The same tools go with idle lines too (they're part of the cached start); only idleOk ones run then.
-      const extras = opts.fromChat ? [] : liveExtras().map((t) => t.def);   // idle lines get them too (cached start)
+      const extras = opts.fromChat && !opts.owner ? [] : liveExtras().map((t) => t.def);   // idle lines get them too (cached start)
       let tools = S.web || extras.length ? [...(S.web ? WEB_TOOLS : []), ...extras] : null;
       for (let round = 0; ; round++) {
         if (round >= MAX_TOOL_ROUNDS) tools = null;
@@ -726,10 +739,16 @@
         if (!calls.length || !tools) break;
         messages.push({ role: "assistant", content: r.content, tool_calls: calls });
         for (const call of calls) {
-          const out = await runTool(call, ctl.signal, { idle, fromChat: !!opts.fromChat });
+          const out = await runTool(call, ctl.signal, { idle, fromChat: !!opts.fromChat, owner: !!opts.owner });
+          runs.push({ name: call.function.name, out: String(out) });
           messages.push({ role: "tool", tool_name: call.function.name, content: out }); seen += "\n" + out;
         }
         R.status("Rosin is thinking…");
+      }
+      for (const g of guards) {
+        let say2 = null;
+        try { say2 = g.check({ text, answer: visible().trim(), runs }); } catch {}
+        if (say2) { raw = say2; break; }
       }
       feed(true);
       // Twitch chat with Auto-Mod (rosin-initiative.js): "[mod: why]" means Rosin won't answer it and flags it for Sheamus;
@@ -1272,6 +1291,17 @@
           const seen = { kind: "chat", id: tags.id, login, user: tags["display-name"] || login, text: msg, tags, badges, bot: isBot(login), flagged: false };
           window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: seen }));
           tw.seen++; tw.lastMsg = { user: seen.user, text: msg.slice(0, 200), at: Date.now() }; twEvent();
+          // Sheamus's own line (Twitch marks the broadcaster) that's a music command ("rosin next song", "skip this song",
+          // "play Song by Artist") is done at once, as if he'd said it to Rosin here. Never a viewer's, never Rosin's own posts.
+          const owner = (badges.includes("broadcaster") || login === String(S.channel || "").toLowerCase()) && !extraBots.has(login);
+          if (owner) {
+            const said = msg.replace(/^[!@]rosin\b[,:]?\s*/i, "rosin ").trim();
+            const toRosin = /^rosin\b/i.test(said) || /\b(song|songs|track|music|spotify|playlist|album|queue)\b/i.test(said);
+            if (toRosin && instantTest.some((f) => { try { return f(said); } catch { return false; } })) {
+              ask(said, { fromChat: true, owner: true, who: (S.name || seen.user) + " (Twitch)" });
+              continue;
+            }
+          }
           // A game answer ("B7 4", "Nf3", or a vote once a few viewers answer that way) is tallied for one short summary,
           // never answered by itself. Rosin's own account and bots don't count (Rosin playing along posts as itself).
           if (!isBot(login) && !extraBots.has(login)) {
@@ -1288,7 +1318,7 @@
           const clean = msg.replace(/^!rosin\b\s*/i, "").replace(/@rosin\b/gi, "Rosin").replace(/\[[^\]]*\]|<[^>]*>/g, " ")
             .replace(/[\[\]<>{}]/g, "").replace(/(.)\1{5,}/g, "$1$1$1").replace(/\s+/g, " ").trim().slice(0, 200);
           if (clean.length < (chatMode() === "all" ? 1 : 2)) continue;
-          const cl = { id: tags.id, login, user: tags["display-name"] || login, text: clean, t: Date.now(), at: Date.now(), badges,
+          const cl = { id: tags.id, login, user: tags["display-name"] || login, text: clean, t: Date.now(), at: Date.now(), badges, owner,
             bits: tags.bits, firstMsg: tags["first-msg"] === "1", replyTo,
             replyUser: unIrc(tags["reply-parent-display-name"]) || replyTo, replyBody: replyTo ? unIrc(tags["reply-parent-msg-body"]).slice(0, 200) : "" };
           // Scored against the original words (so "@rosin" and "!rosin" still count), kept in the cleaned form.
@@ -1386,7 +1416,10 @@
     const seen = history.slice(-8).some((m) => m.role === "user" && m.who === line.user + " (Twitch)");
     const chat = { ...line, earlier };
     const ctx = [pick.context(line, earlier, { seen, t: now }), nickNote([line])].filter(Boolean).join("\n");
-    await ask(`[Twitch chat] ${line.user}: ${line.text}`, { fromChat: true, who: line.user + " (Twitch)", chat, context: ctx });
+    // Sheamus's own line gets the music tools (only those); a viewer's never does, and Rosin is told so when it's about music.
+    const owner = !!line.owner;
+    const musicNote = !owner && /\b(spotify|song|songs|track|music|playlist|album|queue|skip|play)\b/i.test(line.text) ? "[App: Twitch viewers can't change the music. Never say you played, skipped, paused or queued anything for them.]" : "";
+    await ask(`[Twitch chat] ${line.user}: ${line.text}`, { fromChat: true, owner, who: line.user + " (Twitch)", chat, context: [ctx, musicNote].filter(Boolean).join("\n") });
     await whenQuiet();
     tw.lastSent = Date.now();     // the wait starts when Rosin stops talking
   });
@@ -1698,7 +1731,8 @@
     twitchConnect: () => twitchConnect(), extraBots, botList, answerHere: null, applySynced,
     device: () => deviceNow(),
     videoSpec: null, tap: null,
-    extraTools, extraPrompt, extraContext, instant, noTools: () => noTools, history: () => history,
+    extraTools, extraPrompt, extraContext, instant, instantTest, answerGuards, noTools: () => noTools, history: () => history,
+    gateHas: (kind) => gateTools.includes(kind),
   };
   window.RosinBrain = { say: (t) => { unlock(); ask(t); }, resend: () => { unlock(); return resend(); }, micStart, micStop, stop, ask, chatterNow, settings: S, _hooks: hooks,
     // The apps can switch this as they go, e.g. "android-widget" while a reply is for the home screen widget.

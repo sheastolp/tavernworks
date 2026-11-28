@@ -130,8 +130,8 @@ const HEAR_PER_IP = { n: 120, ms: 10 * 60 * 1000 };
 const SPEAK_PER_IP = { n: 600, ms: 10 * 60 * 1000 };   // one request per sentence Rosin says
 const VIDEO_PER_IP = { n: 6, ms: 10 * 60 * 1000 };    // AI videos made (once the AI Pool split has a video backend)
 
-// The chat's two web tools. A page's own version of these is never used: the model gets these, and,
-// once Google is set up here, Rosin's Google tools (see pickTools). Nothing else goes through.
+// The chat's two web tools. A page's own version of these is never used: the model gets these, Rosin's Spotify tools,
+// and, once Google is set up here, Rosin's Google tools (see pickTools). Nothing else goes through.
 const WEB_TOOLS = [
   { type: "function", function: { name: "web_search", description: "Search the web with DuckDuckGo. Returns titles, links and short snippets of the top results.", parameters: { type: "object", properties: { query: { type: "string", description: "What to search for, worded like you'd type it into a search engine" } }, required: ["query"] } } },
   { type: "function", function: { name: "fetch_page", description: "Read a web page as plain text. Use it on a link from web_search when the snippets don't hold the answer.", parameters: { type: "object", properties: { url: { type: "string", description: "The page's full http(s) address" } }, required: ["url"] } } },
@@ -140,12 +140,16 @@ const WEB_TOOLS = [
 // Rosin's Google tools (rosin/rosin-google.js) come from the page and go to the model when Google is set up here.
 // They only ask; the page runs them through /api/google, where nothing sends or changes without Sheamus's tap.
 const GOOGLE_TOOL_NAMES = new Set(["gmail_search", "gmail_read", "email_write", "email_change", "calendar_list", "calendar_add", "drive_search", "drive_read"]);
+// Rosin's Spotify tools (rosin/rosin-spotify.js) run in the page, with the page's own Spotify sign-in; the gate only
+// passes their descriptions on, so the model can ask for them. (Before this they were dropped, and Rosin could only pretend.)
+const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_control", "spotify_search", "spotify_status", "spotify_my_call", "spotify_device"]);
+const PAGE_TOOLS = ["spotify"];   // told to the pages in /health, so they know these reach the model
 function pickTools(asked) {
   const names = asked.map((t) => String(t?.function?.name || ""));
   const out = WEB_TOOLS.filter((t) => names.includes(t.function.name));
   for (const t of asked) {
     const f = t?.function, name = String(f?.name || "");
-    if (!GOOGLE_TOOL_NAMES.has(name) || !GOOGLE || out.some((x) => x.function.name === name)) continue;
+    if (!((GOOGLE_TOOL_NAMES.has(name) && GOOGLE) || PAGE_TOOL_NAMES.has(name)) || out.some((x) => x.function.name === name)) continue;
     const params = f.parameters && typeof f.parameters === "object" && f.parameters.type === "object" ? f.parameters : null;
     if (!params || JSON.stringify(params).length > 2000) continue;
     out.push({ type: "function", function: { name, description: String(f.description || "").slice(0, 400), parameters: params } });
@@ -2813,7 +2817,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // Everything past here needs the key.
     if (!KEY_HASH) return send(res, 503, { error: "The laptop's gate has no key set up yet, so it's closed. See the gate's README to add one.", locked: true }, origin);

@@ -52,6 +52,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_solo_page.js
+      - name: Gate passes Rosin's Spotify tools to the model
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_gate_tools.js
       - name: Discord on the laptop
         if: always()
         working-directory: .github/rosin-tests
