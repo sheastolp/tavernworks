@@ -127,5 +127,52 @@ const rest = many.filter((x) => !b1.flatMap((g) => g.drop).includes(x));
 const b2 = a.batch(rest, { max: 4 });
 ok(Array.isArray(b2) && b2.map((g) => g.line.user).join() === "Eve,Fin", "the rest come next, none dropped", JSON.stringify(b2?.map?.((g) => g.line.user)));
 
+// Game answers: sudoku moves are tallied, not answered one by one; a lone guess counts once a second viewer guesses.
+for (const [t, k] of [["B7 4", "sudoku"], ["b74", "sudoku"], ["B7=4", "sudoku"], ["c3 1, d4 2", "sudoku"], ["A1A3?67", "sudoku"], ["!b7 4", "sudoku"],
+  ["e4", "move"], ["Nf3", "move"], ["exd5", "move"], ["O-O", "move"], ["e2e4", "move"], ["Qxe7+", "move"], ["B7", "move"], ["J10", "move"],
+  ["7", "vote"], ["b", "vote"], ["up up left", "vote"], ["a b start", "vote"], ["left 3", "vote"]])
+  ok(P.gameKind(t)?.kind === k, `"${t}" is a game answer (${k})`, JSON.stringify(P.gameKind(t)));
+for (const t of ["B7 4 lol nice", "hello", "what about B7?", "gg", "be", "bro", "dad", "good game", "up for it?", "lol"]) ok(!P.gameKind(t), `"${t}" is normal chat`, JSON.stringify(P.gameKind(t)));
+// Dice are GuildScribe's.
+for (const t of ["!roll 2d6", "roll", "roll for initiative", "rolled a 17", "rolled a nat 20", "nat 20 lets go", "2d6+3", "d20", "crit fail lmao"]) ok(P.isDice(t), `"${t}" is a dice roll`);
+ok(P.gameKind("d4 2, e5 6")?.kind === "sudoku" && P.gameKind("d4 2, e5 6").moves.length === 2, "a sudoku move on D4 stays a move, not a die");
+for (const t of ["I rolled my eyes", "rolling down the hill", "r u ok", "dad", "B7 4", "random thought"]) ok(!P.isDice(t), `"${t}" isn't a dice roll`);
+const gp = P.create({ now: clock });
+T += 1000;
+const G = (u, t) => gp.gameLine(L(u, t));
+ok(G("Amy", "B7 4") && G("Bo", "b7 5") && G("Amy", "c3 1, d4 2") && G("Cy", "A1A3?67"), "sudoku moves are game lines");
+ok(G("Dee", "hello") === null, "a normal line isn't");
+ok(gp.gameSummary()?.wait === true, "the summary waits a little first");
+T += 26000;
+let sum = gp.gameSummary();
+ok(sum && !sum.wait && /3 viewers played 4 sudoku moves and 1 pencil note: Amy 3, Bo 1\b/.test(sum.text) && !/Cy 0/.test(sum.text), "one summary: how many played, who played most", sum && sum.text);
+ok(/2 went for B7 with different numbers/.test(sum.text), "a cell several went for is mentioned", sum.text);
+ok(gp.gameSummary() === null, "nothing left after the summary");
+ok(G("Eve", "7") === null, "one lone number is normal chat");
+const pulledRes = G("Fin", "9");
+ok(pulledRes && pulledRes.pulled.length === 1, "a second viewer answering makes both game answers", JSON.stringify(pulledRes));
+ok(G("Gus", "9") && G("Eve", "9"), "more guesses count while the game is on");
+T += 61000;
+sum = gp.gameSummary();
+ok(sum && /3 viewers answered 4 times, most often “9” \(3 times\)/.test(sum.text), "votes are summed up too", sum && sum.text);
+const chess = P.create({ now: clock });
+for (const [u, t] of [["Amy", "e4"], ["Bo", "Nf3"], ["Amy", "exd5"]]) chess.gameLine(L(u, t));
+T += 61000;
+const cs = chess.gameSummary();
+ok(cs && /2 viewers called 3 moves: Amy 2, Bo 1/.test(cs.text), "board moves are summed up", cs && cs.text);
+const busyG = P.create({ now: clock });
+for (let i = 0; i < 30; i++) { busyG.gameLine(L("V" + (i % 7), "a" + ((i % 9) + 1) + " 3")); T += 2000; }
+const busyS = busyG.gameSummary();
+ok(busyS && !busyS.wait && /7 viewers played 30 sudoku moves/.test(busyS.text), "a nonstop game still gets summed up within a minute", JSON.stringify(busyS));
+
+// Nicknames: short and natural, the same every time.
+for (const [h, n] of [["ChristopherPlays_TV", "Chris"], ["christopherplays", "Chris"], ["Mike_420", "Mike"], ["Jo", "Jo"], ["Kaito", "Kaito"], ["KaitoTV", "Kaito"],
+  ["Ryu", "Ryu"], ["TTV_Ryu", "Ryu"], ["DragonFire_99", "Dragon"], ["MaxPower", "Max"], ["ShadowHunter", "Shadow"], ["Sam_the_Brave", "Sam"], ["theodore", "Theodore"], ["DrDisrespect", "Dis"], ["ttvdragon", "Dragon"],
+  ["xXDarkSlayerXx", "Dark"], ["christopher_92", "Chris"], ["Alexander", "Alex"], ["TTV_Bluefire", "Blue"], ["ItsMeMario", "Mario"],
+  ["the_real_jenny", "Jenny"], ["TimTheTatman", "Tim"], ["xQc", "xQc"], ["summit1g", "Summit"], ["LuckyCharms777", "Lucky"],
+  ["k1ng_Arthur", "Arthur"], ["Bob123", "Bob"], ["Ninja", "Ninja"], ["AngelOfDarkness_x", "Angel"]])
+  ok(P.nickname(h) === n, `"${h}" is called "${n}"`, P.nickname(h));
+ok(P.nickname("ChristopherPlays_TV") === P.nickname("ChristopherPlays_TV"), "the same handle always gets the same nickname");
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -10,6 +10,11 @@
  *
  * Answer everyone (mode "all", the default): nothing but bots, commands and spam is skipped. batch() hands a busy
  * chat over a few viewers at a time, longest-waiting first, so every viewer gets an answer and nobody is dropped.
+ *
+ * Game answers: lines that are only game moves (sudoku "B7 4" or "A1A3?67", chess "Nf3", a grid cell "B7") or votes
+ * (a lone number, A to D, or a Twitch-plays input, once two viewers answer that way) aren't read out one by one. They're
+ * tallied, and every half a minute or so Rosin gets one short summary to cheer (how many played, who played most).
+ * Dice rolls are GuildScribe's: Rosin leaves them alone (isDice).
  */
 (function (root) {
   "use strict";
@@ -38,6 +43,86 @@
     const at = /^@([\w]{2,25})\b/.exec(String(line.text || "").trim());
     if (at) return at[1].toLowerCase();
     return line.replyTo || "";
+  }
+
+  // ---------- game answers ----------
+  // Sudoku moves and pencil notes, as the stream's sudoku takes them (spaces, "=", ":" or "-" allowed, a few a line).
+  const MOVE_RX = /^(?:[a-i][1-9])+(?:[=:\-]?[1-9]|\?-?[1-9x]*)(?:[,;]?(?:[a-i][1-9])+(?:[=:\-]?[1-9]|\?-?[1-9x]*))*[,;.!]?$/;
+  const ONE_MOVE = /([a-i])([1-9])[=:\-]?([1-9])(?![0-9])/g;
+  // Other board moves: chess ("e4", "Nf3", "exd5", "O-O", "e2e4") and a lone grid cell ("B7", "J10", as in battleship).
+  const CHESS_RX = /^(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=?[QRBN])?|[a-h][1-8][a-h][1-8][qrbn]?|O-O(?:-O)?|0-0(?:-0)?)[+#]?[!?]{0,2}$/;
+  const CELL_RX = /^[a-j](?:10|[1-9])[.!]?$/i;
+  // Votes: a lone number, a letter A to D, or a Twitch-plays input ("up", "left 3", "a b start"). These count only once a
+  // second viewer is answering the same way, since one "4" or "a" on its own may just be chat.
+  const VOTE_RX = /^(?:#?\d{1,4}|[a-d])[.!]?$/i;
+  const PLAYS_RX = /^(?:(?:up|down|left|right|start|select|a|b|x|y)(?:\s?\d{1,2})?[\s,+]*){1,8}$/i;
+  // Dice belong to GuildScribe, which answers them: "2d6", "d20+3", "roll a d20", "rolled a 17", "nat 20", "!roll".
+  const DICE_RX = /(?:^|[^a-z0-9])\d{0,3}d(?:4|6|8|10|12|20|100|%)(?:\s*[+\-]\s*\d+)?(?![a-z0-9])|^[!\/]?roll\b(?=\s*(?:$|a\b|an\b|for\b|\d|d\d))|\brolled\s+(?:an?\s+)?(?:\d|nat\b|a\s+nat\b)|\bnat(?:ural)?\s*(?:20|1)\b|\bcrit(?:ical)?\s+(?:hit|fail|success)\b/i;
+  const isDice = (text) => DICE_RX.test(String(text || ""));
+  const GAME_WAIT = 25000, GAME_QUIET = 5000, GAME_MAX_WAIT = 60000, VOTE_MS = 30000, GAME_ON_MS = 2 * 60000;
+  function gameKind(text) {
+    const raw = String(text || "").trim().replace(/^!(?=\w)/, "");
+    if (!raw || raw.length > 120) return null;
+    const t = raw.toLowerCase().replace(/\s+/g, "");
+    if (MOVE_RX.test(t)) {
+      const moves = [...t.matchAll(ONE_MOVE)].map((m) => ({ cell: m[1].toUpperCase() + m[2], n: +m[3] }));
+      return { kind: "sudoku", moves, notes: /\?/.test(t) };
+    }
+    if (CHESS_RX.test(raw) || CELL_RX.test(raw)) return { kind: "move", move: raw.replace(/[.!]$/, "") };
+    if (raw.length <= 6 && VOTE_RX.test(raw)) return { kind: "vote", answer: raw.replace(/[#.!]/g, "").toUpperCase() };
+    if (raw.length <= 40 && PLAYS_RX.test(raw)) return { kind: "vote", answer: raw.toLowerCase().replace(/[\s,+]+/g, " ").trim() };
+    return null;
+  }
+
+  // ---------- nicknames ----------
+  // A short, friendly name for a Twitch handle: "ChristopherPlays_TV" → "Chris", "xXDarkSlayerXx" → "Dark",
+  // "k1ng_Arthur" → "Arthur", a short handle stays as it is. Numbers, underscores and filler ("ttv", "official", "gaming") go.
+  const FILLER = new Set(("the its im iam i a an my mr ms mrs dr sir lady lord not real official officially ttv tv yt twitch live " +
+    "gaming games gamer gamers gamez plays play playz streams stream streamer streaming hd pro og xd is of da de el la le " +
+    "channel clips vods irl yo hey just only").split(" "));
+  const SUFFIX = /(?:ttv|tv|yt|twitch|official|live|gaming|games|gamer|gamerz|gamez|plays|playz|streams|stream|streamer|streaming|clips|vods|irl|hd)$/i;
+  // Only tags that are never the start of a real name come off the front ("ttvDragon"); "Dr", "Its" and the like go
+  // as whole words, so "DragonFire" and "Theodore" keep their first letters.
+  const PREFIX = /^(?:ttv|yt|twitch|xx+)/i;
+  const VOWELS = /[aeiouy]/i;
+  function shorten(w) {
+    if (w.length <= 6) return w;
+    // Up to the first vowel group and the consonants after it ("Christopher" → "Chris", "Lucky_Charms" → "Lucky"),
+    // and one more group when that's too short ("Alexander" → "Alex").
+    let i = 0, groups = 0, out = "";
+    while (i < w.length) {
+      while (i < w.length && !VOWELS.test(w[i])) out += w[i++];
+      if (i >= w.length) break;
+      while (i < w.length && VOWELS.test(w[i])) out += w[i++];
+      let cons = ""; while (i < w.length && !VOWELS.test(w[i])) cons += w[i++];
+      groups++;
+      // Keep a consonant cluster's first letter, or two when it reads naturally ("Chris", "Dark").
+      // A vowel pair ending in "e" ("Blue", "Lee") reads best on its own.
+      const take = /[aeiou]e$/i.test(out) && out.length >= 3 ? 0
+        : cons.length >= 2 && /^(?:[rl][bcdfgkmnpstvxz]|ck|ch|sh|th)$/i.test(cons.slice(0, 2)) ? 2 : Math.min(1, cons.length);
+      out += cons.slice(0, take);
+      if (out.length >= 3 || i >= w.length) break;
+      out += cons.slice(take);
+    }
+    // A cut that's still long reads worse than the whole word ("Theod"), unless the word is very long ("Christopher").
+    if (out.length >= 5 && w.length <= 9) return w;
+    return out.length >= 3 ? out : w.slice(0, 4);
+  }
+  function nameWords(name) {
+    let n = String(name || "").replace(/^[xX_]+|[xX_]+$/g, (m) => (m.length >= 2 || /_/.test(m) ? "" : m));
+    n = n.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/[0-9]+/g, " ").replace(/[_\-.]+/g, " ");
+    return n.split(/\s+/).filter(Boolean);
+  }
+  function nickname(display, login = "") {
+    const base = String(display || login || "").trim();
+    if (!base) return "";
+    const letters = base.replace(/[^A-Za-z]/g, "");
+    if (letters.length && letters.length <= 5) return letters.length <= 3 && /[A-Z]/.test(letters.slice(1)) ? letters : letters.charAt(0).toUpperCase() + letters.slice(1).toLowerCase();
+    let ws = nameWords(base).map((w) => w.replace(SUFFIX, (m) => (w.length - m.length >= 3 ? "" : m)).replace(PREFIX, (m) => (w.length - m.length >= 3 ? "" : m))).filter(Boolean);
+    const good = ws.filter((w) => w.length >= 3 && !FILLER.has(w.toLowerCase()) && VOWELS.test(w));
+    let w = good[0] || ws.filter((x) => !FILLER.has(x.toLowerCase())).sort((a, b) => b.length - a.length)[0] || base.replace(/[^A-Za-z]/g, "") || base;
+    w = shorten(w);
+    return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
   }
 
   function create(opts = {}) {
@@ -179,15 +264,75 @@
 
     // Who Rosin is talking with right now, newest first (for ⋯ → Twitch).
     function talking(t = now()) { prune(t); return [...convos.values()].filter((c) => c.until > t).sort((a, b) => b.lastAnswerAt - a.lastAnswerAt).map((c) => c.user); }
-    function reset() { convos.clear(); log.length = 0; }
+    function reset() { convos.clear(); log.length = 0; game.lines.length = 0; game.votes.length = 0; game.voteOn = 0; }
 
-    return { heard, score, choose, batch, gather, context, answered, talking, reset, inConvo };
+    // ---------- game answers: tally them, then one summary ----------
+    const game = { lines: [], votes: [], voteOn: 0 };
+    // A chat line that's a game answer: kept for the summary, and it isn't answered by itself. Returns null for normal
+    // chat, or { pulled } with the ids of earlier votes (still waiting to be answered) that now count as game too.
+    function gameLine(line, t = now()) {
+      const g = gameKind(line?.text);
+      if (!g || !line?.login) return null;
+      const keep = (x) => { game.lines.push(x); if (game.lines.length > 300) game.lines.shift(); };
+      if (g.kind !== "vote") { keep({ login: line.login, user: line.user, t, ...g, notes: g.kind === "sudoku" && g.notes && !g.moves.length }); return { pulled: [] }; }
+      game.votes = game.votes.filter((x) => t - x.t < VOTE_MS);
+      const entry = { login: line.login, user: line.user, t, kind: "vote", answer: g.answer, id: line.id };
+      const others = game.votes.filter((x) => x.login !== line.login);
+      game.votes.push(entry);
+      if (t >= game.voteOn && !others.length) return null;
+      game.voteOn = t + GAME_ON_MS;
+      const pulled = [];
+      for (const x of game.votes) if (!game.lines.includes(x)) { keep(x); if (x !== entry && x.id) pulled.push(x.id); }
+      return { pulled };
+    }
+    // Ready to sum up: the first answer has waited a while and chat has paused (or it's waited long enough anyway).
+    function gameSummary(t = now()) {
+      while (game.lines.length && t - game.lines[0].t > 3 * GAME_MAX_WAIT) game.lines.shift();   // too old to cheer about
+      if (!game.lines.length) return null;
+      const first = game.lines[0].t, last = game.lines[game.lines.length - 1].t;
+      if (!((t - first >= GAME_WAIT && t - last >= GAME_QUIET) || t - first >= GAME_MAX_WAIT)) return { wait: true };
+      const lines = game.lines.splice(0);
+      const people = new Map();
+      for (const l of lines) {
+        const p = people.get(l.login) || { user: l.user, moves: 0, notes: 0, board: 0, votes: [] }; people.set(l.login, p); p.user = l.user;
+        if (l.kind === "sudoku") { p.moves += l.moves.length; if (l.notes) p.notes++; } else if (l.kind === "move") p.board++; else p.votes.push(l.answer);
+      }
+      const list = [...people.values()];
+      const s = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+      const names = (ps, n) => ps.slice(0, 5).map((p) => `${p.user} ${n(p)}`).join(", ") + (ps.length > 5 ? `, and ${ps.length - 5} more` : "");
+      const parts = [];
+      const sud = list.filter((p) => p.moves || p.notes).sort((a, b) => b.moves - a.moves);
+      if (sud.length) {
+        const moves = sud.reduce((a, p) => a + p.moves, 0), notes = sud.reduce((a, p) => a + p.notes, 0);
+        const movers = sud.filter((p) => p.moves);
+        parts.push(`${s(sud.length, "viewer")} played ${s(moves, "sudoku move")}${notes ? ` and ${s(notes, "pencil note")}` : ""}`
+          + (movers.length ? `: ${names(movers, (p) => p.moves)}` : ""));
+        const cells = new Map();
+        for (const l of lines) if (l.kind === "sudoku") for (const m of l.moves) { const c = cells.get(m.cell) || new Map(); c.set(l.user, m.n); cells.set(m.cell, c); }
+        const busy = [...cells].filter(([, c]) => c.size >= 2).sort((a, b) => b[1].size - a[1].size)[0];
+        if (busy) { const nums = new Set(busy[1].values()); parts.push(`${busy[1].size} went for ${busy[0]}${nums.size > 1 ? " with different numbers" : ` and all said ${[...nums][0]}`}`); }
+      }
+      const brd = list.filter((p) => p.board).sort((a, b) => b.board - a.board);
+      if (brd.length) parts.push(`${s(brd.length, "viewer")} called ${s(brd.reduce((a, p) => a + p.board, 0), "move")}: ${names(brd, (p) => p.board)}`);
+      const votes = list.flatMap((p) => p.votes);
+      if (votes.length) {
+        const count = new Map(); for (const v of votes) count.set(v, (count.get(v) || 0) + 1);
+        const top = [...count].sort((a, b) => b[1] - a[1]);
+        const voters = list.filter((p) => p.votes.length).length;
+        parts.push(`${s(voters, "viewer")} answered ${s(votes.length, "time")}`
+          + (top[0][1] >= 2 ? `, most often “${top[0][0]}” (${top[0][1]} times)` : `: ${top.slice(0, 5).map(([v]) => `“${v}”`).join(", ")}`));
+      }
+      return { text: parts.join("; ") + ".", users: list.map((p) => p.user), players: [...people].map(([login, p]) => ({ login, user: p.user })), lines: lines.length, t };
+    }
+    const gameWaiting = () => game.lines.length;
+
+    return { heard, score, choose, batch, gather, context, answered, talking, reset, inConvo, gameLine, gameSummary, gameWaiting };
   }
 
   const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  const api = { create, isReaction, MIN_SCORE, CONVO_MS };
+  const api = { create, isReaction, gameKind, isDice, nickname, MIN_SCORE, CONVO_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.RosinChatPick = api;
 })(typeof window !== "undefined" ? window : globalThis);
