@@ -186,7 +186,7 @@ async function fits(page, id) {
       ok(await until(async () => (await solo(d.page)).mic, 8000), "the mic level meter starts");
       await wait(3000);
       const heard = await d.page.evaluate(() => Date.now() - window.RosinBrain.solo.state().lastVoice);
-      ok(heard < 4000, "the meter hears the voice on the mic", String(heard));
+      ok(heard < 4000, "the meter hears the voice on the mic", String(heard) + " " + JSON.stringify(await d.page.evaluate(() => window.RosinBrain.solo.state().dbg)));
       for (let i = 0; i < 15; i++) { await skip(d.page, 20000); await wait(2000); }   // five minutes, in steps
       ok(!(await solo(d.page)).on, "with a voice on the mic, five minutes on, Rosin doesn't take over", JSON.stringify(await solo(d.page)));
       first = false;

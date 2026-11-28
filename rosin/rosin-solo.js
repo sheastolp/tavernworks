@@ -36,7 +36,7 @@
   // The device that answers chat is the one that decides by itself (the others follow "Take over now" only).
   const answering = () => tw().on && (!H.answerHere || H.answerHere()) && !H.holdChat?.();
   const watching = () => S.auto && !OBSVIEW && answering();
-  const det = { lastVoice: Date.now(), loud: [], mic: null, micStarting: false, micErr: "", micId: null, obsMuted: null, obsMutedAt: 0, obsIgnore: false, obsInputs: null, obsTried: 0 };
+  const det = { lastVoice: Date.now(), loud: [], mic: null, micStarting: false, micErr: "", micId: null, obsMuted: null, obsMutedAt: 0, obsIgnore: false, obsInputs: null, obsTried: 0, dbg: { ticks: 0, suspended: 0, busy: 0, rms: 0, rmsMax: 0, floor: 0, ctx: "" } };
   let hosting = false, since = 0, why = "";
 
   // The mic: only how loud it is, a few times a second. Rosin's own voice doesn't count (it waits while Rosin talks).
@@ -74,13 +74,15 @@
   // "Voice": loud for about 1.5 s out of 3 (a cough or a door doesn't count), above the room's own noise.
   function listen() {
     const m = det.mic; if (!m) return;
-    if (m.ctx.state === "suspended") { m.ctx.resume().catch(() => {}); return; }
+    const g = det.dbg; g.ticks++; g.ctx = m.ctx.state;
+    if (m.ctx.state === "suspended") { g.suspended++; m.ctx.resume().catch(() => {}); return; }
     const now = Date.now();
-    if (H.busy()) { ignoreUntil = now + 1500; det.loud = []; return; }
+    if (H.busy()) { g.busy++; ignoreUntil = now + 1500; det.loud = []; return; }
     if (now < ignoreUntil) return;
     m.an.getFloatTimeDomainData(m.buf);
     let sum = 0; for (let i = 0; i < m.buf.length; i++) sum += m.buf[i] * m.buf[i];
     const rms = Math.sqrt(sum / m.buf.length);
+    g.rms = Math.round(rms * 1000) / 1000; g.rmsMax = Math.max(g.rmsMax, g.rms); g.floor = Math.round(m.floor * 1000) / 1000;
     const loud = rms > Math.max(0.02, Math.min(0.08, m.floor * 3));
     if (!loud) { m.floor = m.floor * 0.98 + rms * 0.02; return; }
     det.loud = det.loud.filter((t) => now - t < 3 * SEC); det.loud.push(now);

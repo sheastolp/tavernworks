@@ -1154,8 +1154,8 @@
   const MENTION = /(^!rosin\b|@?\brosin\b)/i;
   // How Rosin picks what to answer (⋯ → Twitch, shared between devices): "pick" the best line it hasn't answered,
   // "mention" only lines that name Rosin, "every" one line in every N. chat.gap is the seconds between answers.
-  // Hosting alone (rosin-solo.js), Rosin picks the lines worth answering whatever the mode, and waits at most 10 s between them.
-  const chatMode = () => (soloOn() ? "pick" : ["pick", "mention", "every"].includes(store.get("chat.mode", "pick")) ? store.get("chat.mode", "pick") : "pick");
+  // Hosting alone (rosin-solo.js), the narrower modes ("mention", "every") answer like "pick", and the wait is at most 10 s.
+  const chatMode = () => { const m = ["pick", "mention", "every"].includes(store.get("chat.mode", "pick")) ? store.get("chat.mode", "pick") : "pick"; return soloOn() && (m === "mention" || m === "every") ? "pick" : m; };
   const chatEvery = () => Math.min(50, Math.max(2, Math.round(Number(store.get("chat.every", 5)) || 5)));
   const chatGap = () => Math.min(soloOn() ? 10 : 600, Math.max(5, Number(store.get("chat.gap", 20)) || 20)) * 1000;
   const twEvent = () => window.dispatchEvent(new CustomEvent("rosin-twitch-state"));
