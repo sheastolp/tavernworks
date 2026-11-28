@@ -35,12 +35,13 @@ class RosinFace(context: Context, private val onTurned: () -> Unit) : ImageView(
         // crop_overlay.py), and how far it turns.
         private const val CX = 198.6f; private const val CY = 220.4f
         private const val RX = 44.6f * 0.95f; private const val RY = 33.8f * 0.95f
-        private const val MAX_X = 44.6f * 0.22f; private const val MAX_Y = 33.8f * 0.20f
+        private const val MAX_X = 44.6f * 0.36f; private const val MAX_Y = 33.8f * 0.32f
         private val OPEN_EYES = setOf("normal", "surprise", "anger", "confused")
         /** Where Rosin's eye is in the picture, as a fraction of its width and height. */
         const val EYE_X = CX / 384f; const val EYE_Y = CY / 384f
-        /** How far the whole of Rosin turns, in degrees, left-right and up-down. */
-        private const val TURN_Y = 24f; private const val TURN_X = 14f
+        /** How far the whole of Rosin turns, in degrees, left-right and up-down. Looking straight ahead, Rosin no
+         *  longer flips to face a side, so the turn has to be big enough to read as one by itself. */
+        private const val TURN_Y = 40f; private const val TURN_X = 24f
     }
 
     init {
