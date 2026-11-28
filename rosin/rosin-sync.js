@@ -91,7 +91,8 @@
       try {
         const wait = first ? 0 : 25;
         const r = await fetch(`${GATE}/api/sync?since=${sync.rev}&wait=${wait}`, H.gopts({ cache: "no-store", signal: H.timeout((wait + 15) * SEC) }));
-        if (r.status === 404) { sync.ok = false; sync.fails = 99; drawTwitch(); break; }   // an older gate: nothing to sync with yet
+        // An older gate: nothing to sync with yet. Look again every minute, so updating the gate starts syncing without a restart.
+        if (r.status === 404) { sync.ok = false; sync.fails = 99; drawTwitch(); await new Promise((done) => setTimeout(done, MIN)); continue; }
         if (!r.ok) throw new Error("gate " + r.status);
         const snap = await r.json();
         sync.ok = true; sync.fails = 0;
@@ -248,6 +249,7 @@
     return `○ #${st.channel}…`;
   }
   function drawTwitch() {
+    try { drawVer(); } catch {}
     const st = H.twitchStatus();
     // The chip: on every device with Twitch on. Green once Twitch has confirmed the channel.
     chip.hidden = !st.on;
@@ -318,6 +320,19 @@
     location.reload();
   });
 
+  // ---------- bottom of ⋯: is this device syncing, and is Spotify shared? ----------
+  const verLine = el("p", "ver sync-ver"); verLine.id = "syncver"; verLine.setAttribute("aria-live", "polite");
+  document.getElementById("ver")?.after(verLine);
+  function drawVer() {
+    const sp = sync.snap?.spotify || {}, local = !!store.get("spotify.token", null)?.refresh;
+    const spot = sp.linked ? "Spotify shared by the laptop" : local ? (sync.persist ? "Spotify: sharing it with the laptop…" : "Spotify on this device only (the laptop needs its state folder)") : "Spotify not linked";
+    verLine.textContent = ALONE ? "Sync off on this page" : OBS ? "OBS overlay: follows your settings"
+      : !sync.ok ? (sync.fails >= 99 ? "Not syncing: the laptop's gate needs updating" : "Not syncing: can't reach the laptop")
+      : `Syncing through the laptop · ${spot}`;
+    verLine.dataset.ok = sync.ok && !ALONE ? "1" : "0";
+  }
+  window.addEventListener("rosin-twitch-state", drawVer);
+  H.tick(5 * SEC, () => { if (!document.getElementById("more")?.hidden) drawVer(); });
   B.sync = { id, state: () => ({ ok: sync.ok, persist: sync.persist, rev: sync.rev, you: tw.you, holder: tw.holder }), drawTwitch, heartbeat };
   if (!ALONE) pull();
   H.later(2 * SEC, heartbeat);

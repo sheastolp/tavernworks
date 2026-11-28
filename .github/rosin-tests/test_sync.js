@@ -85,6 +85,10 @@ const fits = (page, id) => page.evaluate((id) => {
   await win.page.waitForTimeout(1500);
   ok((await get(win.page, "name")) === "Sheamus", "the Windows app picks up settings the phone already had", await get(win.page, "name"));
   ok(await win.page.evaluate(() => document.querySelector('#more input[autocomplete="nickname"]').value) === "Sheamus", "…and its ⋯ menu shows them");
+  for (const [n, d] of [["phone", phone], ["Windows app", win]]) {
+    const v = await d.page.evaluate(() => document.getElementById("syncver")?.textContent || "");
+    ok(/^Syncing through the laptop/.test(v), `${n}: the bottom of ⋯ says it's syncing`, v);
+  }
 
   let t0 = Date.now();
   await phone.page.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); });
