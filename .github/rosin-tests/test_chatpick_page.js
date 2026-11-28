@@ -168,14 +168,18 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     const moves = [["Amy", "B7 4"], ["Bo", "b7 5"], ["Cy", "c3 1"], ["Amy", "d4 2, e5 6"], ["Dee", "A1A3?67"], ["Eve", "f6=3"],
       ["Bo", "g2 8"], ["Amy", "h1 9"], ["Nightbot", "i9 1"], ["Cy", "a2 7"]];
     for (const [u, t] of moves) { tw.say(u, t); await wait(150); }
+    // Dice and GuildScribe are left alone: GuildScribe answers those.
+    tw.say("Gus", "rolled a nat 20!"); tw.say("Hal", "!roll 2d6"); tw.say("GuildScribe", "Hal rolls 2d6: 3 + 5 = 8");
+    tw.say("Ivy", "nice one guildscribe", "reply-parent-user-login=guildscribe;reply-parent-display-name=GuildScribe;reply-parent-msg-body=Hal\\srolls");
     tw.say("Fin", "how long have you been streaming today?");
     ok(await until(() => asks.some((b) => /Fin: how long have you been streaming/.test(lastUser(b))), 15000), `${s.name}: normal chat is still answered during a game`);
     ok(await until(() => asks.some((b) => /\[Twitch chat game\]/.test(lastUser(b))), 45000), `${s.name}: the game gets one summary`, asks.map(lastUser).join(" || "));
     await wait(1500);
     const all = asks.map(lastUser).join("\n");
     ok(!moves.some(([u, t]) => all.includes(`${u}: ${t}`)), `${s.name}: no move is read out by itself`, all);
+    ok(!/nat 20|!roll|GuildScribe|Hal rolls|nice one guildscribe/i.test(all), `${s.name}: dice rolls and GuildScribe's lines are left to GuildScribe`, all);
     const g = asks.find((b) => /\[Twitch chat game\]/.test(lastUser(b)));
-    ok(g && /5 viewers played 8 sudoku moves and 1 pencil note/.test(lastUser(g)) && /Amy 4/.test(lastUser(g)), `${s.name}: the summary counts players and moves (not the bot's)`, g && lastUser(g));
+    ok(g && /5 viewers played 9 sudoku moves and 1 pencil note: Amy 4, Bo 2, Cy 2, Eve 1\./.test(lastUser(g)) && !/i9|Nightbot/.test(lastUser(g)), `${s.name}: the summary counts players and moves (not the bot's)`, g && lastUser(g));
     ok(g && /sum it up in one short, cheerful line/.test(lastUser(g)), `${s.name}: the model is told to sum it up, not read it out`);
     ok(asks.filter((b) => /\[Twitch chat game\]/.test(lastUser(b))).length === 1, `${s.name}: just one summary for the round`);
     const shown = await d.page.evaluate(() => window.RosinBrain._hooks.history().filter((m) => m.role === "user").map((m) => m.content).join(" "));

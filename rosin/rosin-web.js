@@ -1233,7 +1233,9 @@
           const seen = { kind: "chat", id: tags.id, login, user: tags["display-name"] || login, text: msg, tags, badges, bot: BOTS.has(login), flagged: false };
           window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: seen }));
           tw.seen++; tw.lastMsg = { user: seen.user, text: msg.slice(0, 200), at: Date.now() }; twEvent();
-          // A game answer ("B7 4", or a lone guess once a few viewers are guessing) is tallied for one short summary,
+          // Dice rolls ("!roll 2d6", "rolled a nat 20") and lines for GuildScribe are GuildScribe's to answer, not Rosin's.
+          if (window.RosinChatPick.isDice(msg) || (tags["reply-parent-user-login"] || "").toLowerCase() === "guildscribe" || /^@guildscribe\b/i.test(msg)) continue;
+          // A game answer ("B7 4", "Nf3", or a vote once a few viewers answer that way) is tallied for one short summary,
           // never answered by itself. Rosin's own account and bots don't count (Rosin playing along posts as itself).
           if (!BOTS.has(login) && !extraBots.has(login)) {
             const gl = pick.gameLine({ id: tags.id, login, user: tags["display-name"] || login, text: msg });

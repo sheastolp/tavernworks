@@ -128,9 +128,14 @@ const b2 = a.batch(rest, { max: 4 });
 ok(Array.isArray(b2) && b2.map((g) => g.line.user).join() === "Eve,Fin", "the rest come next, none dropped", JSON.stringify(b2?.map?.((g) => g.line.user)));
 
 // Game answers: sudoku moves are tallied, not answered one by one; a lone guess counts once a second viewer guesses.
-for (const [t, k] of [["B7 4", "sudoku"], ["b74", "sudoku"], ["B7=4", "sudoku"], ["c3 1, d4 2", "sudoku"], ["A1A3?67", "sudoku"], ["7", "guess"], ["b", "guess"]])
-  ok(P.gameKind(t)?.kind === k, `"${t}" is a game answer (${k})`);
-for (const t of ["B7 4 lol nice", "hello", "B7", "what about B7?", "gg"]) ok(!P.gameKind(t), `"${t}" is normal chat`);
+for (const [t, k] of [["B7 4", "sudoku"], ["b74", "sudoku"], ["B7=4", "sudoku"], ["c3 1, d4 2", "sudoku"], ["A1A3?67", "sudoku"], ["!b7 4", "sudoku"],
+  ["e4", "move"], ["Nf3", "move"], ["exd5", "move"], ["O-O", "move"], ["e2e4", "move"], ["Qxe7+", "move"], ["B7", "move"], ["J10", "move"],
+  ["7", "vote"], ["b", "vote"], ["up up left", "vote"], ["a b start", "vote"], ["left 3", "vote"]])
+  ok(P.gameKind(t)?.kind === k, `"${t}" is a game answer (${k})`, JSON.stringify(P.gameKind(t)));
+for (const t of ["B7 4 lol nice", "hello", "what about B7?", "gg", "be", "bro", "dad", "good game", "up for it?", "lol"]) ok(!P.gameKind(t), `"${t}" is normal chat`, JSON.stringify(P.gameKind(t)));
+// Dice are GuildScribe's.
+for (const t of ["!roll 2d6", "roll", "roll for initiative", "rolled a 17", "rolled a nat 20", "nat 20 lets go", "2d6+3", "d20", "crit fail lmao"]) ok(P.isDice(t), `"${t}" is a dice roll`);
+for (const t of ["I rolled my eyes", "rolling down the hill", "r u ok", "dad", "B7 4", "random thought"]) ok(!P.isDice(t), `"${t}" isn't a dice roll`);
 const gp = P.create({ now: clock });
 T += 1000;
 const G = (u, t) => gp.gameLine(L(u, t));
@@ -139,16 +144,21 @@ ok(G("Dee", "hello") === null, "a normal line isn't");
 ok(gp.gameSummary()?.wait === true, "the summary waits a little first");
 T += 26000;
 let sum = gp.gameSummary();
-ok(sum && !sum.wait && /3 viewers played 4 sudoku moves and 1 pencil note/.test(sum.text) && /Amy 3/.test(sum.text), "one summary: how many played, who played most", sum && sum.text);
+ok(sum && !sum.wait && /3 viewers played 4 sudoku moves and 1 pencil note: Amy 3, Bo 1\b/.test(sum.text) && !/Cy 0/.test(sum.text), "one summary: how many played, who played most", sum && sum.text);
 ok(/2 went for B7 with different numbers/.test(sum.text), "a cell several went for is mentioned", sum.text);
 ok(gp.gameSummary() === null, "nothing left after the summary");
 ok(G("Eve", "7") === null, "one lone number is normal chat");
 const pulledRes = G("Fin", "9");
-ok(pulledRes && pulledRes.pulled.length === 1, "a second viewer guessing makes both game answers", JSON.stringify(pulledRes));
+ok(pulledRes && pulledRes.pulled.length === 1, "a second viewer answering makes both game answers", JSON.stringify(pulledRes));
 ok(G("Gus", "9") && G("Eve", "9"), "more guesses count while the game is on");
 T += 61000;
 sum = gp.gameSummary();
-ok(sum && /3 viewers guessed 4 times, most often 9 \(3 times\)/.test(sum.text), "guesses are summed up too", sum && sum.text);
+ok(sum && /3 viewers answered 4 times, most often “9” \(3 times\)/.test(sum.text), "votes are summed up too", sum && sum.text);
+const chess = P.create({ now: clock });
+for (const [u, t] of [["Amy", "e4"], ["Bo", "Nf3"], ["Amy", "exd5"]]) chess.gameLine(L(u, t));
+T += 61000;
+const cs = chess.gameSummary();
+ok(cs && /2 viewers called 3 moves: Amy 2, Bo 1/.test(cs.text), "board moves are summed up", cs && cs.text);
 const busyG = P.create({ now: clock });
 for (let i = 0; i < 30; i++) { busyG.gameLine(L("V" + (i % 7), "a" + ((i % 9) + 1) + " 3")); T += 2000; }
 const busyS = busyG.gameSummary();
