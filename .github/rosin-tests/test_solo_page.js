@@ -32,7 +32,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "solo-"));
 const SILENT = path.join(tmp, "silent.wav"), VOICE = path.join(tmp, "voice.wav");
 writeWav(SILENT, () => 0);
 writeWav(VOICE, (t) => {
-  const syll = 0.5 + 0.5 * Math.sin(2 * Math.PI * 4 * t);          // about four "syllables" a second
+  const word = (t % 2) < 1.6 ? 1 : 0;                              // about 1.6 s of talking, then a short pause
+  const syll = word * (0.55 + 0.45 * Math.sin(2 * Math.PI * 3.3 * t)); // syllables (not in step with the 250 ms meter)
   const f = 180 + 60 * Math.sin(2 * Math.PI * 1.3 * t);            // the pitch moves like speech
   let s = 0; for (let h = 1; h <= 6; h++) s += Math.sin(2 * Math.PI * f * h * t + h) / h;
   return 0.35 * syll * s / 2 + 0.03 * (Math.random() * 2 - 1);

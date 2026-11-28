@@ -83,8 +83,11 @@
     let sum = 0; for (let i = 0; i < m.buf.length; i++) sum += m.buf[i] * m.buf[i];
     const rms = Math.sqrt(sum / m.buf.length);
     g.rms = Math.round(rms * 1000) / 1000; g.rmsMax = Math.max(g.rmsMax, g.rms); g.floor = Math.round(m.floor * 1000) / 1000;
-    const loud = rms > Math.max(0.012, Math.min(0.08, m.floor * 3));
-    if (!loud) { m.floor = m.floor * 0.98 + rms * 0.02; return; }
+    // The room's own level: drops quickly to the quietest moments (the gaps between words), creeps up slowly,
+    // so a fan or hum becomes "quiet" but someone talking without a break doesn't.
+    m.floor = rms < m.floor ? m.floor * 0.7 + rms * 0.3 : m.floor * 0.995 + rms * 0.005;
+    const loud = rms > Math.max(0.012, Math.min(0.08, m.floor * 2.5));
+    if (!loud) return;
     det.loud = det.loud.filter((t) => now - t < 3 * SEC); det.loud.push(now);
     if (det.loud.length >= 6) { det.lastVoice = now; det.loud = []; }
   }
