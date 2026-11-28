@@ -105,6 +105,13 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
       tw.say("Dee", "@Amy yeah that clip was wild last night");
       await wait(7000);
       ok(asks.length === 3, "a line aimed at another viewer isn't answered", String(asks.length));
+      // 5. Sheamus talking to his own chat isn't for Rosin; a remark to the room isn't either; naming Rosin is.
+      tw.say("StonedSheamus", "that was an insult chat, be nice", "badges=broadcaster/1");
+      tw.say("Eve", "this stream is so chill tonight");
+      await wait(7000);
+      ok(asks.length === 3, "Sheamus talking to chat and a plain remark aren't answered", asks.slice(3).map(lastUser).join(" | "));
+      tw.say("StonedSheamus", "rosin what did you think of that?", "badges=broadcaster/1");
+      ok(await until(() => asks.length >= 4), "Sheamus naming Rosin in chat is answered");
       first = false;
     } else {
       tw.say("Bo", "rosin what's on tap tonight?");

@@ -557,7 +557,7 @@
   function nextLine() {
     const item = say.queue.shift();
     if (!item) {
-      if (say.playing) heardFrom();   // Rosin just finished talking: the quiet starts now
+      if (say.playing) { heardFrom(); say.lastEnd = Date.now(); }   // Rosin just finished talking: the quiet starts now
       say.playing = false; R.talking(false);
       if (say.streamDone && say.onIdle) { const f = say.onIdle; say.onIdle = null; f(); }
       return;
@@ -898,6 +898,13 @@
     R.micLive(false); $("subs").classList.remove("listening");
     text = String(text || "").trim();
     if (callMode.on && !text) { callHeardNothing(why); return; }   // on a call, silence just means listen again
+    // Live on a call, Sheamus is mostly talking to his viewers: only what names Rosin, or answers it within a few
+    // seconds of it talking, goes to Rosin. Off air, everything said on a call is for Rosin, as before.
+    if (text && callMode.on && hooks.onAir() && !FOR_ROSIN.test(text) && Date.now() - (say.lastEnd || 0) > 15000) {
+      showSubs(""); callMode.wait = Date.now() + 250;
+      R.status("You're live, so Rosin only answers what starts with “Rosin” (or a quick reply to it).");
+      return;
+    }
     if (text) {
       ear.emptyRuns = 0;
       showHeard(text, true);
@@ -1032,6 +1039,8 @@
   function laptopStop() { const m = ear.media; ear.media = null; if (m && m.state !== "inactive") m.stop(); }
   if (!SR) { const m = $("mic"); if (m) m.title = "Tap to talk: the laptop writes down what you say"; }
 
+  // Rosin's name as speech-to-text tends to write it.
+  const FOR_ROSIN = /\b(?:rosin|rosen|rozin|rozen|rossin|resin|raisin)\b/i;
   // ---------- hands-free call: listen, send when they stop, Rosin answers, listen again ----------
   // Uses the same ears as 🎙 Talk. The mic is closed while Rosin talks so it doesn't hear itself; with "talk over Rosin" on,
   // a separate level meter (echo cancelled) listens for them talking over it, stops Rosin and goes back to listening.
@@ -1144,7 +1153,7 @@
   const BOTS = new Set(["streamelements", "nightbot", "moobot", "streamlabs", "fossabot", "sery_bot", "soundalerts", "wizebot", "undercoverburn", "guildscribe", "towncrier"]);
   const extraBots = new Set();   // the account Rosin itself posts as (rosin-sync.js), so it never answers itself
   // Which lines are worth answering, and the conversation Rosin is having with a viewer (rosin-chatpick.js).
-  const pick = window.RosinChatPick.create({ rosinLogins: extraBots });
+  const pick = window.RosinChatPick.create({ rosinLogins: extraBots, streamer: () => S.channel });
   const unIrc = (v) => String(v || "").replace(/\\(s|:|\\|r|n)/g, (m, c) => (c === "s" ? " " : c === ":" ? ";" : c === "\\" ? "\\" : " "));
   const MENTION = /(^!rosin\b|@?\brosin\b)/i;
   // How Rosin picks what to answer (⋯ → Twitch, shared between devices): "pick" the best line it hasn't answered,

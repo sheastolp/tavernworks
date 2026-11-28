@@ -39,6 +39,7 @@
 
   function create(opts = {}) {
     const rosinLogins = opts.rosinLogins || new Set();   // the account Rosin posts as, if any
+    const streamer = () => String((typeof opts.streamer === "function" ? opts.streamer() : opts.streamer) || "").toLowerCase();
     const now = opts.now || (() => Date.now());
     const convos = new Map();   // login → { user, turns: [{ who, text, at }], until, answers }
     const log = [];             // recent chat lines that weren't spam: { login, user, text, at, replyTo }
@@ -66,7 +67,10 @@
       let s = 0;
       const direct = DIRECT.test(text), named = direct || ANY.test(text);
       const toRosin = !!line.replyTo && rosinLogins.has(line.replyTo);
-      const target = aimedAt(line), elsewhere = !!target && target !== "rosin" && !rosinLogins.has(target);
+      const target = aimedAt(line), ch = streamer();
+      // A line to another viewer, or to Sheamus by name ("sheamus what rank are you"), isn't for Rosin.
+      const toStreamer = !named && (/\bshea?mus\b/i.test(text) || (!!ch && new RegExp("\\b" + esc(ch) + "\\b", "i").test(text)));
+      const elsewhere = (!!target && target !== "rosin" && !rosinLogins.has(target)) || toStreamer;
       const c = inConvo(line.login, t);
       if (direct || toRosin) { s += 100; reasons.push(toRosin ? "replied to Rosin" : "talking to Rosin"); }
       else if (named) { s += 40; reasons.push("mentions Rosin"); }
@@ -82,7 +86,8 @@
       else if (BYE.test(text) && c) { s += 10; reasons.push("saying bye"); }
       else if (w.length < 3 && !reaction && !named && !toRosin && !c) s -= 15;
       else if (w.length >= 4 && w.length <= 40) s += 10;
-      if (badges.includes("broadcaster")) { s += 50; reasons.push("Sheamus"); }
+      const sheamus = badges.includes("broadcaster");
+      if (sheamus) { s += 50; reasons.push("Sheamus"); }
       if (line.bits && line.bits !== "0") { s += 30; reasons.push("cheered"); }
       if (badges.includes("moderator")) s += 20;
       if (badges.includes("vip")) s += 15;
@@ -90,6 +95,12 @@
       if (line.firstMsg) s += 8;
       const fresh = !!(direct || toRosin || c);
       let skip = false;
+      // Only what's meant for Rosin: it names Rosin, replies to it, or carries on a conversation with it. In "pick"
+      // mode a viewer's question or hello to the room also counts (Rosin's a co-host), but nothing else does.
+      const forRosin = named || toRosin || !!c;
+      if (!forRosin && !QUESTION.test(text) && !GREET.test(text)) { reasons.push("not for Rosin"); if (mode === "pick") skip = true; }
+      // Sheamus in his own chat is talking to his viewers unless he speaks to Rosin.
+      if (sheamus && !direct && !toRosin && !c) { reasons.push("Sheamus talking to chat"); skip = true; }
       if (mode === "mention" && !named && !toRosin && !c) skip = true;           // only lines for Rosin, or a conversation it's in
       if (mode === "pick" && s < MIN_SCORE) skip = true;
       if (mode === "every" && s < -30) skip = true;                              // still never "lol" or someone else's thread

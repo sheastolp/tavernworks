@@ -6,7 +6,7 @@ const ok = (c, n, x = "") => { c ? (pass++, console.log("PASS", n)) : (fail++, c
 let T = 1_000_000;
 const clock = () => T;
 const bots = new Set(["rosinbot"]);
-const p = P.create({ rosinLogins: bots, now: clock });
+const p = P.create({ rosinLogins: bots, now: clock, streamer: () => "stonedsheamus" });
 const L = (user, text, extra = {}) => ({ id: Math.random().toString(36).slice(2), login: user.toLowerCase(), user, text, t: T, at: T, badges: [], ...extra });
 const judge = (line, mode = "pick") => { p.heard(line); const j = p.score(line, mode); return { ...line, ...j }; };
 
@@ -24,7 +24,16 @@ const bare = judge(L("Eve", "I pressed some rosin today, smells great"));
 ok(bare.score < 100 && bare.score >= 40 && !bare.skip, "the word rosin mid-sentence counts less", bare.score);
 ok(judge(L("Fay", "hi")).skip === false, "a short hello still counts");
 ok(judge(L("Gus", "ok")).skip, "skips 'ok'");
-ok(judge(L("Hal", "hello there friend how are you doing", { badges: ["broadcaster"] })).score > 50, "Sheamus counts more");
+// Not for Rosin: plain remarks to the room, lines to Sheamus by name, and Sheamus talking to his own chat.
+ok(judge(L("Ann", "this stream is so chill tonight")).skip, "skips a remark that isn't for Rosin");
+ok(judge(L("Ann", "that boss fight was rough")).reasons.includes("not for Rosin"), "says why");
+ok(judge(L("Ann", "sheamus what rank are you?")).skip, "skips a question to Sheamus by name");
+ok(judge(L("Ann", "what rank is stonedsheamus?")).skip, "skips a question naming the channel");
+ok(!judge(L("Ann", "rosin, what rank is sheamus?")).skip, "answers it when it names Rosin too");
+ok(judge(L("Hal", "hello there friend how are you doing", { badges: ["broadcaster"] })).skip, "skips Sheamus talking to his chat");
+ok(judge(L("Hal", "that was an insult, chat, be nice", { badges: ["broadcaster"] }), "every").skip, "skips Sheamus talking to chat in every mode too");
+const sh = judge(L("Hal", "rosin what do you think of that?", { badges: ["broadcaster"] }));
+ok(!sh.skip && sh.score > 150, "answers Sheamus when he talks to Rosin, first");
 
 // Mention mode: only lines for Rosin, or a viewer it's talking with.
 ok(judge(L("Ivy", "what game is this?"), "mention").skip, "mention mode skips a question that doesn't name Rosin");
