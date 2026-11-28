@@ -46,7 +46,7 @@
     if (det.mic || det.micStarting || !md?.getUserMedia) return;
     det.micStarting = true;
     const id = store.get("mic.device", "");
-    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: false };
+    const audio = { echoCancellation: true, noiseSuppression: false, autoGainControl: false };   // noise suppression would squash a soft voice; the room's own hum is handled by the floor below
     let stream = null;
     try {
       try { stream = await md.getUserMedia({ audio: id ? { ...audio, deviceId: { exact: id } } : audio }); }
@@ -83,7 +83,7 @@
     let sum = 0; for (let i = 0; i < m.buf.length; i++) sum += m.buf[i] * m.buf[i];
     const rms = Math.sqrt(sum / m.buf.length);
     g.rms = Math.round(rms * 1000) / 1000; g.rmsMax = Math.max(g.rmsMax, g.rms); g.floor = Math.round(m.floor * 1000) / 1000;
-    const loud = rms > Math.max(0.02, Math.min(0.08, m.floor * 3));
+    const loud = rms > Math.max(0.012, Math.min(0.08, m.floor * 3));
     if (!loud) { m.floor = m.floor * 0.98 + rms * 0.02; return; }
     det.loud = det.loud.filter((t) => now - t < 3 * SEC); det.loud.push(now);
     if (det.loud.length >= 6) { det.lastVoice = now; det.loud = []; }
