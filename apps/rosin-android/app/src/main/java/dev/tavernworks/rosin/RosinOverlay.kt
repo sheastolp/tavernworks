@@ -103,7 +103,10 @@ class RosinOverlay(private val context: Context) {
         addView(row, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
     }
     private var barShown = false
-    private var barPinned: Boolean? = null   // held down: true shows the bar even when paused, false hides it
+    // Held down: hides the music bar until held down again, kept across restarts. Showing it again by hand keeps it
+    // up even when paused (barForced), until the music stops.
+    private var barOff: Boolean = prefs.getBoolean("musicBarOff", false)
+    private var barForced = false
     private var music: JSONObject? = null
     private var pausedAt = 0L
 
@@ -187,10 +190,8 @@ class RosinOverlay(private val context: Context) {
         val playing = m?.optBoolean("playing") == true
         val color = m?.optString("color", "")?.let { c -> try { if (c.isEmpty()) null else android.graphics.Color.parseColor(c) } catch (_: Exception) { null } }
         if (m != null && color != null) rosin.setSong(color, if (playing) 1f else 0.45f, playing) else rosin.setSong(0, 0f, false)
-        if (m == null) { barPinned = null; pausedAt = 0L; hideBar(); return }
+        if (m == null) { barForced = false; pausedAt = 0L; hideBar(); return }
         if (playing) pausedAt = 0L else if (pausedAt == 0L || was == null) pausedAt = android.os.SystemClock.uptimeMillis()
-        // A new song coming on brings the bar back after it was hidden by hand.
-        if (playing && barPinned == false && was != null && was.optString("title") != m.optString("title")) barPinned = null
         val title = m.optString("title"); val by = m.optString("by")
         songText.text = if (by.isNotEmpty()) "$title · $by" else title
         bPlay.text = if (playing) "⏸" else "▶"; bPlay.contentDescription = if (playing) "Pause" else "Play"
@@ -200,10 +201,10 @@ class RosinOverlay(private val context: Context) {
         bLike.visibility = if (m.optBoolean("canLike", true)) View.VISIBLE else View.GONE
         barBg.setStroke(dp(1.5f), ((color ?: 0xFFBF3F) and 0xFFFFFF) or 0x88000000.toInt())
         val recent = playing || android.os.SystemClock.uptimeMillis() - pausedAt < PAUSED_SHOW_MS
-        if (barPinned ?: recent) showBar() else hideBar()
+        if (!barOff && (barForced || recent)) showBar() else hideBar()
         // Paused: check back once the 5 minutes are up, in case nothing else changes by then.
         main.removeCallbacksAndMessages(BAR_TIMEOUT)
-        if (!playing && barPinned == null && recent)
+        if (!playing && !barOff && !barForced && recent)
             main.postAtTime({ render(RosinHost.state) }, BAR_TIMEOUT, pausedAt + PAUSED_SHOW_MS + 100)
     }
     private val BAR_TIMEOUT = Any()
@@ -267,7 +268,9 @@ class RosinOverlay(private val context: Context) {
             android.widget.Toast.makeText(context, "Nothing's playing on Spotify.", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        barPinned = !barShown
+        barOff = barShown
+        barForced = !barOff
+        prefs.edit().putBoolean("musicBarOff", barOff).apply()
         render(RosinHost.state)
     }
 

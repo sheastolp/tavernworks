@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld("rosinBuddy", {
   drag: (dx, dy) => ipcRenderer.send("rosin-buddy-drag", Number(dx) || 0, Number(dy) || 0),
   onGaze: (fn) => ipcRenderer.on("rosin-gaze", (_e, g) => { try { fn(g); } catch {} }),
   music: (cmd) => { if (MUSIC.has(cmd)) ipcRenderer.send("rosin-buddy-music", cmd); },
-  onMusicToggle: (fn) => ipcRenderer.on("rosin-buddy-music-toggle", () => { try { fn(); } catch {} }),
+  onMusicBar: (fn) => ipcRenderer.on("rosin-buddy-music-bar", (_e, off) => { try { fn(!!off); } catch {} }),
   onState: (fn) => {
     ipcRenderer.on("rosin-state", (_e, s) => { try { fn(s); } catch {} });
     ipcRenderer.send("rosin-buddy", "ready");

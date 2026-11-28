@@ -20,11 +20,14 @@ api.onGaze((g) => {
 const music = document.getElementById("music"), song = document.getElementById("song");
 const bPlay = document.getElementById("b-play"), bLike = document.getElementById("b-like");
 const PAUSED_SHOW_MS = 5 * 60 * 1000;
-let tune = null, pausedAt = 0, barHidden = false, barTimer = null, lastKey = "";
+// barOff: hidden from the right-click menu, kept by the app until shown again there. barForced: shown again by hand,
+// so it stays up even when paused, until the music stops.
+let tune = null, pausedAt = 0, barOff = false, barForced = false, barTimer = null;
 function showMusic(m) {
   tune = m && m.title ? m : null;
   const root = document.documentElement.style;
   if (!tune) {
+    barForced = false;
     root.setProperty("--song-on", "0"); document.documentElement.classList.remove("song-playing");
     music.classList.remove("on"); return;
   }
@@ -33,8 +36,6 @@ function showMusic(m) {
   root.setProperty("--bar-edge", tune.liked ? "#ffbf3f" : color);
   root.setProperty("--song-on", tune.playing ? "1" : "0.45");
   document.documentElement.classList.toggle("song-playing", !!tune.playing);
-  const key = tune.title + "\n" + tune.by;
-  if (key !== lastKey) { lastKey = key; barHidden = false; }   // a new song brings the bar back
   if (tune.playing) pausedAt = 0; else if (!pausedAt) pausedAt = Date.now();
   song.textContent = tune.by ? `${tune.title} · ${tune.by}` : tune.title;
   bPlay.textContent = tune.playing ? "⏸" : "▶";
@@ -48,10 +49,10 @@ function showMusic(m) {
 function placeBar() {
   clearTimeout(barTimer); barTimer = null;
   const fresh = tune && (tune.playing || Date.now() - pausedAt < PAUSED_SHOW_MS);
-  music.classList.toggle("on", !!(fresh && !barHidden));
-  if (tune && !tune.playing && fresh) barTimer = setTimeout(placeBar, PAUSED_SHOW_MS - (Date.now() - pausedAt) + 50);
+  music.classList.toggle("on", !!(tune && !barOff && (barForced || fresh)));
+  if (tune && !tune.playing && fresh && !barOff && !barForced) barTimer = setTimeout(placeBar, PAUSED_SHOW_MS - (Date.now() - pausedAt) + 50);
 }
-api.onMusicToggle(() => { barHidden = music.classList.contains("on"); if (!barHidden) pausedAt = tune && !tune.playing ? Date.now() : 0; placeBar(); });
+api.onMusicBar((off) => { barOff = off; barForced = !off; placeBar(); });
 music.addEventListener("click", (e) => {
   const b = e.target.closest("button[data-cmd]");
   if (!b || b.disabled || !tune) return;
@@ -71,6 +72,7 @@ function tailOf(t, max) {
 }
 api.onState((s) => {
   s = s || {};
+  if ("musicBarOff" in s) barOff = !!s.musicBarOff;
   if ("music" in s) showMusic(s.music);
   const f = s.thinking ? "stoned" : (FACES.includes(s.face) ? s.face : "normal");
   if (f !== face) { face = f; img.src = gazeImg.src = `assets/faces/${f}.webp`; gaze.classList.toggle("on", OPEN_EYES.includes(f)); }

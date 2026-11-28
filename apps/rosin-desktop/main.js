@@ -369,7 +369,7 @@ ipcMain.on("rosin-state", (e, s) => {
   lastState = {
     face: String(s.face || "normal").slice(0, 20), subs: String(s.subs || "").slice(-600),
     talking: !!s.talking, thinking: !!s.thinking, busy: !!s.busy, listening: !!s.listening, heard: !!s.heard,
-    music: cleanMusic(s.music),
+    music: cleanMusic(s.music), musicBarOff: !!settings.musicBarOff,
   };
   if (buddy && !buddy.isDestroyed()) buddy.webContents.send("rosin-state", lastState);
 });
@@ -380,6 +380,12 @@ function cleanMusic(m) {
   const color = /^#[0-9a-f]{6}$/i.test(String(m.color || "")) ? String(m.color) : "";
   return { title: String(m.title).slice(0, 200), by: String(m.by || "").slice(0, 200), playing: !!m.playing,
            liked: !!m.liked, canLike: !!m.canLike, color };
+}
+// Hiding the music bar sticks, across songs and restarts, until it's shown again from the same menu.
+function toggleMusicBar() {
+  settings.musicBarOff = !settings.musicBarOff; saveSettings();
+  lastState = { ...lastState, musicBarOff: settings.musicBarOff };
+  if (buddy && !buddy.isDestroyed()) buddy.webContents.send("rosin-buddy-music-bar", settings.musicBarOff);
 }
 // The music bar's buttons, run in the app window, where Spotify plays.
 const MUSIC_CMDS = new Set(["prev", "toggle", "next", "like"]);
@@ -393,7 +399,7 @@ function buddyMenu() {
   Menu.buildFromTemplate([
     { label: "Open the app", click: openApp },
     { label: "Talk to Rosin", click: talk },
-    ...(lastState.music ? [{ label: "Show or hide the music controls", click: () => buddy && !buddy.isDestroyed() && buddy.webContents.send("rosin-buddy-music-toggle") }] : []),
+    ...(lastState.music ? [{ label: settings.musicBarOff ? "Show the music controls" : "Hide the music controls", click: toggleMusicBar }] : []),
     { type: "separator" },
     { label: "Close Rosin (bring it back from the tray icon or Ctrl+Alt+R)", click: () => { hidden = true; applyMode(false); } },
     { label: "Quit Rosin", click: () => { quitting = true; app.quit(); } },
@@ -404,7 +410,7 @@ function buddyMenu() {
 let dragFrom = null;
 ipcMain.on("rosin-buddy", (e, what) => {
   if (!buddy || e.sender !== buddy.webContents) return;
-  if (what === "ready") { buddy.webContents.send("rosin-state", lastState); aimEye(); }
+  if (what === "ready") { buddy.webContents.send("rosin-state", { ...lastState, musicBarOff: !!settings.musicBarOff }); aimEye(); }
   // take the mouse only while it's over Rosin, so clicks everywhere else reach the desktop
   else if (what === "over") buddy.setIgnoreMouseEvents(false);
   else if (what === "out") buddy.setIgnoreMouseEvents(true, { forward: true });
@@ -485,6 +491,16 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
     await wait(1500); await save(buddy, "1d-buddy-music");
     buddy.webContents.send("rosin-state", { face: "normal", music: { title: "Moonlit Road", by: "Rosin's Test Band", playing: false, liked: false, canLike: true, color: "#3fa9ff" } });
     await wait(1500); await save(buddy, "1e-buddy-music-paused");
+    // Hidden from the right-click menu, the bar stays hidden when the next song comes on; shown again, it's back.
+    const barOn = () => buddy.webContents.executeJavaScript(`document.getElementById("music").classList.contains("on")`);
+    toggleMusicBar(); await wait(500);
+    buddy.webContents.send("rosin-state", { ...lastState, face: "happy", music: { title: "Next Song", by: "Rosin's Test Band", playing: true, liked: false, canLike: true, color: "#3fa9ff" } });
+    await wait(1500); await save(buddy, "1f-buddy-music-hidden");
+    const hiddenStays = !(await barOn());
+    toggleMusicBar(); await wait(500);
+    const shownAgain = await barOn();
+    console.log("ROSIN-BAR-CHECK", JSON.stringify({ hiddenStays, shownAgain }));
+    if (!hiddenStays || !shownAgain) throw new Error("the music bar didn't stay hidden, or didn't come back");
     openApp(); await wait(3000); await save(win, "2-app");
     win.setBounds({ ...win.getBounds(), width: MIN[0], height: MIN[1] }); await wait(1500); await save(win, "3-app-smallest");
     await page(`document.getElementById("btn-more") && document.getElementById("btn-more").click(); true`);

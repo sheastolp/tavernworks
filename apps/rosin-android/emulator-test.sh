@@ -79,6 +79,31 @@ alive || { echo "!!!! the emulator stopped answering after a tap on the music ba
 a shell pidof $PKG >/dev/null || { echo "!!!! Rosin stopped after a tap on the music bar"; finish 1; }
 sleep 12
 shot 4g-music-gone $X $Y
+# Holding Rosin down hides the music bar, holding again brings it back, and once hidden it stays hidden when the
+# next song comes on.
+WIN() { a shell dumpsys window windows | grep -E "Window #.*Window\{[0-9a-f]+ u0 $PKG\}" | wc -l; }
+a shell am start -n $PKG/.MainActivity --es rosin.test_music "'Floating Test Song'"
+sleep 3
+a shell input keyevent KEYCODE_HOME
+sleep 2
+a shell input swipe $X $Y $X $Y 1500
+sleep 1
+NOV=$(WIN); echo "---- floating windows after holding Rosin (expect 1): $NOV"
+[ "$NOV" -le 1 ] || { echo "!!!! holding Rosin didn't hide the music bar ($NOV floating windows)"; finish 1; }
+a shell input swipe $X $Y $X $Y 1500
+sleep 1
+NOV=$(WIN); echo "---- floating windows after holding Rosin again (expect 2): $NOV"
+[ "$NOV" -ge 2 ] || { echo "!!!! holding Rosin again didn't bring the music bar back ($NOV floating windows)"; finish 1; }
+a shell input swipe $X $Y $X $Y 1500
+sleep 1
+a shell am start -n $PKG/.MainActivity --es rosin.test_music "'Next Test Song'"
+sleep 3
+a shell input keyevent KEYCODE_HOME
+sleep 2
+shot 4h-music-stays-hidden $X $Y
+NOV=$(WIN); echo "---- floating windows after hiding the bar and a new song (expect 1): $NOV"
+[ "$NOV" -le 1 ] || { echo "!!!! the music bar came back on its own after it was hidden"; finish 1; }
+sleep 14
 LX=$(( W * 18 / 100 )); LY=$(( H * 25 / 100 ))
 a shell input swipe $X $Y $LX $LY 900
 sleep 3
