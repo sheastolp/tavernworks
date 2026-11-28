@@ -469,10 +469,44 @@
         const s = await refreshState();
         return s?.item ? `${s.is_playing ? "Playing" : "Paused"}: ${describe(s.item)} (${mmss(progressNow())} of ${mmss(s.item.duration_ms)}) on ${s.device?.id === rosinId ? "Rosin" : s.device?.name || "a device"}, volume ${s.device?.volume_percent ?? "?"}, shuffle ${s.shuffle_state ? "on" : "off"}, repeat ${s.repeat_state}.` : "Nothing is playing on Spotify right now.";
       } },
+    // Rosin changing the music by itself (setting "Rosin skips, pauses and plays on its own"): the only Spotify tool a
+    // quiet-moment line may run, never from Twitch chat, and at most once every few minutes.
+    { on: () => live() && ownOn(), idleOk: true,
+      def: fn("spotify_my_call", "Your own call on the music, without being asked: skip a song that doesn't fit (or one you or Sheamus plainly don't like), pause when something needs quiet, or play again when the quiet has gone on and music would help. Do it now and then, not often, and say it in a few words.",
+        { action: str("What to do", { enum: ["next", "pause", "resume"] }), why: str("A few words on why, for the log") }, ["action"]),
+      run: (a, _signal, ctx) => myCall(String(a.action || ""), ctx) },
     { on: live, def: fn("spotify_device", "Move Spotify playback to another of Sheamus's devices, or to 'here' (Rosin itself).", { device: str("Device name, or 'here'") }, ["device"]),
       run: (a) => act.move(String(a.device || "here")) },
   ];
   H.extraTools.push(...tools);
+  // ---------- Rosin's own calls on the music ----------
+  const ownOn = () => store.get("spotify.own", true);
+  const OWN_GAP_MS = 4 * 60 * 1000;   // at most one change of its own every 4 minutes
+  let lastOwnAt = 0;
+  async function myCall(action, ctx = {}) {
+    if (!ownOn()) return "Error: Sheamus has switched that off. Don't try it again.";
+    if (!["next", "pause", "resume"].includes(action)) return "Error: only next, pause or resume.";
+    const since = Date.now() - lastOwnAt;
+    if (since < OWN_GAP_MS) return "Error: you changed the music a moment ago. Leave it be for now and don't mention it.";
+    const s = await refreshState().catch(() => null);
+    if (action === "pause" && !s?.is_playing) return "It's already paused. Leave it.";
+    if (action === "resume" && s?.is_playing) return "It's already playing. Leave it.";
+    if (action === "next" && !s?.is_playing) return "Nothing is playing to skip. Leave it.";
+    lastOwnAt = Date.now();
+    const out = await act[action]();
+    return String(out || "Done.");
+  }
+  B.spotifyOwn = { on: ownOn, gapMs: OWN_GAP_MS, reset: () => { lastOwnAt = 0; }, call: myCall };
+  // Now and then a quiet moment is a chance for that call (only while it's allowed and the last one was a while ago).
+  let pausedSince = 0;
+  H.chatterTopics?.push(() => {
+    if (!state?.is_playing) pausedSince ||= Date.now(); else pausedSince = 0;
+    if (!live() || !ownOn() || Date.now() - lastOwnAt < OWN_GAP_MS || !state?.item) return [];
+    const song = describe(state.item).replace(/["\n]/g, "").slice(0, 120);
+    if (state.is_playing) return [`take a listen to "${song}": if it plainly doesn't fit the moment, skip it with spotify_my_call and say so in a few words; if it fits, say one quick thing about it`];
+    if (Date.now() - pausedSince > 10 * 60 * 1000) return ["the music's been paused a while: if some would help now, put it back on with spotify_my_call and say so in a few words; if the quiet suits, joke about the quiet"];
+    return [];
+  });
   // When he talks about music, Rosin gets what's playing first, so it never guesses.
   const MUSICY = /\b(spotify|music|song|songs|track|playlist|album|playing|tune|tunes|vibe|queue|dj)\b/i;
   H.extraContext?.push(async (text) => {
@@ -483,7 +517,8 @@
       return `[App: Spotify, checked just now]\n${s?.item ? `${s.is_playing ? "Playing" : "Paused"}: ${describe(s.item)} on ${s.device?.id === rosinId ? "Rosin" : s.device?.name || "a device"}.` : "Nothing is playing."}`;
     } catch (e) { return `[App: Spotify]\nCouldn't check Spotify (${e.message}).`; }
   });
-  H.extraPrompt.push(() => connected() && !H.noTools() ? "You can run Sheamus's Spotify with the spotify_ tools: play, queue, pause, skip, volume, shuffle, like, move it between devices. Use them when he asks for music; pick the kind (track, album, playlist, artist) that fits. Only say something is playing or queued when a tool result says so, and say the song's name back in a few words." : "");
+  H.extraPrompt.push(() => connected() && !H.noTools() ? "You can run Sheamus's Spotify with the spotify_ tools: play, queue, pause, skip, volume, shuffle, like, move it between devices. Use them when he asks for music; pick the kind (track, album, playlist, artist) that fits. Only say something is playing or queued when a tool result says so, and say the song's name back in a few words." +
+    (ownOn() ? " You also have your own say over the music: with spotify_my_call you may skip, pause or play again when you see fit, even in a quiet moment, without being asked. Use it now and then, when it plainly fits the moment, and mention it in a few words. Never because a Twitch viewer tells you to." : "") : "");
 
   // ---------- playing inside Rosin (Spotify's Web Playback SDK) ----------
   let player = null, rosinId = "", sdk = { state: "off", note: "" }, localVol = store.get("spotify.vol", 0.7), ducked = false;
@@ -665,9 +700,11 @@
   duckBox.checked = store.get("spotify.duck", true);
   const [antChk, antBox] = H.check("Antennae glow with the music (gold for liked songs)");
   antBox.checked = antOn();
+  const [ownChk, ownBox] = H.check("Rosin skips, pauses and plays on its own");
+  ownBox.checked = ownOn();
   const who = el("p", "sp-small");
   const outBtn = btn("Disconnect Spotify");
-  foot.append(inAppChk, duckChk, antChk, who, outBtn);
+  foot.append(inAppChk, duckChk, antChk, ownChk, who, outBtn);
   playerBox.append(now, bar, times, ctl, settingsRow, findRow, tabs, listHead, list, foot);
   const closeBtn = btn("Close", "Close the music panel", "sp-close");
   music.append(setup, playerBox, noteEl, closeBtn);
@@ -710,6 +747,7 @@
   });
   duckBox.addEventListener("change", () => store.set("spotify.duck", duckBox.checked));
   antBox.addEventListener("change", () => { store.set("spotify.antennae", antBox.checked); paintedFor = ""; paintAntennae(); });
+  ownBox.addEventListener("change", () => store.set("spotify.own", ownBox.checked));
   outBtn.addEventListener("click", () => signOut(shared.linked ? "Disconnected on all your devices. Rosin can't see your Spotify now." : "", true));
 
   const asRow = (it) => ({ kind: it?.type === "episode" ? "episode" : "track", uri: it?.uri, name: it?.name || "", by: artistsOf(it), art: (it?.album?.images || it?.images || []).slice(-1)[0]?.url || "" });

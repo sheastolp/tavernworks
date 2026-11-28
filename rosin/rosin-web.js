@@ -427,8 +427,9 @@
     if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = {}; } }
     const extra = extraTools.find((t) => t.def.function.name === call.function?.name);
     if (extra) {
-      // Never for a quiet-moment line or Twitch chat, and only while it's still switched on (not on air).
-      if (ctx.idle || ctx.fromChat || !liveExtras().includes(extra)) return "Error: that isn't available right now. Don't try it again in this reply.";
+      // Never for Twitch chat, only while it's still switched on (not on air), and in a quiet-moment line only a tool
+      // made for that (idleOk: Rosin changing the music on its own).
+      if ((ctx.idle && !extra.idleOk) || ctx.fromChat || !liveExtras().includes(extra)) return "Error: that isn't available right now. Don't try it again in this reply.";
       try { return String(await extra.run(args, signal, ctx)); }
       catch (e) { if (e.name === "AbortError") throw e; return `Error: ${e.message}. Tell them plainly what didn't work.`; }
     }
@@ -705,8 +706,8 @@
         if (notes.length && lastMsg?.role === "user") messages[messages.length - 1] = { ...lastMsg, content: notes.join("\n\n") + "\n\n" + lastMsg.content };
         seen += "\n" + notes.join("\n");
       }
-      // The same tools go with idle lines too (they're part of the cached start); Rosin just doesn't use them then.
-      const extras = opts.fromChat ? [] : liveExtras().map((t) => t.def);   // idle lines get them too (cached start) but can't run them
+      // The same tools go with idle lines too (they're part of the cached start); only idleOk ones run then.
+      const extras = opts.fromChat ? [] : liveExtras().map((t) => t.def);   // idle lines get them too (cached start)
       let tools = S.web || extras.length ? [...(S.web ? WEB_TOOLS : []), ...extras] : null;
       for (let round = 0; ; round++) {
         if (round >= MAX_TOOL_ROUNDS) tools = null;
@@ -719,9 +720,12 @@
           if (tools && /does not support tools/i.test(e.message)) { tools = null; if (S.web) { S.web = false; save("web"); syncSettings(); } noTools = true; round--; continue; }
           throw e;
         }
-        if (!r.calls.length || !tools || idle) break;
-        messages.push({ role: "assistant", content: r.content, tool_calls: r.calls });
-        for (const call of r.calls) {
+        // A quiet-moment line may only run the tools made for it (idleOk), in one round, and then has to say its line.
+        // (The tools stay in the request so the laptop's cached start still matches.)
+        const calls = idle ? (round ? [] : r.calls.filter((c) => extraTools.some((t) => t.idleOk && t.def.function.name === c.function?.name))) : r.calls;
+        if (!calls.length || !tools) break;
+        messages.push({ role: "assistant", content: r.content, tool_calls: calls });
+        for (const call of calls) {
           const out = await runTool(call, ctl.signal, { idle, fromChat: !!opts.fromChat });
           messages.push({ role: "tool", tool_name: call.function.name, content: out }); seen += "\n" + out;
         }
