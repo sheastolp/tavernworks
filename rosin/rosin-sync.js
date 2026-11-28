@@ -26,7 +26,7 @@
 
   // The same list as the gate's SYNC_KEYS: the gate ignores anything else.
   const KEYS = new Set(["name", "modelv", "model", "voice", "rate", "pitch", "moodAuto", "callBarge", "web", "channel", "twitchOn",
-    "awake", "stt", "pause", "chatter", "chatterPace", "chat.mode", "chat.every", "chat.gap", "chat.post", "chat.pick",
+    "awake", "stt", "pause", "chatter", "chatterPace", "chat.mode", "chat.every", "chat.gap", "chat.post", "chat.pick", "chat.bots",
     "init.level", "init.quietOn", "init.quietFrom", "init.quietTo", "init.hushUntil", "init.stream", "init.topics", "init.nudges",
     "init.mod", "init.modOnly", "init.modWords", "google.on", "self.on", "self.repo", "spotify.clientId", "spotify.antennae",
     "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
@@ -190,9 +190,14 @@
   const codeBox = el("div", "tw-code"); codeBox.hidden = true;
   const syncP = el("p", "tw-dim");
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
+  // Other chat bots to leave alone, on top of the common ones Rosin already knows (Nightbot, StreamElements, GuildScribe…).
+  const botsIn = Object.assign(document.createElement("input"), { type: "text", placeholder: "e.g. mybot, anotherbot", autocomplete: "off", spellcheck: false, autocapitalize: "off", maxLength: 600 });
+  botsIn.addEventListener("change", () => { const v = H.botList(botsIn.value).join(", "); botsIn.value = v; store.set("chat.bots", v); });
   const linkBox = el("div", "tw-link"); linkBox.append(H.field("Twitch app Client ID", idIn), linkBtn, codeBox);
   panel.append(nowP, lastP, whoP, takeBtn, el("p", "tw-h", "How Rosin answers"), H.field("Answer", modeSel), everyField, H.field("At most one answer every", gapSel),
     el("p", "tw-dim", "Rosin always skips bots, chat commands (!so and the like) and anything that looks like spam. Answer everyone: every viewer gets an answer, and when chat is busy Rosin answers several people in one go, so nobody is dropped. Pick: only lines that name it or reply to it, questions and hellos. Either way, once it answers someone it keeps their last few lines in mind for a few minutes."),
+    H.field("Other bots to ignore", botsIn),
+    el("p", "tw-dim", "Rosin already ignores the common chat bots (Nightbot, StreamElements, Streamlabs, Moobot, Fossabot, PokemonCommunityGame, GuildScribe and more). Add any others here, separated by commas."),
     el("p", "tw-h", "In chat"), postChk, postNote, linkBox, unlinkBtn, el("p", "tw-h", "Your devices"), syncP, closeBtn);
   closeBtn.addEventListener("click", () => { openPanel(false); openBtn.focus(); });
   modeSel.addEventListener("change", () => { store.set("chat.mode", modeSel.value); drawTwitch(); H.fit(); });
@@ -263,6 +268,7 @@
     const mode = store.get("chat.mode", "all");
     modeSel.value = ["all", "pick", "mention", "every"].includes(mode) ? mode : "all";
     everyIn.value = store.get("chat.every", 5); everyField.hidden = modeSel.value !== "every";
+    if (document.activeElement !== botsIn) botsIn.value = String(store.get("chat.bots", ""));
     const gap = String(store.get("chat.gap", 20)); gapSel.value = [...gapSel.options].some((o) => o.value === gap) ? gap : "20";
     if (!st.on) {
       nowP.textContent = "Off. Set the Twitch channel and tick “Answer this Twitch chat” under ⋯.";
