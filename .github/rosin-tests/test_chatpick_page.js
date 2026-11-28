@@ -26,7 +26,7 @@ function fakeTwitch() {
   return T;
 }
 
-async function device(browser, { w, h, mob, ua, twitch, asks }) {
+async function device(browser, { w, h, mob, ua, twitch, asks, seed = { "chat.mode": "pick", "chat.modev": 2 } }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!mob, hasTouch: !!mob || /Edg/.test(ua || ""), userAgent: ua });
   const H = { "Access-Control-Allow-Origin": SITE, "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "*" };
   await ctx.route(TAILNET + "/**", async (r) => {
@@ -45,12 +45,12 @@ async function device(browser, { w, h, mob, ua, twitch, asks }) {
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   await twitch.attach(ctx);
-  await ctx.addInitScript(([KEY]) => {
+  await ctx.addInitScript(([KEY, extra]) => {
     if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1");
     localStorage.setItem("tavernworks.gateKey", KEY);
-    const seed = { voiceOn: false, name: "Sheamus", channel: "stonedsheamus", twitchOn: true, model: "qwen3.5:test", "chat.gap": 5, "chat.mode": "pick", chatter: false };
+    const seed = { voiceOn: false, name: "Sheamus", channel: "stonedsheamus", twitchOn: true, model: "qwen3.5:test", "chat.gap": 5, chatter: false, ...extra };
     for (const [k, v] of Object.entries(seed)) localStorage.setItem("rosin.web." + k, JSON.stringify(v));
-  }, [KEY]);
+  }, [KEY, seed]);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.log("PAGE ERROR", w + "x" + h, e.message));
   await page.goto(SITE + "/rosin/?sync=0");
@@ -129,6 +129,33 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     });
     ok(!fit.bad.length && !fit.hscroll, `${s.name}: ⋯ → Twitch fits and its controls are easy to tap`, JSON.stringify(fit));
     if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/chatpick-${s.name.replace(/\W+/g, "-")}.png` });
+    await d.ctx.close();
+  }
+  // Answer everyone (the default, and what an old saved "pick" becomes): every viewer gets an answer, a busy chat is
+  // answered several at a time, and nobody is dropped.
+  for (const s of sizes) {
+    const tw = fakeTwitch(), asks = [];
+    const d = await device(browser, { ...s, twitch: tw, asks, seed: s.name === "PC" ? { "chat.mode": "pick" } : {} });
+    await until(() => d.page.evaluate(() => window.RosinBrain._hooks.twitchStatus().state === "watching"));
+    ok(await d.page.evaluate(() => window.RosinBrain._hooks.twitchStatus().mode) === "all", `${s.name}: answers everyone by default (an old “pick” moves over too)`);
+    const lines = [["Amy", "lol"], ["Cy", "gg"], ["Bo", "what game is this?"], ["Dee", "@Amy yeah that clip was wild"], ["Eve", "this stream is so chill"],
+      ["StonedSheamus", "chat be nice to each other", "badges=broadcaster/1"], ["Fin", "first time here"], ["Gus", "nice"], ["Hal", "W"], ["Ivy", "gg"]];
+    for (const [u, t, tags] of lines) tw.say(u, t, tags);
+    const everyone = () => { const all = asks.map(lastUser).join("\n"); return lines.every(([u, t]) => all.includes(`[Twitch chat] ${u}: ${t}`)); };
+    ok(await until(everyone, 40000), `${s.name}: every one of the ${lines.length} viewers is answered`, asks.map(lastUser).join(" || "));
+    ok(asks.length <= 3, `${s.name}: a busy chat is answered a few viewers at a time (${asks.length} replies)`, String(asks.length));
+    ok(/viewers at once: answer each of them by name/.test(lastUser(asks[0])), `${s.name}: the model is told to answer each by name`);
+    const shown = await d.page.evaluate(() => window.RosinBrain._hooks.history().filter((m) => m.role === "user").map((m) => m.content).join(" "));
+    ok(!/Chat context|viewers at once/.test(shown), `${s.name}: notes for the model aren't shown in the chat history`);
+    if (s.name === "phone") {
+      // Conversation memory still works: Bo comes back, and the earlier exchange is in what the model sees.
+      await wait(6000);
+      tw.say("Bo", "even the red ones?");
+      const n = asks.length;
+      ok(await until(() => asks.length > n), "a follow-up is answered");
+      const b = asks[asks.length - 1];
+      ok(b.messages.some((m) => m.role === "user" && /Bo: what game is this/.test(m.content)), "Bo's earlier line is still in view", lastUser(b));
+    }
     await d.ctx.close();
   }
   await browser.close();

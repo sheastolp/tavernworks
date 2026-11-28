@@ -110,5 +110,22 @@ const long = q2.score(L("Zed", "and then what happened next"), "pick");
 ok(!long.reasons.includes("still talking with Rosin"), "a long turn loses the head start", JSON.stringify(long.reasons));
 ok(q2.score(L("Zed", "rosin and then?"), "pick").score >= 170, "naming Rosin keeps it going");
 
+// Answer everyone: nothing is skipped, and a busy chat comes out a few viewers at a time, longest-waiting first.
+const a = P.create({ now: clock });
+T += 1000;
+const many = [];
+for (const [u, t] of [["Amy", "lol"], ["Bo", "gg"], ["Cy", "@Amy same"], ["Dee", "hi"], ["Eve", "chill stream"], ["Fin", "W"], ["Bo", "what game?"]]) {
+  const l = L(u, t); a.heard(l); const j = a.score(l, "all"); ok(!j.skip, `answer-everyone keeps "${t}"`); many.push({ ...l, ...j }); T += 200;
+}
+ok(a.batch(many, { max: 4 })?.wait === true, "waits a moment while chat is still typing");
+T += 3000;
+const b1 = a.batch(many, { max: 4 });
+ok(Array.isArray(b1) && b1.length === 4 && b1[0].line.user === "Amy", "four viewers in the first reply, longest-waiting first", JSON.stringify(b1?.map?.((g) => g.line.user)));
+const boG = b1.find((g) => g.line.user === "Bo");
+ok(boG && boG.line.text === "what game?" && boG.earlier.length === 1, "Bo's two lines go together");
+const rest = many.filter((x) => !b1.flatMap((g) => g.drop).includes(x));
+const b2 = a.batch(rest, { max: 4 });
+ok(Array.isArray(b2) && b2.map((g) => g.line.user).join() === "Eve,Fin", "the rest come next, none dropped", JSON.stringify(b2?.map?.((g) => g.line.user)));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

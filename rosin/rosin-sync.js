@@ -177,7 +177,7 @@
   const nowP = el("p", "tw-now"), lastP = el("p", "tw-dim"), whoP = el("p", "tw-dim");
   const takeBtn = el("button", "", "Answer chat from here"); takeBtn.type = "button";
   const modeSel = document.createElement("select");
-  modeSel.append(new Option("Pick the lines worth answering", "pick"), new Option("Only lines that name Rosin (@rosin, !rosin)", "mention"), new Option("One line in every few", "every"));
+  modeSel.append(new Option("Answer everyone (every message)", "all"), new Option("Pick the lines worth answering", "pick"), new Option("Only lines that name Rosin (@rosin, !rosin)", "mention"), new Option("One line in every few", "every"));
   const everyIn = Object.assign(document.createElement("input"), { type: "number", min: 2, max: 50, step: 1, inputMode: "numeric" });
   const gapSel = document.createElement("select");
   for (const [s, t] of [[10, "10 seconds"], [20, "20 seconds"], [45, "45 seconds"], [90, "1.5 minutes"], [180, "3 minutes"]]) gapSel.append(new Option(t, String(s)));
@@ -192,7 +192,7 @@
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
   const linkBox = el("div", "tw-link"); linkBox.append(H.field("Twitch app Client ID", idIn), linkBtn, codeBox);
   panel.append(nowP, lastP, whoP, takeBtn, el("p", "tw-h", "How Rosin answers"), H.field("Answer", modeSel), everyField, H.field("At most one answer every", gapSel),
-    el("p", "tw-dim", "Rosin always skips bots, chat commands (!so and the like) and anything that looks like spam. It goes for lines that name it or reply to it, questions and hellos, and lets “lol”, “gg” and lines aimed at someone else go by. Once it answers someone, it follows that conversation for a few minutes, keeping their last few lines in mind, so they can reply without naming it. Anyone else waits 90 seconds between answers."),
+    el("p", "tw-dim", "Rosin always skips bots, chat commands (!so and the like) and anything that looks like spam. Answer everyone: every viewer gets an answer, and when chat is busy Rosin answers several people in one go, so nobody is dropped. Pick: only lines that name it or reply to it, questions and hellos. Either way, once it answers someone it keeps their last few lines in mind for a few minutes."),
     el("p", "tw-h", "In chat"), postChk, postNote, linkBox, unlinkBtn, el("p", "tw-h", "Your devices"), syncP, closeBtn);
   closeBtn.addEventListener("click", () => { openPanel(false); openBtn.focus(); });
   modeSel.addEventListener("change", () => { store.set("chat.mode", modeSel.value); drawTwitch(); H.fit(); });
@@ -260,8 +260,8 @@
     chip.setAttribute("aria-label", chip.title || "Twitch");
     if (panel.hidden) return;
 
-    const mode = store.get("chat.mode", "pick");
-    modeSel.value = ["pick", "mention", "every"].includes(mode) ? mode : "pick";
+    const mode = store.get("chat.mode", "all");
+    modeSel.value = ["all", "pick", "mention", "every"].includes(mode) ? mode : "all";
     everyIn.value = store.get("chat.every", 5); everyField.hidden = modeSel.value !== "every";
     const gap = String(store.get("chat.gap", 20)); gapSel.value = [...gapSel.options].some((o) => o.value === gap) ? gap : "20";
     if (!st.on) {

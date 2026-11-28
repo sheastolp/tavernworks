@@ -93,6 +93,7 @@
       if (mode === "mention" && !named && !toRosin && !c) skip = true;           // only lines for Rosin, or a conversation it's in
       if (mode === "pick" && s < MIN_SCORE) skip = true;
       if (mode === "every" && s < -30) skip = true;                              // still never "lol" or someone else's thread
+      if (mode === "all") skip = false;                                          // every viewer gets an answer
       return { score: s, reasons, skip, convo: !!c, direct: direct || toRosin, fresh };
     }
 
@@ -109,6 +110,21 @@
       const newest = Math.max(...pending.filter((p) => p.login === best.login).map((p) => p.t));
       if (t - newest < BURST_MS && t - best.t < 12000) return { wait: true };
       return best;
+    }
+
+    // "Answer everyone": every viewer waiting gets answered, the longest-waiting first, up to max viewers in one reply
+    // when chat is busy (the rest go in the next one). Returns [{ line, earlier, drop }] (one per viewer), { wait }, or null.
+    function batch(pending, { max = 6, t = now() } = {}) {
+      prune(t);
+      if (!pending.length) return null;
+      const by = new Map();
+      for (const p of pending) { if (!by.has(p.login)) by.set(p.login, []); by.get(p.login).push(p); }
+      const people = [...by.values()].map((list) => list.sort((a, b) => a.t - b.t))
+        .sort((a, b) => a[0].t - b[0].t).slice(0, Math.max(1, max));
+      // Still typing? Wait a moment so a quick burst is answered as one, unless someone has waited a while already.
+      const newest = Math.max(...people.map((l) => l[l.length - 1].t)), oldest = Math.min(...people.map((l) => l[0].t));
+      if (t - newest < BURST_MS && t - oldest < 12000) return { wait: true };
+      return people.map((list) => ({ line: list[list.length - 1], earlier: list.slice(0, -1), drop: list }));
     }
 
     // Everything else this viewer said that's still waiting goes with the answer, oldest first, and leaves the queue.
@@ -162,7 +178,7 @@
     function talking(t = now()) { prune(t); return [...convos.values()].filter((c) => c.until > t).sort((a, b) => b.lastAnswerAt - a.lastAnswerAt).map((c) => c.user); }
     function reset() { convos.clear(); log.length = 0; }
 
-    return { heard, score, choose, gather, context, answered, talking, reset, inConvo };
+    return { heard, score, choose, batch, gather, context, answered, talking, reset, inConvo };
   }
 
   const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
