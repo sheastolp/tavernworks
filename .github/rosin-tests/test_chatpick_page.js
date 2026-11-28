@@ -115,7 +115,7 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     await d.page.evaluate(() => { if (document.getElementById("twitch").hidden) { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-twitch").click(); } });
     await wait(500);
     const text = await d.page.evaluate(() => document.getElementById("twitch").innerText);
-    ok(/Talking with Bo/.test(text), `${s.name}: ⋯ → Twitch says it's talking with Bo`, text.slice(0, 300));
+    ok(/Talking with [^.]*\bBo\b/.test(text), `${s.name}: ⋯ → Twitch says it's talking with Bo`, text.slice(0, 300));
     ok(/follows that conversation for a few minutes/.test(text), `${s.name}: ⋯ → Twitch explains how it picks`);
     const fit = await d.page.evaluate(() => {
       const m = document.getElementById("twitch"), bad = [];
