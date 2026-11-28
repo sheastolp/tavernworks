@@ -1,0 +1,137 @@
+// Rosin in Chrome with a fake Twitch chat and a fake model: it lets "lol" go by, answers the question, follows a viewer's
+// follow-up without the name inside the 90 s wait, gives a quick burst one answer with the earlier lines as context,
+// and ⋯ → Twitch says who it's talking with, at phone, Legion Go 2 and PC sizes.
+// Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_chatpick_page.js
+const { chromium } = require("playwright");
+const SHOTS = process.env.SHOTS;
+const SITE = "http://127.0.0.1:8099", GATE = "http://127.0.0.1:18900", KEY = "testkey1234567890";
+const TAILNET = "https://sheamus-tuf-gaming-fx705dt-fx705dt.tail2c8da4.ts.net:10000";
+let pass = 0, fail = 0;
+const ok = (c, n, x = "") => { c ? (pass++, console.log("PASS", n)) : (fail++, console.log("FAIL", n, x)); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const PHONE = "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+const LEGION = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0";
+
+function fakeTwitch() {
+  const T = { sockets: [] };
+  T.say = (user, text, tags = "") => {
+    const l = user.toLowerCase();
+    for (const ws of T.sockets) for (const ch of ws.chans)
+      ws.send(`@badge-info=;badges=;display-name=${user};id=${Math.random().toString(36).slice(2)};mod=0;subscriber=0${tags ? ";" + tags : ""} :${l}!${l}@x.tmi.twitch.tv PRIVMSG #${ch} :${text}\r\n`);
+  };
+  T.attach = (ctx) => ctx.routeWebSocket(/irc-ws\.chat\.twitch\.tv/, (ws) => {
+    ws.chans = []; T.sockets.push(ws);
+    ws.onMessage((m) => { for (const line of String(m).split("\r\n")) { const j = /^JOIN #(\w+)/.exec(line); if (j) { ws.chans.push(j[1]); ws.send(`@emote-only=0;room-id=1 :tmi.twitch.tv ROOMSTATE #${j[1]}\r\n`); } } });
+  });
+  return T;
+}
+
+async function device(browser, { w, h, mob, ua, twitch, asks }) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!mob, hasTouch: !!mob || /Edg/.test(ua || ""), userAgent: ua });
+  const H = { "Access-Control-Allow-Origin": SITE, "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "*" };
+  await ctx.route(TAILNET + "/**", async (r) => {
+    const u = new URL(r.request().url());
+    if (r.request().method() === "OPTIONS" && (u.pathname === "/api/tags" || u.pathname === "/api/chat"))
+      return r.fulfill({ status: 204, headers: { ...H, "Access-Control-Allow-Methods": "GET,POST,OPTIONS", "Access-Control-Allow-Headers": r.request().headers()["access-control-request-headers"] || "*" } });
+    if (u.pathname === "/api/tags") return r.fulfill({ status: 200, contentType: "application/json", headers: H, body: JSON.stringify({ models: [{ name: "qwen3.5:test" }] }) });
+    if (u.pathname === "/api/chat") {
+      const body = JSON.parse(r.request().postData() || "{}");
+      asks.push(body);
+      const reply = "[happy] Aye, friend, that's a good one.";
+      return r.fulfill({ status: 200, contentType: "application/x-ndjson", headers: H, body: JSON.stringify({ message: { content: reply } }) + "\n" + JSON.stringify({ done: true, done_reason: "stop" }) + "\n" });
+    }
+    if (u.pathname.startsWith("/api/models") || u.pathname === "/api/voices") return r.fulfill({ status: 503, contentType: "application/json", headers: H, body: '{"error":"no"}' });
+    try { return r.fulfill({ response: await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 }) }); } catch { return r.abort(); }
+  });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
+  await twitch.attach(ctx);
+  await ctx.addInitScript(([KEY]) => {
+    if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1");
+    localStorage.setItem("tavernworks.gateKey", KEY);
+    const seed = { voiceOn: false, name: "Sheamus", channel: "stonedsheamus", twitchOn: true, model: "qwen3.5:test", "chat.gap": 5, "chat.mode": "pick", chatter: false };
+    for (const [k, v] of Object.entries(seed)) localStorage.setItem("rosin.web." + k, JSON.stringify(v));
+  }, [KEY]);
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => console.log("PAGE ERROR", w + "x" + h, e.message));
+  await page.goto(SITE + "/rosin/?sync=0");
+  await page.evaluate(() => document.getElementById("wake")?.click());
+  return { ctx, page };
+}
+const lastUser = (b) => [...(b.messages || [])].reverse().find((m) => m.role === "user")?.content || "";
+const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await wait(250); } return false; };
+
+(async () => {
+  const browser = await chromium.launch({ args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
+  const sizes = [
+    { name: "phone", w: 412, h: 915, mob: true, ua: PHONE },
+    { name: "Legion Go 2", w: 1920, h: 1200, ua: LEGION },
+    { name: "PC", w: 1366, h: 768 },
+  ];
+  let first = true;
+  for (const s of sizes) {
+    const tw = fakeTwitch(), asks = [];
+    const d = await device(browser, { ...s, twitch: tw, asks });
+    const watching = await until(() => d.page.evaluate(() => window.RosinBrain._hooks.twitchStatus().state === "watching"));
+    ok(watching, `${s.name}: watching the fake chat`);
+    if (first) {
+      // 1. "lol" and "gg" go by; the question gets the answer.
+      tw.say("Amy", "lol"); tw.say("Cy", "gg");
+      tw.say("Bo", "what game is this?");
+      ok(await until(() => asks.length >= 1), `${s.name}: answers within a few seconds`);
+      await wait(1500);
+      ok(asks.length === 1 && /\[Twitch chat\] Bo: what game is this\?/.test(lastUser(asks[0])), `${s.name}: answers Bo's question, not "lol" or "gg"`, asks.map(lastUser).join(" | "));
+      ok(/A note in parentheses before the line is recent chat/.test(asks[0].messages[0].content), "the system prompt explains the context note");
+      // 2. Bo follows up without naming Rosin, inside the 90 s wait: still answered, and the first exchange is in view.
+      await wait(5500);
+      tw.say("Bo", "even the red ones?");
+      ok(await until(() => asks.length >= 2), `${s.name}: answers Bo's follow-up without the name`, String(asks.length));
+      const b2 = asks[1] || { messages: [] };
+      ok(/Bo: even the red ones\?/.test(lastUser(b2)), "the follow-up is the line answered", lastUser(b2));
+      ok(b2.messages.some((m) => m.role === "user" && /what game is this/.test(m.content)) && b2.messages.some((m) => m.role === "assistant" && /good one/.test(m.content)),
+        "the earlier exchange with Bo is sent along");
+      // 3. A burst from Cy gets one answer, newest line first, the others as a note.
+      await wait(5500);
+      tw.say("Cy", "ok so"); await wait(500);
+      tw.say("Cy", "rosin i have a question"); await wait(600);
+      tw.say("Cy", "what's the best tavern snack?");
+      ok(await until(() => asks.length >= 3), `${s.name}: answers Cy's burst`);
+      await wait(6500);
+      const b3 = asks[2] || { messages: [] };
+      ok(asks.length === 3, "one answer for the three quick lines", String(asks.length));
+      ok(/Cy also just said: .*i have a question/.test(lastUser(b3)) && /Cy: what's the best tavern snack\?$/.test(lastUser(b3)), "the earlier lines ride along as context", lastUser(b3));
+      const shown = await d.page.evaluate(() => window.RosinBrain._hooks.history().slice(-2)[0]?.content || "");
+      ok(!/Chat context/.test(shown), "the context note isn't shown in the chat history", shown);
+      // 4. Someone else's thread is let go.
+      tw.say("Dee", "@Amy yeah that clip was wild last night");
+      await wait(7000);
+      ok(asks.length === 3, "a line aimed at another viewer isn't answered", String(asks.length));
+      first = false;
+    } else {
+      tw.say("Bo", "rosin what's on tap tonight?");
+      ok(await until(() => asks.length >= 1), `${s.name}: answers a line for Rosin`);
+      await wait(1500);
+    }
+    // ⋯ → Twitch says who Rosin is talking with, and fits the screen.
+    await d.page.evaluate(() => { if (document.getElementById("twitch").hidden) { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-twitch").click(); } });
+    await wait(500);
+    const text = await d.page.evaluate(() => document.getElementById("twitch").innerText);
+    ok(/Talking with Bo/.test(text), `${s.name}: ⋯ → Twitch says it's talking with Bo`, text.slice(0, 300));
+    ok(/follows that conversation for a few minutes/.test(text), `${s.name}: ⋯ → Twitch explains how it picks`);
+    const fit = await d.page.evaluate(() => {
+      const m = document.getElementById("twitch"), bad = [];
+      for (const b of m.querySelectorAll("button, select, input")) {
+        if (!b.offsetParent) continue;
+        const x = b.getBoundingClientRect();
+        if (x.right > innerWidth + 1 || x.left < -1) bad.push((b.textContent || b.tagName) + " off screen");
+        if ((b.tagName === "BUTTON" || b.tagName === "SELECT") && x.height < (innerHeight <= 500 ? 40 : 44)) bad.push((b.textContent || b.tagName).slice(0, 30) + " short " + x.height);
+      }
+      return { bad, hscroll: document.documentElement.scrollWidth > innerWidth };
+    });
+    ok(!fit.bad.length && !fit.hscroll, `${s.name}: ⋯ → Twitch fits and its controls are easy to tap`, JSON.stringify(fit));
+    if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/chatpick-${s.name.replace(/\W+/g, "-")}.png` });
+    await d.ctx.close();
+  }
+  await browser.close();
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

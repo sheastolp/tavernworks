@@ -1,0 +1,114 @@
+// Rosin's Twitch line picking and conversation memory (rosin/rosin-chatpick.js), no browser needed: node test_chatpick.js
+const P = require("../../rosin/rosin-chatpick.js");
+let pass = 0, fail = 0;
+const ok = (c, n, x = "") => { c ? (pass++, console.log("PASS", n)) : (fail++, console.log("FAIL", n, x)); };
+
+let T = 1_000_000;
+const clock = () => T;
+const bots = new Set(["rosinbot"]);
+const p = P.create({ rosinLogins: bots, now: clock });
+const L = (user, text, extra = {}) => ({ id: Math.random().toString(36).slice(2), login: user.toLowerCase(), user, text, t: T, at: T, badges: [], ...extra });
+const judge = (line, mode = "pick") => { p.heard(line); const j = p.score(line, mode); return { ...line, ...j }; };
+
+// Reactions and someone else's thread are let go; questions, hellos and lines for Rosin aren't.
+for (const t of ["lol", "LMAOOO", "gg", "W", "hahaha", "kekw", "true true", "nice"]) ok(judge(L("Amy", t)).skip, `skips "${t}"`);
+ok(!judge(L("Amy", "what game is this?")).skip, "answers a question");
+ok(!judge(L("Bo", "hey everyone")).skip, "answers a hello");
+ok(!judge(L("Cy", "hello", { firstMsg: true })).skip, "answers a first-time hello");
+ok(judge(L("Dee", "@Bo yeah I saw that clip last night")).skip, "skips a line aimed at another viewer");
+ok(judge(L("Dee", "that was so cool", { replyTo: "bo" })).skip, "skips a Twitch reply to another viewer");
+ok(judge(L("Dee", "@rosin what's your favourite ale")).score >= 100, "@rosin is for Rosin");
+ok(judge(L("Dee", "rosin, how are you")).score >= 100, "\"rosin, ...\" is for Rosin");
+ok(judge(L("Dee", "lol", { replyTo: "rosinbot" })).score >= 100, "a reply to Rosin's own chat account counts even if short");
+const bare = judge(L("Eve", "I pressed some rosin today, smells great"));
+ok(bare.score < 100 && bare.score >= 40 && !bare.skip, "the word rosin mid-sentence counts less", bare.score);
+ok(judge(L("Fay", "hi")).skip === false, "a short hello still counts");
+ok(judge(L("Gus", "ok")).skip, "skips 'ok'");
+ok(judge(L("Hal", "hello there friend how are you doing", { badges: ["broadcaster"] })).score > 50, "Sheamus counts more");
+
+// Mention mode: only lines for Rosin, or a viewer it's talking with.
+ok(judge(L("Ivy", "what game is this?"), "mention").skip, "mention mode skips a question that doesn't name Rosin");
+ok(!judge(L("Ivy", "rosin what game is this?"), "mention").skip, "mention mode answers one that does");
+
+// Picking: the best line wins; the 90 s per-viewer wait holds for strangers but not a conversation.
+T += 10000;
+const lastUser = new Map();
+let pending = [judge(L("Amy", "this stream is chill")), judge(L("Bo", "rosin do you like dragons?")), judge(L("Cy", "lol"))].filter((x) => !x.skip);
+T += 3000;
+let best = p.choose(pending, { lastUser });
+ok(best && best.user === "Bo", "picks the line that talks to Rosin", best && best.user);
+let g = p.gather(pending, best);
+pending = pending.filter((x) => !g.drop.includes(x));
+lastUser.set("bo", T);
+p.answered(g.line, "[happy] Aye, dragons are grand, long as they stay out of the cellar.", g.earlier, T);
+ok(p.talking().includes("Bo"), "Bo is now in a conversation");
+
+// Bo follows up without naming Rosin, 20 s later: answered despite the 90 s wait, with the earlier lines as context.
+T += 20000;
+const follow = judge(L("Bo", "even the red ones?"));
+ok(!follow.skip && follow.convo, "a follow-up without the name still counts", JSON.stringify(follow.reasons));
+pending.push(follow);
+T += 3000;
+best = p.choose(pending, { lastUser });
+ok(best && best.user === "Bo", "the follow-up beats a stranger's line", best && best.user);
+g = p.gather(pending, best);
+let ctx = p.context(g.line, g.earlier, { seen: false });
+ok(/Earlier with Bo/.test(ctx) && /dragons/.test(ctx) && /cellar/.test(ctx), "context holds Bo's earlier line and Rosin's answer", ctx);
+ok(!/even the red ones/.test(ctx), "context doesn't repeat the line being answered", ctx);
+ok(p.context(g.line, g.earlier, { seen: true }) === "", "nothing extra when the model can already see the exchange");
+pending = pending.filter((x) => !g.drop.includes(x));
+p.answered(g.line, "[laugh] Red ones most of all, friend.", g.earlier, T);
+
+// A stranger still waits out the 90 s.
+T += 2000;
+pending.push(judge(L("Amy", "what's everyone drinking tonight?")));
+lastUser.set("amy", T - 30000);
+T += 3000;
+ok(p.choose(pending, { lastUser }) === null, "a stranger answered 35 s ago still waits");
+
+// A burst: three quick lines get one answer, with the first two as context.
+T += 60000;
+pending = [];
+pending.push(judge(L("Bo", "ok so")));
+T += 800; pending.push(judge(L("Bo", "rosin i have a question")));
+T += 900; pending.push(judge(L("Bo", "what's the best tavern snack?")));
+T += 500;
+ok(p.choose(pending, { lastUser })?.wait === true, "waits while the viewer is still typing");
+T += 3000;
+best = p.choose(pending, { lastUser });
+g = p.gather(pending, best);
+ok(g.line.text === "what's the best tavern snack?" && g.earlier.length >= 1, "answers the newest of the burst", g.line.text);
+ctx = p.context(g.line, g.earlier, { seen: true });
+ok(/also just said/.test(ctx) && /i have a question/.test(ctx), "the earlier lines of the burst ride along", ctx);
+ok(g.drop.length === pending.length, "the whole burst leaves the queue");
+
+// Another viewer replying to Bo shows up as context for Bo.
+pending = [];
+T += 1000;
+p.heard(L("Amy", "@Bo pretzels obviously"));
+T += 2000;
+const q = judge(L("Bo", "rosin settle it, pretzels or nuts?"));
+ctx = p.context(q, [], { seen: true });
+ok(/Amy/.test(ctx) && /pretzels obviously/.test(ctx), "another viewer's line to Bo goes along", ctx);
+
+// A Twitch reply carries the line it replies to.
+const r = L("Cy", "agreed", { replyTo: "amy", replyUser: "Amy", replyBody: "pretzels obviously" });
+ctx = p.context(r, [], { seen: true });
+ok(/replying to Amy/.test(ctx), "a reply names what it replies to", ctx);
+
+// Conversations end after a few quiet minutes.
+T += P.CONVO_MS + 1000;
+ok(!p.talking().includes("Bo"), "the conversation ends after a few quiet minutes");
+const late = judge(L("Bo", "and another thing"));
+ok(!late.convo, "a line after that is a fresh start");
+
+// After many answers in a row, a viewer needs to name Rosin again to jump the queue.
+const q2 = P.create({ now: clock });
+let line = L("Zed", "rosin hi");
+for (let i = 0; i < 7; i++) { q2.answered(line, "[happy] Hi.", [], T); T += 5000; }
+const long = q2.score(L("Zed", "and then what happened next"), "pick");
+ok(!long.reasons.includes("still talking with Rosin"), "a long turn loses the head start", JSON.stringify(long.reasons));
+ok(q2.score(L("Zed", "rosin and then?"), "pick").score >= 170, "naming Rosin keeps it going");
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

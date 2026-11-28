@@ -37,6 +37,14 @@ jobs:
       - name: Test
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_sync.js
+      - name: Chat picking rules
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_chatpick.js
+      - name: Chat picking in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_chatpick_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

@@ -177,7 +177,7 @@
   const nowP = el("p", "tw-now"), lastP = el("p", "tw-dim"), whoP = el("p", "tw-dim");
   const takeBtn = el("button", "", "Answer chat from here"); takeBtn.type = "button";
   const modeSel = document.createElement("select");
-  modeSel.append(new Option("Pick the best line to answer", "pick"), new Option("Only lines that name Rosin (@rosin, !rosin)", "mention"), new Option("One line in every few", "every"));
+  modeSel.append(new Option("Pick the lines worth answering", "pick"), new Option("Only lines that name Rosin (@rosin, !rosin)", "mention"), new Option("One line in every few", "every"));
   const everyIn = Object.assign(document.createElement("input"), { type: "number", min: 2, max: 50, step: 1, inputMode: "numeric" });
   const gapSel = document.createElement("select");
   for (const [s, t] of [[10, "10 seconds"], [20, "20 seconds"], [45, "45 seconds"], [90, "1.5 minutes"], [180, "3 minutes"]]) gapSel.append(new Option(t, String(s)));
@@ -192,7 +192,7 @@
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
   const linkBox = el("div", "tw-link"); linkBox.append(H.field("Twitch app Client ID", idIn), linkBtn, codeBox);
   panel.append(nowP, lastP, whoP, takeBtn, el("p", "tw-h", "How Rosin answers"), H.field("Answer", modeSel), everyField, H.field("At most one answer every", gapSel),
-    el("p", "tw-dim", "Rosin always skips bots, chat commands (!so and the like) and anything that looks like spam, and never answers the same viewer twice in 90 seconds."),
+    el("p", "tw-dim", "Rosin always skips bots, chat commands (!so and the like) and anything that looks like spam. It goes for lines that name it or reply to it, questions and hellos, and lets “lol”, “gg” and lines aimed at someone else go by. Once it answers someone, it follows that conversation for a few minutes, keeping their last few lines in mind, so they can reply without naming it. Anyone else waits 90 seconds between answers."),
     el("p", "tw-h", "In chat"), postChk, postNote, linkBox, unlinkBtn, el("p", "tw-h", "Your devices"), syncP, closeBtn);
   closeBtn.addEventListener("click", () => { openPanel(false); openBtn.focus(); });
   modeSel.addEventListener("change", () => { store.set("chat.mode", modeSel.value); drawTwitch(); H.fit(); });
@@ -277,7 +277,8 @@
       const src = !tw.you && tw.status && tw.status.channel === st.channel ? tw.status : st;
       const m = src.lastMsg, a = src.lastAnswer;
       lastP.textContent = (m ? `Last message seen ${ago(m.at)}: ${m.user}: “${m.text}”` : "No chat messages yet since Rosin joined.")
-        + (a ? ` Last answer ${ago(a.at)}${a.user ? " to " + a.user : ""}.` : "") + ` Seen ${src.seen || 0}, answered ${src.answered || 0}.`;
+        + (a ? ` Last answer ${ago(a.at)}${a.user ? " to " + a.user : ""}.` : "") + ` Seen ${src.seen || 0}, answered ${src.answered || 0}.`
+        + (src.talking?.length ? ` Talking with ${src.talking.slice(0, 3).join(", ")}.` : "");
       whoP.textContent = ALONE ? "Answering chat from this device." : !sync.ok ? "Answering chat from this device (the laptop isn't reachable, so devices can't share who answers)."
         : tw.you ? `Answering chat from this device (${label()}). Your other devices just watch.`
         : tw.holder ? `${tw.holder.label} is answering chat. This device just watches.` : "Waiting to see which device answers.";
