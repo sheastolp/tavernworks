@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share a window with Rosin</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 16px/1.4 "Segoe UI", system-ui, sans-serif; background: #0d130b; color: #e8d9bf; }
+  header { position: sticky; top: 0; padding: 14px 16px 10px; background: #0d130b; border-bottom: 1px solid #3b2414; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 20px; color: #e8c877; flex: 1 1 240px; }
+  p { margin: 4px 0 0; font-size: 14px; opacity: 0.85; flex-basis: 100%; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  #cancel { min-height: 48px; padding: 8px 20px; border-radius: 12px; background: #2a1a0e; border: 1px solid #6b3b1f; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; padding: 14px 16px 24px; }
+  .pick { display: flex; flex-direction: column; gap: 8px; padding: 10px; min-height: 120px; border-radius: 14px; text-align: left;
+          background: rgba(30, 20, 10, 0.9); border: 2px solid #3b2414; touch-action: manipulation; }
+  .pick:hover, .pick:focus-visible { border-color: #6fbf73; outline: none; }
+  .pick img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #000; border-radius: 8px; }
+  .pick span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .pick.first { border-color: #e0884a; }
+  .empty { padding: 24px 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Which window should Rosin watch?</h1>
+  <button id="cancel" type="button">Cancel</button>
+  <p>Rosin sees only the window you tap, on this PC. Tap Stop sharing in ⋯ → Watch to end it.</p>
+</header>
+<main id="list" aria-label="Windows you can share"></main>
+<script>
+  const list = document.getElementById("list");
+  document.getElementById("cancel").addEventListener("click", () => window.picker.pick(""));
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape") window.picker.pick(""); });
+  window.picker.list().then((items) => {
+    if (!items.length) { const d = document.createElement("div"); d.className = "empty"; d.textContent = "No windows to share."; list.append(d); return; }
+    items.forEach((it, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "pick" + (i === 0 && /sudoku/i.test(it.name) ? " first" : "");
+      if (it.thumb) { const im = document.createElement("img"); im.src = it.thumb; im.alt = ""; b.append(im); }
+      const s = document.createElement("span"); s.textContent = it.name; b.append(s);
+      b.addEventListener("click", () => window.picker.pick(it.id));
+      list.append(b);
+    });
+    list.querySelector(".pick")?.focus();
+  });
+</script>
+</body>
+</html>

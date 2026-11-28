@@ -28,6 +28,8 @@
       "buddy.html",
       "buddy.js",
       "buddy-preload.js",
+      "picker.html",
+      "picker-preload.js",
       "assets/**"
     ],
     "protocols": [

@@ -614,3 +614,31 @@ body.obs #discord, body.obs #btn-discord, html.buddy #discord, html.buddy #btn-d
 #discord .dc-vnow[data-state="in"] { color: #b9f0bb; }
 #discord .dc-warn:empty { display: none; }
 #discord optgroup { color: #e8c877; }
+/* Watch (rosin-watch.js): share the game's window; Rosin reads the board and can play along in chat. */
+#controls .watch-chip { align-self: center; min-height: 36px; padding: 4px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
+  background: rgba(10, 24, 14, 0.92); border: 1px solid #6fbf73; color: #b9f0bb; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#controls .watch-chip[hidden] { display: none; }
+#watch { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+         background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+         max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+         -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#watch > * { min-width: 0; flex-shrink: 0; }
+#watch[hidden], #watch [hidden] { display: none !important; }
+#watch p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#watch .w-h { font-weight: 600; color: #e8c877; }
+#watch .w-now { font-weight: 600; color: #e8d9bf; }
+#watch .w-now.on { color: #b9f0bb; }
+#watch .w-dim { opacity: 0.8; font-size: 14px; }
+#watch .w-log { font-size: 14px; color: #ffcf9a; }
+#watch .w-prev { width: 100%; display: flex; justify-content: center; }
+#watch .w-prev canvas { display: block; max-width: 100%; border-radius: 8px; border: 1px solid #3b2414; background: #000; cursor: crosshair; }
+#watch .w-row { display: flex; gap: 8px; flex-wrap: wrap; }
+#watch .w-row button { flex: 1 1 auto; }
+#watch .field { flex: 0 0 auto; }
+#watch select, #watch input[type="text"] { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid #6b3b1f; box-sizing: border-box;
+  background: rgba(20, 14, 8, 0.95); color: inherit; font: inherit; font-size: 16px; width: 100%; color-scheme: dark; }
+#watch button { min-height: 44px; }
+#watch .w-primary { min-height: 52px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
+#watch .w-primary:disabled { opacity: 0.5; }
+@media (max-height: 500px) { #watch { width: 100%; } #watch .w-prev canvas { max-height: 40vh; width: auto; } }
+body.obs #watch, body.obs .watch-chip, html.buddy #watch, html.buddy #btn-watch, html.buddy .watch-chip { display: none !important; }

@@ -334,7 +334,7 @@
   }
   window.addEventListener("rosin-twitch-state", drawVer);
   H.tick(5 * SEC, () => { if (!document.getElementById("more")?.hidden) drawVer(); });
-  B.sync = { id, state: () => ({ ok: sync.ok, persist: sync.persist, rev: sync.rev, you: tw.you, holder: tw.holder }), drawTwitch, heartbeat };
+  B.sync = { id, state: () => ({ ok: sync.ok, persist: sync.persist, rev: sync.rev, you: tw.you, holder: tw.holder, poster: { ...tw.poster } }), drawTwitch, heartbeat };
   if (!ALONE) pull();
   H.later(2 * SEC, heartbeat);
   drawTwitch();

@@ -1,12 +1,12 @@
 # Runs Rosin's page in Chrome against the real gate (local-ai/gate/server.mjs) on this runner: settings sync between
-# devices, the Twitch chip and ⋯ → Twitch panel, ⋯ → Discord against a stand-in Discord, the stream window, the mic picker and "Rosin, …", at phone, Legion Go 2
+# devices, the Twitch chip and ⋯ → Twitch panel, ⋯ → Discord against a stand-in Discord, the stream window, the mic picker, "Rosin, …" and ⋯ → Watch, at phone, Legion Go 2
 # and PC sizes. Twitch chat is faked; nothing leaves the runner. Screenshots are attached to the run.
 name: Rosin page tests
 
 on:
   push:
     branches: ["**"]
-    paths: ["rosin/**", "local-ai/gate/**", ".github/rosin-tests/**", ".github/workflows/rosin-page-tests.yml"]
+    paths: ["rosin/**", "local-ai/gate/**", "sudoku/play/**", ".github/rosin-tests/**", ".github/workflows/rosin-page-tests.yml"]
   workflow_dispatch:
 
 permissions:
@@ -64,6 +64,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_discord_page.js
+      - name: Watch reads the sudoku board
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_watch_read.js 3
+      - name: Watch in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_watch_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

@@ -17,7 +17,7 @@
 // The laptop key is entered once under ⋯ → Laptop key, the same as in a browser, and stays in this app's
 // own storage on this PC.
 
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, session, shell, screen } = require("electron");
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, session, shell, screen, desktopCapturer } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -441,6 +441,43 @@ function greetSoon() {
   setTimeout(check, 3000);
 }
 
+// ---------- picking the window Rosin watches (picker.html) ----------
+let picking = null;
+async function pickWindow() {
+  if (picking) { picking.win.focus(); return null; }   // one picker at a time; a second ask is turned down
+  const sources = await desktopCapturer.getSources({ types: ["window", "screen"], thumbnailSize: { width: 400, height: 250 }, fetchWindowIcons: false });
+  const own = new Set([win, buddy, streamWin].filter((w) => w && !w.isDestroyed()).map((w) => w.getMediaSourceId()));
+  const list = sources.filter((s) => !own.has(s.id) && (s.id.startsWith("screen:") || s.name))
+    .sort((a, b) => (/sudoku/i.test(b.name) - /sudoku/i.test(a.name)) || (a.id.startsWith("screen:") - b.id.startsWith("screen:")));
+  if (!list.length) return null;
+  const parent = win && !win.isDestroyed() && win.isVisible() ? win : null;
+  const pw = new BrowserWindow({
+    width: 900, height: 640, minWidth: 420, minHeight: 420, parent: parent || undefined, modal: false, show: false,
+    title: "Share a window with Rosin", icon: icon(), backgroundColor: "#0d130b", autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, "picker-preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  pw.setMenuBarVisibility(false);
+  pw.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  pw.webContents.on("will-navigate", (e) => e.preventDefault());
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (src) => {
+      if (done) return; done = true; picking = null;
+      ipcMain.removeHandler("rosin-picker-list"); ipcMain.removeAllListeners("rosin-picker-pick");
+      if (!pw.isDestroyed()) pw.destroy();
+      resolve(src || null);
+    };
+    picking = { win: pw };
+    ipcMain.handle("rosin-picker-list", (e) => e.sender === pw.webContents
+      ? list.map((s) => ({ id: s.id, name: s.id.startsWith("screen:") ? (sources.filter((x) => x.id.startsWith("screen:")).length > 1 ? s.name : "Whole screen") : s.name, screen: s.id.startsWith("screen:"), thumb: s.thumbnail.isEmpty() ? "" : s.thumbnail.toDataURL() }))
+      : []);
+    ipcMain.on("rosin-picker-pick", (e, id) => { if (e.sender === pw.webContents) finish(list.find((s) => s.id === id)); });
+    pw.on("closed", () => finish(null));
+    pw.loadFile(path.join(__dirname, "picker.html"));
+    pw.once("ready-to-show", () => { pw.show(); pw.focus(); });
+  });
+}
+
 app.on("second-instance", (_e, argv) => { if (!finishSpotify(argv)) openApp(); });   // opening Rosin again opens the app
 
 app.whenReady().then(() => {
@@ -455,6 +492,13 @@ app.whenReady().then(() => {
   });
   ses.setPermissionCheckHandler((wc, permission, origin) =>
     (permission === "media" || permission === "speaker-selection") && isRosinUrl(origin));
+  // ⋯ → Watch → "Share the game window": Rosin's page asks to see one window, and Sheamus picks which in a big,
+  // touch-friendly list (picker.html). Nothing is shared until he taps one; only tavernworks.dev can ask.
+  ses.setDisplayMediaRequestHandler((request, callback) => {
+    const from = request.frame?.url || request.securityOrigin || "";
+    if (!isRosinUrl(from) || !request.videoRequested) { callback({}); return; }
+    pickWindow().then((src) => callback(src ? { video: src } : {})).catch(() => callback({}));
+  });
 
   registerLink();
   createWindows();
