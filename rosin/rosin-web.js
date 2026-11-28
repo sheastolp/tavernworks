@@ -1158,7 +1158,7 @@
   const extraBots = new Set();   // the account Rosin itself posts as (rosin-sync.js), so it never answers itself
   // Which lines are worth answering, and the conversation Rosin is having with a viewer (rosin-chatpick.js).
   const pick = window.RosinChatPick.create({ rosinLogins: extraBots });
-  // A short nickname per viewer ("RadicalGamer_TV" → "Rad"), picked once and kept (shared between devices' saves
+  // A short nickname per viewer ("ChristopherPlays_TV" → "Chris"), picked once and kept (shared between devices' saves
   // only by being worked out the same way). Two viewers never get the same one; Sheamus is called by his own name.
   const nicks = (() => { const v = store.get("chat.nicks", {}); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; })();
   function nickOf(login, display, badges = []) {

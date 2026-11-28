@@ -75,17 +75,19 @@
   }
 
   // ---------- nicknames ----------
-  // A short, friendly name for a Twitch handle: "RadicalGamer_TV" → "Rad", "xXDarkSlayerXx" → "Dark",
-  // "christopher_92" → "Chris", "strac" stays "Strac". Numbers, underscores and filler ("ttv", "official", "gaming") go.
+  // A short, friendly name for a Twitch handle: "ChristopherPlays_TV" → "Chris", "xXDarkSlayerXx" → "Dark",
+  // "k1ng_Arthur" → "Arthur", a short handle stays as it is. Numbers, underscores and filler ("ttv", "official", "gaming") go.
   const FILLER = new Set(("the its im iam i a an my mr ms mrs dr sir lady lord not real official officially ttv tv yt twitch live " +
     "gaming games gamer gamers gamez plays play playz streams stream streamer streaming hd pro og xd is of da de el la le " +
     "channel clips vods irl yo hey just only").split(" "));
   const SUFFIX = /(?:ttv|tv|yt|twitch|official|live|gaming|games|gamer|gamerz|gamez|plays|playz|streams|stream|streamer|streaming|clips|vods|irl|hd)$/i;
-  const PREFIX = /^(?:ttv|tv|yt|twitch|official|the|its|im|iam|mr|ms|dr|lord|sir|real|xx+|x(?=[A-Z]))/i;
+  // Only tags that are never the start of a real name come off the front ("ttvDragon"); "Dr", "Its" and the like go
+  // as whole words, so "DragonFire" and "Theodore" keep their first letters.
+  const PREFIX = /^(?:ttv|yt|twitch|xx+)/i;
   const VOWELS = /[aeiouy]/i;
   function shorten(w) {
     if (w.length <= 6) return w;
-    // Up to the first vowel group and the consonants after it ("Radical" → "Rad", "Christopher" → "Chris"),
+    // Up to the first vowel group and the consonants after it ("Christopher" → "Chris", "Lucky_Charms" → "Lucky"),
     // and one more group when that's too short ("Alexander" → "Alex").
     let i = 0, groups = 0, out = "";
     while (i < w.length) {
@@ -102,6 +104,8 @@
       if (out.length >= 3 || i >= w.length) break;
       out += cons.slice(take);
     }
+    // A cut that's still long reads worse than the whole word ("Theod"), unless the word is very long ("Christopher").
+    if (out.length >= 5 && w.length <= 9) return w;
     return out.length >= 3 ? out : w.slice(0, 4);
   }
   function nameWords(name) {

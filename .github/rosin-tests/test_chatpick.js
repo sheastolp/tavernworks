@@ -166,12 +166,13 @@ const busyS = busyG.gameSummary();
 ok(busyS && !busyS.wait && /7 viewers played 30 sudoku moves/.test(busyS.text), "a nonstop game still gets summed up within a minute", JSON.stringify(busyS));
 
 // Nicknames: short and natural, the same every time.
-for (const [h, n] of [["RadicalGamer_TV", "Rad"], ["radicalgamer", "Rad"], ["rad_420", "Rad"], ["Rad", "Rad"], ["strac", "Strac"], ["StracTV", "Strac"],
+for (const [h, n] of [["ChristopherPlays_TV", "Chris"], ["christopherplays", "Chris"], ["Mike_420", "Mike"], ["Jo", "Jo"], ["Kaito", "Kaito"], ["KaitoTV", "Kaito"],
+  ["Ryu", "Ryu"], ["TTV_Ryu", "Ryu"], ["DragonFire_99", "Dragon"], ["MaxPower", "Max"], ["ShadowHunter", "Shadow"], ["Sam_the_Brave", "Sam"], ["theodore", "Theodore"], ["DrDisrespect", "Dis"], ["ttvdragon", "Dragon"],
   ["xXDarkSlayerXx", "Dark"], ["christopher_92", "Chris"], ["Alexander", "Alex"], ["TTV_Bluefire", "Blue"], ["ItsMeMario", "Mario"],
   ["the_real_jenny", "Jenny"], ["TimTheTatman", "Tim"], ["xQc", "xQc"], ["summit1g", "Summit"], ["LuckyCharms777", "Lucky"],
   ["k1ng_Arthur", "Arthur"], ["Bob123", "Bob"], ["Ninja", "Ninja"], ["AngelOfDarkness_x", "Angel"]])
   ok(P.nickname(h) === n, `"${h}" is called "${n}"`, P.nickname(h));
-ok(P.nickname("RadicalGamer_TV") === P.nickname("RadicalGamer_TV"), "the same handle always gets the same nickname");
+ok(P.nickname("ChristopherPlays_TV") === P.nickname("ChristopherPlays_TV"), "the same handle always gets the same nickname");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

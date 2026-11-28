@@ -187,19 +187,19 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     // Nicknames: a long handle gets a short name, and keeps it.
     await wait(6000);
     let n0 = asks.length;
-    tw.say("RadicalGamer_TV", "what are you drinking tonight?");
-    ok(await until(() => asks.length > n0, 20000), `${s.name}: Rad's line is answered`);
+    tw.say("ChristopherPlays_TV", "what are you drinking tonight?");
+    ok(await until(() => asks.length > n0, 20000), `${s.name}: a long handle's line is answered`);
     const r1 = lastUser(asks[asks.length - 1]);
-    ok(/Call RadicalGamer_TV “Rad”/.test(r1) && /never their full handle/.test(asks[asks.length - 1].messages[0].content), `${s.name}: Rosin is told to call RadicalGamer_TV “Rad”`, r1);
+    ok(/Call ChristopherPlays_TV “Chris”/.test(r1) && /never their full handle/.test(asks[asks.length - 1].messages[0].content), `${s.name}: Rosin is told the short name to use`, r1);
     await wait(6500);
     n0 = asks.length;
-    tw.say("RadicalGamer_TV", "and what snacks go with it?");
-    ok(await until(() => asks.length > n0, 20000), `${s.name}: Rad's next line is answered`);
-    ok(/RadicalGamer_TV “Rad”/.test(lastUser(asks[asks.length - 1])), `${s.name}: Rad keeps the same nickname`, lastUser(asks[asks.length - 1]));
-    const kept = await d.page.evaluate(() => JSON.parse(localStorage.getItem("rosin.web.chat.nicks") || "{}").radicalgamer_tv);
-    ok(kept === "Rad", `${s.name}: the nickname is saved for next time`, String(kept));
+    tw.say("ChristopherPlays_TV", "and what snacks go with it?");
+    ok(await until(() => asks.length > n0, 20000), `${s.name}: their next line is answered`);
+    ok(/ChristopherPlays_TV “Chris”/.test(lastUser(asks[asks.length - 1])), `${s.name}: the nickname stays the same`, lastUser(asks[asks.length - 1]));
+    const kept = await d.page.evaluate(() => JSON.parse(localStorage.getItem("rosin.web.chat.nicks") || "{}").christopherplays_tv);
+    ok(kept === "Chris", `${s.name}: the nickname is saved for next time`, String(kept));
     const hist = await d.page.evaluate(() => window.RosinBrain._hooks.history().filter((m) => m.role === "user").map((m) => m.content).join(" "));
-    ok(!/Call RadicalGamer_TV/.test(hist), `${s.name}: the nickname note isn't shown in the chat history`);
+    ok(!/Call ChristopherPlays_TV/.test(hist), `${s.name}: the nickname note isn't shown in the chat history`);
     if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/chatgame-${s.name.replace(/\W+/g, "-")}.png` });
     await d.ctx.close();
   }
