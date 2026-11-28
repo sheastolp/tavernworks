@@ -1,0 +1,9 @@
+{
+  "name": "rosin-discord-voice",
+  "private": true,
+  "description": "What Rosin's gate needs to talk in Discord voice channels. Install on the AI laptop with: npm ci --omit=dev",
+  "dependencies": {
+    "@discordjs/voice": "0.19.2",
+    "opusscript": "0.1.1"
+  }
+}

@@ -1,5 +1,5 @@
 # Runs Rosin's page in Chrome against the real gate (local-ai/gate/server.mjs) on this runner: settings sync between
-# devices, the Twitch chip and ⋯ → Twitch panel, the stream window, the mic picker and "Rosin, …", at phone, Legion Go 2
+# devices, the Twitch chip and ⋯ → Twitch panel, ⋯ → Discord against a stand-in Discord, the stream window, the mic picker and "Rosin, …", at phone, Legion Go 2
 # and PC sizes. Twitch chat is faked; nothing leaves the runner. Screenshots are attached to the run.
 name: Rosin page tests
 
@@ -20,13 +20,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       - name: Playwright
         working-directory: .github/rosin-tests
         run: |
           npm init -y >/dev/null
           npm install --no-audit --no-fund playwright@1.49.1
           npx playwright install --with-deps chromium
+      - name: Discord voice packages
+        working-directory: local-ai/gate/discord-voice
+        run: npm ci --omit=dev --no-audit --no-fund
       - name: Start the gate and the site
         run: |
           mkdir -p "$RUNNER_TEMP/gstate" "$RUNNER_TEMP/shots"
@@ -49,6 +52,18 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_solo_page.js
+      - name: Discord on the laptop
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_discord_gate.js
+      - name: Discord voice on the laptop
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_discord_voice.js
+      - name: Discord in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_discord_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

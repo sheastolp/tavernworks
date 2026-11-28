@@ -571,3 +571,46 @@ body.mirror.mirror-green #embers { display: none; }
 #solo-card button { flex: 1 1 auto; }
 @media (max-height: 500px) { #solo { width: 100%; } #solo-card { max-height: calc(100vh - 170px); } }
 body.obs #solo, body.obs #solo-card, body.obs .solo-chip, html.buddy #solo, html.buddy #btn-solo, html.buddy #solo-card, html.buddy .solo-chip { display: none !important; }
+
+/* Discord (rosin-discord.js): ⋯ → Discord sets up Rosin's own bot, which lives on the AI laptop. */
+#discord { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+           background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+           max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+           -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#discord > *, #discord .dc-setup > *, #discord .dc-live > * { min-width: 0; flex-shrink: 0; }
+#discord[hidden], #discord [hidden] { display: none !important; }
+#discord p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#discord .dc-setup, #discord .dc-live { display: flex; flex-direction: column; gap: 8px; }
+#discord .dc-h { font-weight: 600; color: #e8c877; margin-top: 4px; }
+#discord .dc-now { font-weight: 600; color: #ffb36b; }
+#discord .dc-now[data-state="online"] { color: #b9f0bb; }
+#discord .dc-err { color: #ffb36b; }
+#discord .dc-err:empty, #discord .dc-dim:empty { display: none; }
+#discord .dc-dim { opacity: 0.8; font-size: 14px; }
+#discord .dc-steps { margin: 0; padding-left: 22px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+#discord .dc-steps li + li { margin-top: 4px; }
+#discord a { color: #ffb25c; }
+#discord .dc-button { display: flex; align-items: center; justify-content: center; min-height: 48px; box-sizing: border-box;
+  padding: 10px 14px; border-radius: 12px; background: #2b2f6b; border: 1px solid #7c86ff; color: #fff; font-weight: 600; text-decoration: none; }
+#discord .dc-primary { min-height: 52px; font-weight: 700; background: #5a2a0e; border-color: #e0884a; }
+#discord .dc-box { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid #e0884a; border-radius: 12px; }
+#discord .dc-warn { color: #ffd2a6; }
+#discord .dc-homes { display: flex; flex-direction: column; gap: 4px; }
+#discord .dc-homes label { min-height: 44px; }
+#discord .dc-server { font-weight: 600; margin-top: 4px; }
+#discord .dc-recent { display: flex; flex-direction: column; gap: 8px; }
+#discord .dc-item { padding: 8px 10px; border: 1px solid #3b2414; border-radius: 12px; background: rgba(20, 14, 8, 0.7); }
+#discord .dc-where { font-size: 13px; opacity: 0.75; }
+#discord .dc-answer { color: #f3dcc0; margin-top: 2px; }
+#discord .field { flex: 0 0 auto; }
+#discord select, #discord input[type="password"], #discord input[type="text"] {
+  min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid #6b3b1f; box-sizing: border-box;
+  background: rgba(20, 14, 8, 0.95); color: inherit; font: inherit; font-size: 16px; width: 100%; color-scheme: dark; }
+#discord button { min-height: 44px; }
+@media (max-height: 500px) { #discord { width: 100%; } }
+body.obs #discord, body.obs #btn-discord, html.buddy #discord, html.buddy #btn-discord { display: none !important; }
+#discord .dc-voice { display: flex; flex-direction: column; gap: 8px; }
+#discord .dc-vnow { font-weight: 600; }
+#discord .dc-vnow[data-state="in"] { color: #b9f0bb; }
+#discord .dc-warn:empty { display: none; }
+#discord optgroup { color: #e8c877; }

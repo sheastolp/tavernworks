@@ -194,6 +194,45 @@ printf '[Service]\nStateDirectory=local-ai-gate\n' > /etc/systemd/system/local-a
 then `systemctl daemon-reload` and `systemctl restart local-ai-gate`. Without it the gate keeps them in memory only and
 they're gone after a restart.
 
+## Discord
+
+Rosin can be a member of Sheamus's Discord servers. The bot runs inside the gate, so it's there whenever the laptop is
+on, whether or not the Rosin app is open. Set it up from the app, ⋯ → Discord:
+
+1. At discord.com/developers/applications, make a New Application named Rosin.
+2. Under Bot, turn on Message Content Intent and save. (Without it Rosin still hears @mentions and DMs.)
+3. Still under Bot, Reset Token and copy it, then paste it into ⋯ → Discord. It goes over the laptop key to the gate
+   (`POST /api/discord/link`), is saved in `links.json` in the state folder and is never sent back to any device.
+4. Tap Add Rosin to a server and pick the server.
+
+In the channels ticked under "Where Rosin answers everything" Rosin answers every line, a few at a time when chat is
+busy. Everywhere else it answers when it's @mentioned, replied to or called by name ("Rosin, ..."). DMs follow "Who can
+DM Rosin". It never pings anyone, leaves lines starting with ! or / to other bots, answers at most 240 times an hour,
+and uses the same AI Pool as the app. `/api/discord/settings`, `/reconnect` and `/unlink` back the rest of the panel;
+the state (never the token) rides along in `/api/sync`. It needs the state folder above.
+
+### Voice channels
+
+Rosin can sit in one voice channel at a time: ⋯ → Discord → Voice → Join voice, or Sheamus says "Rosin, join voice" in
+any text channel while he's in a voice channel. It hears each person on their own, writes down what they said with the
+Whisper server, answers with the same model, and says the answer in its laptop voice (the Kokoro voice picked in the
+app, or the first one). Out loud, "Rosin, stop" cuts it off and "Rosin, leave" sends it off; it also leaves after 2
+minutes alone, and after a restart it goes back to the channel it was in. "In voice, Rosin answers" can be everything
+said or only lines with its name. `POST /api/discord/voice { join: { guild, channel } | leave: true | mode }`.
+
+Discord's voice protocol (with its end-to-end encryption, DAVE) needs packages the rest of the gate doesn't, pinned in
+`discord-voice/`, and Node 22.12 or newer. Once, as root:
+
+```sh
+mkdir -p /opt/local-ai-gate/discord-voice
+curl -fsSL https://tavernworks.dev/local-ai/gate/discord-voice/package.json -o /opt/local-ai-gate/discord-voice/package.json
+curl -fsSL https://tavernworks.dev/local-ai/gate/discord-voice/package-lock.json -o /opt/local-ai-gate/discord-voice/package-lock.json
+npm ci --omit=dev --prefix /opt/local-ai-gate/discord-voice
+systemctl restart local-ai-gate
+```
+
+Without them, text chat works as before and the panel says voice needs this.
+
 ## Settings
 
 Environment variables, set with `Environment=` in the service file:

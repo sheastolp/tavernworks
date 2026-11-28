@@ -314,6 +314,19 @@ sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart local-ai-gate</pr
         <p><b>OBS:</b> in the Windows app (from the version after 1.0.11), tray icon → <b>Stream window for OBS</b> opens "Rosin – Stream", Rosin alone with no menus. In OBS, Window Capture that window with Capture Method <b>Windows 10 (1903 and up)</b>, and don't minimize it. Tray → <b>Stream background → Green</b> plus OBS's Chroma Key filter leaves just Rosin. In a PC browser, <b>⋯ → Stream window</b> does the same.</p>
         <p><b>Your mic:</b> <b>⋯ → Microphone</b>, pick the same mic as OBS's Mic/Aux (Windows lets both use it, so there's no cable or plugin), and tick <b>Listen for “Rosin”</b>. Start with its name: "Rosin, skip this song", "Rosin, stop answering chat", "Rosin, look happy", or just talk to it.</p>
       </li>
+      <li id="discord">
+        <h4>Optional: Rosin in your Discord</h4>
+        <p>Rosin can be a member of your Discord servers: it answers when someone @s it, replies to it or says "Rosin, …", answers everything in the channels you pick, takes DMs, and can sit in a voice channel and talk. It runs on the laptop, so it's there whenever the laptop is on. Make its bot at <b>discord.com/developers/applications</b>: <b>New Application</b> named Rosin; under <b>Bot</b> turn on <b>Message Content Intent</b> and save, then <b>Reset Token</b> and copy it. Paste the token into Rosin's <b>⋯ → Discord</b> (never into a chat), then tap <b>Add Rosin to a server</b>.</p>
+        <p>For voice, the laptop needs Node 22.12 or newer and a few packages, once, one at a time as root:</p>
+<pre>node -v</pre>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/server.mjs -o /opt/local-ai-gate/server.mjs</pre>
+<pre>mkdir -p /opt/local-ai-gate/discord-voice</pre>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/discord-voice/package.json -o /opt/local-ai-gate/discord-voice/package.json</pre>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/discord-voice/package-lock.json -o /opt/local-ai-gate/discord-voice/package-lock.json</pre>
+<pre>npm ci --omit=dev --prefix /opt/local-ai-gate/discord-voice</pre>
+<pre>systemctl restart local-ai-gate</pre>
+        <p class="note">Then <b>⋯ → Discord → Voice</b> lists your voice channels. Pick one and tap <b>Join voice</b>, or say "Rosin, join voice" in any channel while you're in one. Out loud, "Rosin, stop" cuts it off and "Rosin, leave" sends it off; it also leaves after 2 minutes alone. It hears with the laptop's Whisper server and talks in its laptop voice (<a href="#voices" style="color:var(--gold2)">natural voices</a>), so both need to be set up.</p>
+      </li>
       <li>
         <h4>Optional: Claude Code, for me only</h4>
         <p>The Claude Code bridge adds Claude Code to the chat's model list. It runs Claude Code on my Claude account as its own <code>claude-bridge</code> user, in a work folder on the laptop, and only answers requests carrying its token. It can run commands, so it stays on the tailnet and never goes through the gate. Setup in its <a href="https://github.com/sheastolp/tavernworks/tree/main/local-ai/claude-bridge" target="_blank" rel="noopener" style="color:var(--gold2)">README</a>; then paste the token into the chat's <b>⚙ Settings</b> on a device that's on the tailnet:</p>

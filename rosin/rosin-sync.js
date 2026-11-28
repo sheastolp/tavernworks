@@ -81,7 +81,7 @@
       if (Object.keys(seed).length) { for (const [k, v] of Object.entries(seed)) queue.set(k, v); push(); }
     }
     siteCheck(snap.site);
-    window.dispatchEvent(new CustomEvent("rosin-sync-state", { detail: { persist: sync.persist, spotify: snap.spotify || {}, twitch: snap.twitch || {} } }));
+    window.dispatchEvent(new CustomEvent("rosin-sync-state", { detail: { persist: sync.persist, spotify: snap.spotify || {}, twitch: snap.twitch || {}, discord: snap.discord || null } }));
     drawTwitch();
   }
   let pulling = false, first = true;
@@ -158,7 +158,7 @@
   const openBtn = el("button", "", "Twitch"); openBtn.type = "button"; openBtn.id = "btn-twitch";
   openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "twitch");
   H.quick.append(openBtn);
-  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music"];
+  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "solo", "discord"];
   function openPanel(open) {
     panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open)); chip.setAttribute("aria-expanded", String(open));
     if (open) for (const t of TRAYS) {
