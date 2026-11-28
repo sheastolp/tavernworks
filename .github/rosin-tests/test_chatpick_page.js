@@ -165,12 +165,27 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     const tw = fakeTwitch(), asks = [];
     const d = await device(browser, { ...s, twitch: tw, asks, seed: {} });
     await until(() => d.page.evaluate(() => window.RosinBrain._hooks.twitchStatus().state === "watching"));
+    // A bot of his own, added in ⋯ → Twitch, is ignored like the common ones.
+    await d.page.evaluate(() => { if (document.getElementById("twitch").hidden) { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-twitch").click(); } });
+    await wait(400);
+    const botsIn = d.page.locator('#twitch input[placeholder^="e.g. mybot"]');
+    ok(await botsIn.isVisible(), `${s.name}: ⋯ → Twitch has a field for other bots`);
+    await botsIn.fill("@MyHelperBot, , x"); await botsIn.dispatchEvent("change");
+    const savedBots = await d.page.evaluate(() => JSON.parse(localStorage.getItem("rosin.web.chat.bots") || "null"));
+    ok(savedBots === "myhelperbot", `${s.name}: the bot names are cleaned up and saved`, String(savedBots));
+    const fit = await d.page.evaluate(() => [...document.querySelectorAll("#twitch input, #twitch select, #twitch button")].filter((b) => b.offsetParent).every((b) => { const x = b.getBoundingClientRect(); return x.left >= -1 && x.right <= innerWidth + 1; }) && document.documentElement.scrollWidth <= innerWidth);
+    ok(fit, `${s.name}: the Twitch panel still fits the screen`);
+    await d.page.evaluate(() => document.getElementById("btn-twitch").click());
+    await wait(300);
     const moves = [["Amy", "B7 4"], ["Bo", "b7 5"], ["Cy", "c3 1"], ["Amy", "d4 2, e5 6"], ["Dee", "A1A3?67"], ["Eve", "f6=3"],
       ["Bo", "g2 8"], ["Amy", "h1 9"], ["Nightbot", "i9 1"], ["Cy", "a2 7"]];
     for (const [u, t] of moves) { tw.say(u, t); await wait(150); }
     // Dice and GuildScribe are left alone: GuildScribe answers those.
     tw.say("Gus", "rolled a nat 20!"); tw.say("Hal", "!roll 2d6"); tw.say("GuildScribe", "Hal rolls 2d6: 3 + 5 = 8");
     tw.say("Ivy", "nice one guildscribe", "reply-parent-user-login=guildscribe;reply-parent-display-name=GuildScribe;reply-parent-msg-body=Hal\\srolls");
+    // PokemonCommunityGame and his own bot are ignored entirely: no answer, no nickname, not in a summary.
+    tw.say("PokemonCommunityGame", "A wild Pidgey appears! Type !pokecatch to catch it"); tw.say("PokemonCommunityGame", "c5 4");
+    tw.say("MyHelperBot", "Remember to follow the stream for more adventures!");
     tw.say("Fin", "how long have you been streaming today?");
     ok(await until(() => asks.some((b) => /Fin: how long have you been streaming/.test(lastUser(b))), 15000), `${s.name}: normal chat is still answered during a game`);
     ok(await until(() => asks.some((b) => /\[Twitch chat game\]/.test(lastUser(b))), 45000), `${s.name}: the game gets one summary`, asks.map(lastUser).join(" || "));
@@ -178,6 +193,7 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     const all = asks.map(lastUser).join("\n");
     ok(!moves.some(([u, t]) => all.includes(`${u}: ${t}`)), `${s.name}: no move is read out by itself`, all);
     ok(!/nat 20|!roll|GuildScribe|Hal rolls|nice one guildscribe/i.test(all), `${s.name}: dice rolls and GuildScribe's lines are left to GuildScribe`, all);
+    ok(!/Pidgey|pokecatch|PokemonCommunityGame|Pokem|MyHelperBot|follow the stream/i.test(all), `${s.name}: PokemonCommunityGame and his own bot are ignored`, all);
     const g = asks.find((b) => /\[Twitch chat game\]/.test(lastUser(b)));
     ok(g && /5 viewers played 9 sudoku moves and 1 pencil note: Amy 4, Bo 2, Cy 2, Eve 1[;.]/.test(lastUser(g)) && !/i9|Nightbot/.test(lastUser(g)), `${s.name}: the summary counts players and moves (not the bot's)`, g && lastUser(g));
     ok(g && /sum it up in one short, cheerful line/.test(lastUser(g)), `${s.name}: the model is told to sum it up, not read it out`);

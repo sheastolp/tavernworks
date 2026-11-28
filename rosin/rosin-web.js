@@ -1154,7 +1154,21 @@
   // state: off, connecting, joining (connected, waiting for Twitch to confirm the channel), watching, lost, error.
   const tw = { ws: null, backoff: 2000, lastData: 0, pending: [], recent: [], lastUser: new Map(), lastSent: 0, userCooldown: 90000,
     state: "off", joinedAt: 0, seen: 0, answered: 0, sinceAnswer: 0, lastMsg: null, lastAnswer: null, error: "", joinTimer: null };
-  const BOTS = new Set(["streamelements", "nightbot", "moobot", "streamlabs", "fossabot", "sery_bot", "soundalerts", "wizebot", "undercoverburn", "guildscribe", "towncrier"]);
+  // Chat bots Rosin never answers, nicknames or counts in a game summary: common Twitch bots, Sheamus's own, and any he
+  // adds under ⋯ → Twitch → "Other bots to ignore" (chat.bots, shared between his devices).
+  const BUILT_IN_BOTS = ["streamelements", "nightbot", "moobot", "streamlabs", "fossabot", "sery_bot", "soundalerts", "wizebot",
+    "pokemoncommunitygame", "kofistreambot", "streamlootsbot", "commanderroot", "botrixoficial", "pretzelrocks", "blerp",
+    "own3d", "lumiastream", "dixperbro", "deepbot", "ankhbot", "phantombot", "coebot", "vivbot", "songlistbot", "streamcaptainbot",
+    "frostytoolsdotcom", "anotherttvviewer", "creatisbot", "tangiabot", "mixitupbot", "botisimo",
+    "undercoverburn", "guildscribe", "towncrier"];
+  const BOTS = new Set(BUILT_IN_BOTS);
+  const botList = (v) => String(v || "").toLowerCase().split(/[\s,;]+/).map((x) => x.replace(/^@/, "").replace(/[^a-z0-9_]/g, "")).filter((x) => x.length >= 2).slice(0, 60);
+  let myBotsRaw = null, myBots = new Set();
+  const isBot = (login) => {
+    const raw = store.get("chat.bots", "");
+    if (raw !== myBotsRaw) { myBotsRaw = raw; myBots = new Set(botList(raw)); }
+    return BOTS.has(login) || myBots.has(login);
+  };
   const extraBots = new Set();   // the account Rosin itself posts as (rosin-sync.js), so it never answers itself
   // Which lines are worth answering, and the conversation Rosin is having with a viewer (rosin-chatpick.js).
   const pick = window.RosinChatPick.create({ rosinLogins: extraBots });
@@ -1197,7 +1211,7 @@
   const twEvent = () => window.dispatchEvent(new CustomEvent("rosin-twitch-state"));
   function twState(s, error = "") { if (tw.state === s && tw.error === error) return; tw.state = s; tw.error = error; twEvent(); }
   function twitchSkip(login, msg, tags) {
-    if (BOTS.has(login) || extraBots.has(login)) return true;
+    if (isBot(login) || extraBots.has(login)) return true;
     if (msg.startsWith("!") && !MENTION.test(msg)) return true;
     if (/(https?:\/\/|www\.|\b[\w-]+\.(com|net|org|gg|tv|ly|io|xyz|ru)\b)/i.test(msg)) return true;
     // Answering everyone keeps short lines ("W", "gg"), and only a viewer repeating themselves counts as a copy.
@@ -1255,12 +1269,12 @@
           const badges = (tags.badges || "").split(",").map((b) => b.split("/")[0]);
           // Every line goes to rosin-initiative.js first (Auto-Mod, cheers, a bot thanking a follower), skipped or not.
           // A line Auto-Mod flags (detail.flagged) goes to Sheamus as a card and isn't answered.
-          const seen = { kind: "chat", id: tags.id, login, user: tags["display-name"] || login, text: msg, tags, badges, bot: BOTS.has(login), flagged: false };
+          const seen = { kind: "chat", id: tags.id, login, user: tags["display-name"] || login, text: msg, tags, badges, bot: isBot(login), flagged: false };
           window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: seen }));
           tw.seen++; tw.lastMsg = { user: seen.user, text: msg.slice(0, 200), at: Date.now() }; twEvent();
           // A game answer ("B7 4", "Nf3", or a vote once a few viewers answer that way) is tallied for one short summary,
           // never answered by itself. Rosin's own account and bots don't count (Rosin playing along posts as itself).
-          if (!BOTS.has(login) && !extraBots.has(login)) {
+          if (!isBot(login) && !extraBots.has(login)) {
             const gl = pick.gameLine({ id: tags.id, login, user: tags["display-name"] || login, text: msg });
             if (gl) { if (gl.pulled.length) tw.pending = tw.pending.filter((p) => !gl.pulled.includes(p.id)); continue; }
           }
@@ -1681,7 +1695,7 @@
     twitch: () => ({ on: !!(S.twitchOn && S.channel), channel: S.channel, connected: tw.ws?.readyState === 1 }),
     twitchStatus: () => ({ on: !!(S.twitchOn && S.channel), channel: S.channel, state: S.twitchOn && S.channel ? tw.state : "off", joinedAt: tw.joinedAt,
       seen: tw.seen, answered: tw.answered, lastMsg: tw.lastMsg, lastAnswer: tw.lastAnswer, mode: chatMode(), error: tw.error, waiting: tw.pending.length, talking: pick.talking() }),
-    twitchConnect: () => twitchConnect(), extraBots, answerHere: null, applySynced,
+    twitchConnect: () => twitchConnect(), extraBots, botList, answerHere: null, applySynced,
     device: () => deviceNow(),
     videoSpec: null, tap: null,
     extraTools, extraPrompt, extraContext, instant, noTools: () => noTools, history: () => history,

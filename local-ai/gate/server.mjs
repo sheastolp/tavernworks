@@ -1848,7 +1848,7 @@ const SECRET_FILE = STATE_DIR && join(STATE_DIR, "links.json");
 // Only these settings sync. Everything that belongs to one device (its name, its chat history, its microphone, its OBS
 // password, voices only that browser has, Spotify playing inside that device) stays on that device.
 const SYNC_KEYS = new Set(["name", "modelv", "model", "voice", "rate", "pitch", "moodAuto", "callBarge", "web", "channel", "twitchOn",
-  "awake", "stt", "pause", "chatter", "chatterPace", "chat.mode", "chat.every", "chat.gap", "chat.post", "chat.pick",
+  "awake", "stt", "pause", "chatter", "chatterPace", "chat.mode", "chat.every", "chat.gap", "chat.post", "chat.pick", "chat.bots",
   "init.level", "init.quietOn", "init.quietFrom", "init.quietTo", "init.hushUntil", "init.stream", "init.topics", "init.nudges",
   "init.mod", "init.modOnly", "init.modWords", "google.on", "self.on", "self.repo", "spotify.clientId", "spotify.antennae",
   "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
