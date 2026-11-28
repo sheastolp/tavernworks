@@ -190,7 +190,7 @@ async function fits(page, id) {
       await until(async () => (await dbg()).hits > hits0, 12000);
       const heard = await d.page.evaluate(() => Date.now() - window.RosinBrain.solo.state().lastVoice);
       ok(heard < 4000, "the meter hears the voice on the mic", String(heard) + " " + JSON.stringify(await d.page.evaluate(() => window.RosinBrain.solo.state().dbg)));
-      for (let i = 0; i < 15; i++) { await skip(d.page, 20000); await wait(2000); }   // five minutes, in steps
+      for (let i = 0; i < 15; i++) { await skip(d.page, 20000); await wait(4000); }   // five minutes, in 20 s steps (each with a few real seconds of talking)
       ok(!(await solo(d.page)).on, "with a voice on the mic, five minutes on, Rosin doesn't take over", JSON.stringify(await solo(d.page)) + " " + JSON.stringify(await dbg()));
       first = false;
     } else {
