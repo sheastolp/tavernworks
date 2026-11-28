@@ -184,6 +184,22 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     ok(asks.filter((b) => /\[Twitch chat game\]/.test(lastUser(b))).length === 1, `${s.name}: just one summary for the round`);
     const shown = await d.page.evaluate(() => window.RosinBrain._hooks.history().filter((m) => m.role === "user").map((m) => m.content).join(" "));
     ok(!/sum it up/.test(shown), `${s.name}: the note for the model isn't shown in the chat history`);
+    // Nicknames: a long handle gets a short name, and keeps it.
+    await wait(6000);
+    let n0 = asks.length;
+    tw.say("RadicalGamer_TV", "what are you drinking tonight?");
+    ok(await until(() => asks.length > n0, 20000), `${s.name}: Rad's line is answered`);
+    const r1 = lastUser(asks[asks.length - 1]);
+    ok(/Call RadicalGamer_TV “Rad”/.test(r1) && /never their full handle/.test(asks[asks.length - 1].messages[0].content), `${s.name}: Rosin is told to call RadicalGamer_TV “Rad”`, r1);
+    await wait(6500);
+    n0 = asks.length;
+    tw.say("RadicalGamer_TV", "and what snacks go with it?");
+    ok(await until(() => asks.length > n0, 20000), `${s.name}: Rad's next line is answered`);
+    ok(/RadicalGamer_TV “Rad”/.test(lastUser(asks[asks.length - 1])), `${s.name}: Rad keeps the same nickname`, lastUser(asks[asks.length - 1]));
+    const kept = await d.page.evaluate(() => JSON.parse(localStorage.getItem("rosin.web.chat.nicks") || "{}").radicalgamer_tv);
+    ok(kept === "Rad", `${s.name}: the nickname is saved for next time`, String(kept));
+    const hist = await d.page.evaluate(() => window.RosinBrain._hooks.history().filter((m) => m.role === "user").map((m) => m.content).join(" "));
+    ok(!/Call RadicalGamer_TV/.test(hist), `${s.name}: the nickname note isn't shown in the chat history`);
     if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/chatgame-${s.name.replace(/\W+/g, "-")}.png` });
     await d.ctx.close();
   }

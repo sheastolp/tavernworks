@@ -74,6 +74,53 @@
     return null;
   }
 
+  // ---------- nicknames ----------
+  // A short, friendly name for a Twitch handle: "RadicalGamer_TV" → "Rad", "xXDarkSlayerXx" → "Dark",
+  // "christopher_92" → "Chris", "strac" stays "Strac". Numbers, underscores and filler ("ttv", "official", "gaming") go.
+  const FILLER = new Set(("the its im iam i a an my mr ms mrs dr sir lady lord not real official officially ttv tv yt twitch live " +
+    "gaming games gamer gamers gamez plays play playz streams stream streamer streaming hd pro og xd is of da de el la le " +
+    "channel clips vods irl yo hey just only").split(" "));
+  const SUFFIX = /(?:ttv|tv|yt|twitch|official|live|gaming|games|gamer|gamerz|gamez|plays|playz|streams|stream|streamer|streaming|clips|vods|irl|hd)$/i;
+  const PREFIX = /^(?:ttv|tv|yt|twitch|official|the|its|im|iam|mr|ms|dr|lord|sir|real|xx+|x(?=[A-Z]))/i;
+  const VOWELS = /[aeiouy]/i;
+  function shorten(w) {
+    if (w.length <= 6) return w;
+    // Up to the first vowel group and the consonants after it ("Radical" → "Rad", "Christopher" → "Chris"),
+    // and one more group when that's too short ("Alexander" → "Alex").
+    let i = 0, groups = 0, out = "";
+    while (i < w.length) {
+      while (i < w.length && !VOWELS.test(w[i])) out += w[i++];
+      if (i >= w.length) break;
+      while (i < w.length && VOWELS.test(w[i])) out += w[i++];
+      let cons = ""; while (i < w.length && !VOWELS.test(w[i])) cons += w[i++];
+      groups++;
+      // Keep a consonant cluster's first letter, or two when it reads naturally ("Chris", "Dark").
+      // A vowel pair ending in "e" ("Blue", "Lee") reads best on its own.
+      const take = /[aeiou]e$/i.test(out) && out.length >= 3 ? 0
+        : cons.length >= 2 && /^(?:[rl][bcdfgkmnpstvxz]|ck|ch|sh|th)$/i.test(cons.slice(0, 2)) ? 2 : Math.min(1, cons.length);
+      out += cons.slice(0, take);
+      if (out.length >= 3 || i >= w.length) break;
+      out += cons.slice(take);
+    }
+    return out.length >= 3 ? out : w.slice(0, 4);
+  }
+  function nameWords(name) {
+    let n = String(name || "").replace(/^[xX_]+|[xX_]+$/g, (m) => (m.length >= 2 || /_/.test(m) ? "" : m));
+    n = n.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/[0-9]+/g, " ").replace(/[_\-.]+/g, " ");
+    return n.split(/\s+/).filter(Boolean);
+  }
+  function nickname(display, login = "") {
+    const base = String(display || login || "").trim();
+    if (!base) return "";
+    const letters = base.replace(/[^A-Za-z]/g, "");
+    if (letters.length && letters.length <= 5) return letters.length <= 3 && /[A-Z]/.test(letters.slice(1)) ? letters : letters.charAt(0).toUpperCase() + letters.slice(1).toLowerCase();
+    let ws = nameWords(base).map((w) => w.replace(SUFFIX, (m) => (w.length - m.length >= 3 ? "" : m)).replace(PREFIX, (m) => (w.length - m.length >= 3 ? "" : m))).filter(Boolean);
+    const good = ws.filter((w) => w.length >= 3 && !FILLER.has(w.toLowerCase()) && VOWELS.test(w));
+    let w = good[0] || ws.filter((x) => !FILLER.has(x.toLowerCase())).sort((a, b) => b.length - a.length)[0] || base.replace(/[^A-Za-z]/g, "") || base;
+    w = shorten(w);
+    return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  }
+
   function create(opts = {}) {
     const rosinLogins = opts.rosinLogins || new Set();   // the account Rosin posts as, if any
     const now = opts.now || (() => Date.now());
@@ -271,7 +318,7 @@
         parts.push(`${s(voters, "viewer")} answered ${s(votes.length, "time")}`
           + (top[0][1] >= 2 ? `, most often “${top[0][0]}” (${top[0][1]} times)` : `: ${top.slice(0, 5).map(([v]) => `“${v}”`).join(", ")}`));
       }
-      return { text: parts.join("; ") + ".", users: list.map((p) => p.user), lines: lines.length, t };
+      return { text: parts.join("; ") + ".", users: list.map((p) => p.user), players: [...people].map(([login, p]) => ({ login, user: p.user })), lines: lines.length, t };
     }
     const gameWaiting = () => game.lines.length;
 
@@ -281,7 +328,7 @@
   const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  const api = { create, isReaction, gameKind, isDice, MIN_SCORE, CONVO_MS };
+  const api = { create, isReaction, gameKind, isDice, nickname, MIN_SCORE, CONVO_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.RosinChatPick = api;
 })(typeof window !== "undefined" ? window : globalThis);
