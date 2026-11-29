@@ -201,6 +201,12 @@
       return `${it.name} is ${it.on ? "showing" : "hidden"}${sc === me.scene ? "" : " in " + sc}.`;
     }
     if (action === "browser_refresh" || action === "browser_url" || action === "browser_event") {
+      if (action === "browser_event") {
+        // obs-browser hands the event to every browser source as a window event; only a page that listens for it hears it.
+        let data = {}; if (url) { try { data = JSON.parse(url); } catch { data = { text: url }; } }
+        await request("CallVendorRequest", { vendorName: "obs-browser", requestType: "emit_event", requestData: { event_name: String(value).slice(0, 60), event_data: data } });
+        return `Sent "${String(value).slice(0, 60)}" to the browser sources. Only a page that listens for it does anything.`;
+      }
       if (!me.browsers.length) me.browsers = await browsersNow().catch(() => []);
       const b = me.browsers.find((x) => x.name === pick(me.browsers.map((y) => y.name), value));
       if (!b) throw new Error(`OBS has no browser source called ${value}. Browser sources: ${me.browsers.map((x) => x.name).join(", ") || "none"}.`);
@@ -214,10 +220,6 @@
         b.url = url; reread();
         return `${b.name} now shows ${hostOf(url) || url}.`;
       }
-      // obs-browser hands the event to every browser source as a window event; only a page that listens for it hears it.
-      let data = {}; if (url) { try { data = JSON.parse(url); } catch { data = { text: url }; } }
-      await request("CallVendorRequest", { vendorName: "obs-browser", requestType: "emit_event", requestData: { event_name: String(value).slice(0, 60), event_data: data } });
-      return `Sent "${String(value).slice(0, 60)}" to the browser sources. Only a page that listens for it does anything.`;
     }
     throw new Error("Only scene, source_on, source_off or a browser source action.");
   }
