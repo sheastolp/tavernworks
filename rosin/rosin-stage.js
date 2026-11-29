@@ -68,7 +68,8 @@
     if (projects) return projects;
     try {
       const t = await (await fetch("/projects.js", { cache: "no-store" })).text();
-      const j = JSON.parse(t.slice(t.indexOf("=", t.indexOf("window.TAVERN_PROJECTS")) + 1).trim().replace(/;\s*$/, ""));
+      const at = t.search(/^window\.TAVERN_PROJECTS\s*=/m);   // the line itself, not the comment that names it
+      const j = JSON.parse(t.slice(t.indexOf("=", at) + 1).trim().replace(/;\s*$/, ""));
       projects = (j.projects || []).map((p) => ({ key: p.key, name: p.name }));
     } catch { projects = []; }
     return projects;

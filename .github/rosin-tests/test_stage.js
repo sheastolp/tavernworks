@@ -118,8 +118,9 @@ const fits = (page, id) => page.evaluate((id) => {
     await pg.waitForTimeout(300);
     const f = await fits(pg, "stage");
     ok(!f.bad.length && !f.hscroll, `${s.name}: Pages fits, buttons big enough`, f);
+    const passLine = await until(() => pg.evaluate(() => { const t = document.querySelector("#stage .st-pass")?.textContent || ""; return /#stage=•/.test(t) ? t : null; }));
     const txt = await pg.evaluate(() => document.getElementById("stage").textContent);
-    ok(!txt.includes(P) && /••••/.test(txt), `${s.name}: the pass shows only masked`);
+    ok(!!passLine && !txt.includes(P), `${s.name}: the pass shows only masked`, { passLine, leaks: txt.includes(P), note: await pg.evaluate(() => [...document.querySelectorAll("#stage .st-dim")].map((n) => n.textContent).join(" | ")) });
     ok(await pg.evaluate(() => !document.querySelector("#stage .st-primary").disabled), `${s.name}: the copy button is ready`);
     if (SHOTS) await pg.screenshot({ path: `${SHOTS}/stage-${s.name}.png` });
     if (s.name === "pc" || s.name === "phone") {
@@ -130,7 +131,7 @@ const fits = (page, id) => page.evaluate((id) => {
     }
     if (s.name === "pc") {
       const r = await pg.evaluate(() => window.RosinBrain.stage.control({ page: "project", action: "project", value: "GuildScribe" }, "test"));
-      ok(/GuildScribe/.test(r), "the tool puts GuildScribe on the card", r);
+      ok(/^The project card shows GuildScribe/.test(r), "the tool puts GuildScribe on the card", r);
       ok(await until(() => proj.evaluate(() => /GuildScribe/.test(document.getElementById("name").textContent) || null)), "the card shows GuildScribe");
       const bad = await pg.evaluate(() => window.RosinBrain.stage.control({ page: "sudoku", action: "level", value: "99" }, "test"));
       ok(/^Error/.test(bad), "a wrong level is refused before it reaches OBS", bad);
