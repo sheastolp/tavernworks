@@ -199,6 +199,10 @@ body.lite #glow-back { filter: blur(8px); }
 .tray input[type="range"] { width: 100%; min-width: 0; margin: 0; box-sizing: border-box; min-height: 32px; accent-color: #d0602a; touch-action: pan-y; }
 #more { overflow-x: hidden; }
 #more .field { min-width: 0; }
+#more .key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 100%; min-width: 0; }
+#more .key-row .key-save { min-height: 44px; flex: 0 0 auto; }
+#more .key-row .key-note { margin: 0; flex: 1 1 180px; min-width: 0; font-size: 14px; opacity: 0.85; overflow-wrap: anywhere; }
+#more .key-row .key-note:empty { display: none; }
 .tray .voice-note { flex: 1 1 100%; margin: -2px 0 2px; font-size: 13px; opacity: 0.8; }
 
 /* each reply's label: answer time and clock time. Never in OBS or the desktop bubble; the phone widget reads the text only, so it skips it too. */
@@ -408,6 +412,8 @@ html.buddy #v-card, html.buddy #btn-clip, html.buddy #btn-make-video { display: 
 #mod-card .m-head { font-weight: 600; font-size: 15px; color: #a9c7ff; }
 #mod-card .m-said b { color: #e8c877; }
 #mod-card .m-why { opacity: 0.8; font-size: 13px; }
+#mod-card .m-cmd { margin: 0; padding: 6px 10px; font: 14px/1.35 ui-monospace, Consolas, monospace; background: #1a110a; border: 1px solid #3b2414;
+  border-radius: 8px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 #mod-card .m-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #mod-card button { min-height: 44px; flex: 1 1 auto; }
 #mod-card .m-primary { background: #1f3b66; border-color: #8fb0e8; }
@@ -691,6 +697,11 @@ body.obs #watch, body.obs .watch-chip, html.buddy #watch, html.buddy #btn-watch,
 #obs-pages .st-row { display: flex; gap: 8px; flex-wrap: wrap; }
 #obs-pages .st-row button { flex: 1 1 auto; }
 #obs-pages button { min-height: 44px; }
+#obs-pages .st-text { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1px dashed #5a3a20; border-radius: 12px; }
+#obs-pages .st-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #e8d9bf; min-width: 0; }
+#obs-pages .st-field textarea { box-sizing: border-box; width: 100%; min-height: 44px; resize: none; padding: 8px 10px;
+  font: 14px/1.35 ui-monospace, Consolas, monospace; color: #f3e7d1; background: #1a110a; border: 1px solid #5a3a20; border-radius: 10px;
+  overflow-wrap: anywhere; word-break: break-all; user-select: all; -webkit-user-select: all; }
 #obs-pages button:disabled { opacity: 0.5; }
 #obs-pages .st-primary { min-height: 48px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
 #obs-pages .chk { justify-content: flex-start; text-align: left; height: auto; }

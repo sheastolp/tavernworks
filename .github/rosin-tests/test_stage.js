@@ -127,6 +127,77 @@ const fits = (page, id) => page.evaluate((id) => {
     ok(!!passLine && !txt.includes(P), `${s.name}: the pass shows only masked`, { passLine, leaks: txt.includes(P), note: await pg.evaluate(() => [...document.querySelectorAll("#obs-pages .st-dim")].map((n) => n.textContent).join(" | ")) });
     ok(await pg.evaluate(() => !document.querySelector("#obs-pages .st-primary").disabled), `${s.name}: the copy button is ready`);
     if (SHOTS) await pg.screenshot({ path: `${SHOTS}/stage-${s.name}.png` });
+
+    // Copy where the newer clipboard call is turned down (as in the Windows app 1.0.17): the old way still copies.
+    await pg.evaluate(() => {
+      window.__copied = [];
+      navigator.clipboard.writeText = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
+      const ex = document.execCommand.bind(document);
+      document.execCommand = (c, ...a) => { const r = ex(c, ...a); if (c === "copy") window.__copied.push({ text: document.activeElement?.value, r }); return r; };
+    });
+    await pg.click("#obs-pages .st-primary");
+    const cp = await until(() => pg.evaluate(() => window.__copied.length ? { r: window.__copied[0].r, text: window.__copied[0].text, btn: document.querySelector("#obs-pages .st-primary").textContent } : null));
+    ok(cp && cp.text === "#stage=" + P && cp.r === true && cp.btn === "Copied", `${s.name}: Copy the ending copies even when the newer clipboard call is refused`, cp && { r: cp.r, btn: cp.btn, right: cp.text === "#stage=" + P });
+    ok(await pg.evaluate(() => document.querySelectorAll("body > textarea").length === 0), `${s.name}: the copy box is gone afterwards`);
+
+    // The same links as plain text: hidden (and empty) until asked for, then selectable and fitting the screen.
+    const before = await pg.evaluate(() => ({ shown: !document.querySelector("#obs-pages .st-text").hidden, filled: [...document.querySelectorAll("#obs-pages .st-text textarea")].some((t) => t.value) }));
+    ok(!before.shown && !before.filled, `${s.name}: the links as text stay hidden and empty until asked for`, before);
+    await pg.click("#obs-pages .st-show");
+    const shown = await until(() => pg.evaluate(() => { const b = document.querySelector("#obs-pages .st-text"); return b.hidden ? null : [...b.querySelectorAll("textarea")].map((t) => t.value); }));
+    ok(shown && shown.length === 3 && shown[0] === "#stage=" + P && shown[1] === "https://tavernworks.dev/overlays/link.html?hide=1#stage=" + P && shown[2] === "https://tavernworks.dev/overlays/project.html?hide=1#stage=" + P,
+      `${s.name}: Show them as text gives the ending and both links in full`, shown && shown.map((v) => v.replace(P, "<pass>")));
+    await pg.evaluate(() => document.querySelector("#obs-pages .st-text").scrollIntoView({ block: "center" }));
+    const tf = await pg.evaluate(() => { const bad = []; for (const t of document.querySelectorAll("#obs-pages .st-text textarea")) { const r = t.getBoundingClientRect();
+      if (r.right > innerWidth + 1 || r.left < -1) bad.push("off screen"); if (r.height < 44) bad.push("short " + r.height); if (t.scrollWidth > t.clientWidth + 1) bad.push("scrolls sideways"); if (!t.readOnly) bad.push("editable"); }
+      return { bad, hscroll: document.documentElement.scrollWidth > innerWidth }; });
+    ok(!tf.bad.length && !tf.hscroll, `${s.name}: the text fields fit and are big enough to tap`, tf);
+    await pg.tap?.("#obs-pages .st-text textarea >> nth=1").catch(() => pg.click("#obs-pages .st-text textarea >> nth=1"));
+    const sel = await pg.evaluate(() => { const t = document.querySelectorAll("#obs-pages .st-text textarea")[1]; return t.selectionStart === 0 && t.selectionEnd === t.value.length && t.value.length > 0; });
+    ok(sel, `${s.name}: tapping a link selects all of it`);
+    const f2 = await fits(pg, "obs-pages");
+    ok(!f2.bad.length && !f2.hscroll, `${s.name}: Pages still fits with the text open`, f2);
+    if (SHOTS) await pg.screenshot({ path: `${SHOTS}/stage-text-${s.name}.png` });
+    await pg.evaluate(() => [...document.querySelectorAll("#obs-pages > button")].find((b) => b.textContent === "Close").click());
+    await pg.evaluate(() => document.getElementById("btn-stage").click());
+    const reopened = await pg.evaluate(() => ({ shown: !document.querySelector("#obs-pages .st-text").hidden, filled: [...document.querySelectorAll("#obs-pages .st-text textarea")].some((t) => t.value) }));
+    ok(!reopened.shown && !reopened.filled, `${s.name}: closing Pages hides the links again`, reopened);
+    await pg.evaluate(() => { if (!document.getElementById("obs-pages").hidden) document.getElementById("btn-stage").click(); });
+
+    // The Auto-Mod card's command, as plain text beside its copy button.
+    await pg.evaluate(() => window.RosinBrain.initiative._flag({ kind: "mod", user: "SpamBot99", login: "spambot99", text: "buy followers here", why: "selling followers", action: "timeout", secs: 600 }));
+    const mc = await until(() => pg.evaluate(() => { const c = document.getElementById("mod-card"), l = c?.querySelector(".m-cmd"); if (!l || c.hidden) return null; l.scrollIntoView({ block: "center" });
+      const r = l.getBoundingClientRect(); return { text: l.textContent, sel: getComputedStyle(l).userSelect, fits: r.right <= innerWidth + 1 && r.left >= -1, hscroll: document.documentElement.scrollWidth > innerWidth }; }));
+    ok(mc && mc.text === "/timeout spambot99 600 selling followers" && mc.fits && !mc.hscroll && /all/.test(mc.sel), `${s.name}: the Auto-Mod card shows its command as text too`, mc);
+    await pg.evaluate(() => [...document.querySelectorAll("#mod-card button")].find((b) => b.textContent === "Copy command").click());
+    const mcopy = await until(() => pg.evaluate(() => { const b = [...document.querySelectorAll("#mod-card button")].find((b) => /Copied|Couldn't/.test(b.textContent)); return b ? b.textContent : null; }));
+    ok(mcopy === "Copied: paste in chat" && (await pg.evaluate(() => window.__copied.at(-1)?.text)) === "/timeout spambot99 600 selling followers", `${s.name}: Copy command copies when the newer call is refused`, mcopy);
+    await pg.evaluate(() => [...document.querySelectorAll("#mod-card button")].find((b) => b.textContent === "Ignore")?.click());
+
+    // ⋯ → Laptop key: the box starts empty, and Save checks a new key with the laptop before keeping it.
+    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); m.scrollTop = 0; });
+    const keyBox = await pg.evaluate(() => { const i = document.querySelector("#more .field input[type=password]"), b = document.querySelector("#more .key-save");
+      b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(), ir = i.getBoundingClientRect();
+      return { empty: i.value === "", hint: i.placeholder, btn: b.textContent, h: Math.round(r.height), fits: r.right <= innerWidth + 1 && ir.right <= innerWidth + 1, hscroll: document.documentElement.scrollWidth > innerWidth }; });
+    ok(keyBox.empty && /^Saved \(ends …/.test(keyBox.hint) && keyBox.btn === "Save key" && keyBox.h >= (s.h <= 500 ? 40 : 44) && keyBox.fits && !keyBox.hscroll, `${s.name}: Laptop key has an empty box and a Save key button that fits`, keyBox);
+    const keyNote = () => pg.evaluate(() => document.querySelector("#more .key-note").textContent);
+    const saved = () => pg.evaluate(() => localStorage.getItem("tavernworks.gateKey"));
+    await pg.fill("#more .field input[type=password]", "not a key!");
+    await pg.click("#more .key-save");
+    ok(/doesn't look like a laptop key/.test(await keyNote()) && (await saved()) === KEY, `${s.name}: a key with stray bits is turned down and the saved one stays`);
+    if (s.name === "windows-app" || s.name === "phone") {
+      await pg.fill("#more .field input[type=password]", "wrongkey000000000000");
+      await pg.click("#more .key-save");
+      const n = await until(async () => { const t = await keyNote(); return /wrong|Saved/.test(t) ? t : null; }, 10000);
+      ok(/says that key is wrong/.test(n || "") && (await saved()) === KEY, `${s.name}: a key the laptop turns down isn't saved`, n);
+    }
+    await pg.fill("#more .field input[type=password]", "  " + KEY + "\n");
+    await pg.press("#more .field input[type=password]", "Enter");
+    const n2 = await until(async () => { const t = await keyNote(); return /Saved|wrong/.test(t) ? t : null; }, 10000);
+    ok(/^Saved\. The laptop took (it|the key)/.test(n2 || "") && (await saved()) === KEY && (await pg.evaluate(() => document.querySelector("#more .field input[type=password]").value)) === "", `${s.name}: Enter with the right key saves it, checks it and clears the box`, n2);
+    if (SHOTS) await pg.screenshot({ path: `${SHOTS}/key-${s.name}.png` });
+    await pg.evaluate(() => { document.getElementById("btn-stage").click(); document.getElementById("obs-pages").scrollIntoView({ block: "start" }); });   // back to Pages for the checks below
+    await pg.waitForTimeout(300);
     if (s.name === "pc" || s.name === "phone") {
       // Tap Flash on the link badge card; the OBS page glows.
       await link.evaluate(() => document.querySelectorAll(".ts-flash").forEach((n) => n.remove()));

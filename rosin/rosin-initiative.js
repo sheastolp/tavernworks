@@ -239,9 +239,11 @@
         R.status(`Twitch's card for ${f.user} is open: tap ${f.action === "ban" ? "Ban" : "Timeout"} there if you agree.`);
       });
       const copy = btn("Copy command", "", async () => {
-        try { await navigator.clipboard.writeText(cmdOf(f)); copy.textContent = "Copied: paste in chat"; }
-        catch { copy.textContent = cmdOf(f); }
+        copy.textContent = (await H.copy(cmdOf(f))) ? "Copied: paste in chat" : "Couldn't copy: select it below";
       });
+      // The command as plain text too, to select and copy by hand.
+      const cmdLine = el("p", "m-cmd", cmdOf(f)); cmdLine.setAttribute("data-copyable", "");
+      parts.push(cmdLine);
       btn("Ignore", "", done);
     } else btn("Got it", "m-primary", done);
     if (flags.length > 1) {
@@ -559,5 +561,5 @@
   });
 
   B.initiative = { settings: I, quietNow, flags: () => flags.slice(), lines: () => lines.slice(), checkGoogle, checkCalendar, checkMail, followName, ruleCheck,
-    obs: () => ({ ok: obs.ok, err: obs.err }), obsReq, screenCue, lookAtScreen, flushBatch, draw };
+    obs: () => ({ ok: obs.ok, err: obs.err }), obsReq, screenCue, lookAtScreen, flushBatch, draw, _flag: flag };
 })();

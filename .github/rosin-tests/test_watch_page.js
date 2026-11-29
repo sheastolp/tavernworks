@@ -62,6 +62,8 @@ const ok = (c, n, x = "") => { c ? (pass++, console.log("PASS", n)) : (fail++, c
     await page.waitForTimeout(500);
     // Rosin's chat account is linked (the laptop would say so).
     await page.evaluate(() => { const st = RosinBrain.sync.state; RosinBrain.sync.state = () => ({ ...st(), poster: { linked: true, login: "rosin_bot" } }); });
+    // OBS is on the sudoku scene (Rosin only plays then).
+    await page.evaluate(() => { RosinBrain.obs.view = () => ({ here: true, live: true, scene: "Sudoku", scenes: ["Sudoku"], sources: [] }); });
     await page.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); });
     await page.waitForTimeout(200);
     ok(await page.locator("#btn-watch").isVisible(), `${s.name}: ⋯ has a Watch button`);

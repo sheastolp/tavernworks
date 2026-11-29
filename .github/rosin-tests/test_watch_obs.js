@@ -85,6 +85,8 @@ const boardOf = (st) => { const s = String(st?.b1 || "") + String(st?.b2 || "");
     await pg.evaluate(() => { const st = RosinBrain.sync.state; RosinBrain.sync.state = () => ({ ...st(), poster: { linked: true, login: "rosin_bot" } }); });
     // Twitch chat is on (the real gate's synced settings start with it off).
     await pg.evaluate(() => { const H = RosinBrain._hooks, ts = H.twitchStatus; H.twitchStatus = () => ({ ...ts(), on: true, channel: "stonedsheamus" }); });
+    // OBS's live scene, as the OBS connection reports it. Starts on a scene that isn't the sudoku.
+    await pg.evaluate(() => { window.__scene = "Just Chatting"; RosinBrain.obs.view = () => window.__scene === null ? { here: false, live: false, scene: "", scenes: [], sources: [] } : { here: true, live: true, scene: window.__scene, scenes: ["Just Chatting", "Sudoku Time"], sources: [] }; });
     // Another device answers chat: Rosin doesn't play from this one.
     await pg.evaluate(() => { RosinBrain._hooks.answerHere = () => false; });
     await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); });
@@ -110,10 +112,19 @@ const boardOf = (st) => { const s = String(st?.b1 || "") + String(st?.b2 || "");
     await pg.waitForTimeout(13000);
     const why = await pg.evaluate(() => RosinBrain.watch.state().canPlay);
     ok(said.length === 0 && /Another of your devices/.test(why || ""), `${s.name}: no moves while another device answers chat`, { said, why });
-    // This device answers chat: the first move comes about 8 s after.
+    // This device answers chat, but OBS is on Just Chatting: no answers in chat.
     await pg.evaluate(() => { RosinBrain._hooks.answerHere = () => true; RosinBrain.watch.settings.play = false; RosinBrain.watch.draw(); });
     await pg.locator("#watch label", { hasText: "Play along in chat" }).click();
     ok(await pg.evaluate(() => RosinBrain.watch.settings.play), `${s.name}: Play along is on`);
+    await pg.waitForTimeout(12000);
+    const off = await pg.evaluate(() => ({ why: RosinBrain.watch.state().canPlay, panel: document.getElementById("watch").textContent, chip: document.querySelector(".watch-chip")?.textContent || "" }));
+    ok(said.length === 0 && /Just Chatting/.test(off.why) && /says sudoku/.test(off.panel), `${s.name}: no answers in chat while OBS is on Just Chatting`, { said, off });
+    ok(!/Playing along/.test(off.chip), `${s.name}: the chip doesn't say Playing along then`, off.chip);
+    await pg.evaluate(() => { window.__scene = null; RosinBrain.watch.draw(); });
+    const noObs = await pg.evaluate(() => RosinBrain.watch.state().canPlay);
+    ok(/Connect OBS/.test(noObs), `${s.name}: with OBS not connected it can't check the scene, so it waits`, noObs);
+    // The sudoku scene goes live: the first move comes soon after.
+    await pg.evaluate(() => { window.__scene = "Sudoku Time"; RosinBrain.watch.draw(); });
     await until(async () => said.length || null, 16000);
     t = await truth();
     const moves = said.map((b) => { const m = /^([A-I])([1-9]) ([1-9])$/.exec(b.text || ""); return m ? { i: ROWS.indexOf(m[1]) * 9 + Number(m[2]) - 1, n: Number(m[3]), ch: b.channel } : { bad: b.text }; });

@@ -181,6 +181,9 @@
   // What Rosin plays from: the shared window, else the sudoku in OBS.
   const cur = () => W.stream ? { board: W.board && Date.now() - W.readAt <= 5 * SEC ? W.board : null, unsure: W.unsure, from: "share" }
     : { board: O.board && !O.paused && Date.now() - O.seenAt <= 10 * SEC ? O.board : null, unsure: [], from: "obs" };
+  // Sheamus's rule: answers go in chat only while the live OBS scene's name says sudoku. null: OBS isn't connected.
+  const sceneNow = () => { const v = B.obs?.view?.(); return v && v.live ? String(v.scene || "") : null; };
+  const onSudokuScene = () => /sudoku/i.test(sceneNow() || "");
   function canPlay() {
     if (!S.play) return "Play along is off.";
     if (!W.stream && !O.live) return "Open the sudoku in OBS with the ⋯ → Pages link, or share a game window.";
@@ -188,6 +191,9 @@
     if (!tw().on) return "Turn on Twitch chat under ⋯ → Twitch first.";
     if (!poster().linked) return "Link Rosin's own chat account under ⋯ → Twitch first.";
     if (!W.stream && !answersChat()) return "Another of your devices answers Twitch chat, so Rosin plays from that one. Tick Play along there.";
+    const sc = sceneNow();
+    if (sc === null) return "Connect OBS under ⋯ → OBS, so Rosin can check the sudoku scene is live before it plays.";
+    if (!/sudoku/i.test(sc)) return `OBS is on ${sc || "a scene with no name"}. Rosin only plays while the scene's name says sudoku.`;
     if (!W.stream && O.paused) return "The sudoku is paused.";
     if (!cur().board) return "Waiting for a clear look at the board.";
     return "";
@@ -243,6 +249,7 @@
       : "[App: You can see the sudoku on Sheamus's stream (in OBS). ")
       + (fresh ? `It shows a sudoku board with ${g.filter(Boolean).length} of 81 cells filled; ${moves.length} cell${moves.length === 1 ? " is" : "s are"} settled by the rules right now.` : "You can't make out a sudoku board on it right now.")
       + (S.play && P.playedThis ? ` You've played ${P.playedThis} move${P.playedThis === 1 ? "" : "s"} in chat this puzzle${mine.length ? ", last " + mine.join(", ") : ""}.` : "")
+      + (onSudokuScene() ? "" : " The sudoku scene isn't live on stream, so never give sudoku answers in Twitch chat.")
       + " Only mention this if it fits what he said.]";
   });
   // A still of the shared window goes along when he asks about it and the laptop's model can see.
@@ -390,7 +397,7 @@
     const chipOn = !!W.stream || (obsOn() && S.play && answersChat());
     if (panel.hidden && chip.hidden === !chipOn) return;
     chip.hidden = !chipOn;
-    chip.textContent = S.play && (W.stream || obsOn()) ? "Playing along" : "Watching";
+    chip.textContent = S.play && (W.stream || obsOn()) && onSudokuScene() ? "Playing along" : "Watching";
     const waited = opening && Date.now() - opening > 11 * SEC;
     shareBtn.textContent = W.stream ? "Stop sharing" : opening ? "Opening the window list…" : obsOn() ? "Share a window instead" : "Share the game window";
     shareBtn.disabled = !canShare || (!!opening && !waited);
@@ -449,6 +456,6 @@
   RD.loadFonts().catch(() => {});
   draw();
 
-  B.watch = { share, stop: () => stopShare(), state: () => ({ sharing: !!W.stream, rect: W.rect, board: W.board, unsure: W.unsure, posted: [...P.posted], log: P.log.slice(), err: P.err, canPlay: canPlay(), obs: { live: O.live, old: O.old, board: O.board, paused: O.paused } }),
+  B.watch = { share, stop: () => stopShare(), state: () => ({ sharing: !!W.stream, rect: W.rect, board: W.board, unsure: W.unsure, posted: [...P.posted], log: P.log.slice(), err: P.err, canPlay: canPlay(), scene: sceneNow(), sudokuScene: onSudokuScene(), obs: { live: O.live, old: O.old, board: O.board, paused: O.paused } }),
     settings: S, look, lookObs, maybePlay, draw };
 })();
