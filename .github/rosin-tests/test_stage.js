@@ -111,22 +111,26 @@ const fits = (page, id) => page.evaluate((id) => {
     await pg.evaluate(() => document.getElementById("wake")?.click());
     await pg.waitForTimeout(800);
     ok(await pg.evaluate(() => !!window.RosinBrain?.stage && !!document.getElementById("btn-stage")), `${s.name}: Rosin has Pages`);
+    // The Pages panel must never restyle Rosin's own #stage (the avatar): full screen, no box, nothing else with that id.
+    const av = await pg.evaluate(() => { const e = document.getElementById("stage"), r = e.getBoundingClientRect(), c = getComputedStyle(e);
+      return { n: document.querySelectorAll("#stage").length, w: Math.round(r.width), h: Math.round(r.height), bg: c.backgroundColor, bd: c.borderTopWidth, avatar: !!e.querySelector("#rosin") }; });
+    ok(av.n === 1 && av.avatar && av.w === s.w && av.h === s.h && av.bd === "0px" && /rgba\(0, 0, 0, 0\)|transparent/.test(av.bg), `${s.name}: Rosin's avatar fills the screen with no box`, av);
     await pg.evaluate(() => { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-stage").click(); });
-    await until(() => pg.evaluate(() => document.querySelectorAll('#stage .st-page[data-live="1"]').length === 3 || null), 8000);
-    ok(await pg.evaluate(() => document.querySelectorAll('#stage .st-page[data-live="1"]').length) === 3, `${s.name}: ⋯ → Pages shows the three open pages`);
-    await pg.evaluate(() => document.getElementById("stage").scrollIntoView({ block: "start" }));
+    await until(() => pg.evaluate(() => document.querySelectorAll('#obs-pages .st-page[data-live="1"]').length === 3 || null), 8000);
+    ok(await pg.evaluate(() => document.querySelectorAll('#obs-pages .st-page[data-live="1"]').length) === 3, `${s.name}: ⋯ → Pages shows the three open pages`);
+    await pg.evaluate(() => document.getElementById("obs-pages").scrollIntoView({ block: "start" }));
     await pg.waitForTimeout(300);
-    const f = await fits(pg, "stage");
+    const f = await fits(pg, "obs-pages");
     ok(!f.bad.length && !f.hscroll, `${s.name}: Pages fits, buttons big enough`, f);
-    const passLine = await until(() => pg.evaluate(() => { const t = document.querySelector("#stage .st-pass")?.textContent || ""; return /#stage=•/.test(t) ? t : null; }));
-    const txt = await pg.evaluate(() => document.getElementById("stage").textContent);
-    ok(!!passLine && !txt.includes(P), `${s.name}: the pass shows only masked`, { passLine, leaks: txt.includes(P), note: await pg.evaluate(() => [...document.querySelectorAll("#stage .st-dim")].map((n) => n.textContent).join(" | ")) });
-    ok(await pg.evaluate(() => !document.querySelector("#stage .st-primary").disabled), `${s.name}: the copy button is ready`);
+    const passLine = await until(() => pg.evaluate(() => { const t = document.querySelector("#obs-pages .st-pass")?.textContent || ""; return /#stage=•/.test(t) ? t : null; }));
+    const txt = await pg.evaluate(() => document.getElementById("obs-pages").textContent);
+    ok(!!passLine && !txt.includes(P), `${s.name}: the pass shows only masked`, { passLine, leaks: txt.includes(P), note: await pg.evaluate(() => [...document.querySelectorAll("#obs-pages .st-dim")].map((n) => n.textContent).join(" | ")) });
+    ok(await pg.evaluate(() => !document.querySelector("#obs-pages .st-primary").disabled), `${s.name}: the copy button is ready`);
     if (SHOTS) await pg.screenshot({ path: `${SHOTS}/stage-${s.name}.png` });
     if (s.name === "pc" || s.name === "phone") {
       // Tap Flash on the link badge card; the OBS page glows.
       await link.evaluate(() => document.querySelectorAll(".ts-flash").forEach((n) => n.remove()));
-      await pg.click('#stage .st-page[data-page="link"] button[data-action="flash"]');
+      await pg.click('#obs-pages .st-page[data-page="link"] button[data-action="flash"]');
       ok(await until(async () => (await cls(link)).flash || null), `${s.name}: tapping Flash makes the link badge glow in OBS`);
     }
     if (s.name === "pc") {
