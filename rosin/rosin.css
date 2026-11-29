@@ -199,6 +199,10 @@ body.lite #glow-back { filter: blur(8px); }
 .tray input[type="range"] { width: 100%; min-width: 0; margin: 0; box-sizing: border-box; min-height: 32px; accent-color: #d0602a; touch-action: pan-y; }
 #more { overflow-x: hidden; }
 #more .field { min-width: 0; }
+#more .key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 100%; min-width: 0; }
+#more .key-row .key-save { min-height: 44px; flex: 0 0 auto; }
+#more .key-row .key-note { margin: 0; flex: 1 1 180px; min-width: 0; font-size: 14px; opacity: 0.85; overflow-wrap: anywhere; }
+#more .key-row .key-note:empty { display: none; }
 .tray .voice-note { flex: 1 1 100%; margin: -2px 0 2px; font-size: 13px; opacity: 0.8; }
 
 /* each reply's label: answer time and clock time. Never in OBS or the desktop bubble; the phone widget reads the text only, so it skips it too. */

@@ -172,6 +172,29 @@ const fits = (page, id) => page.evaluate((id) => {
     const mcopy = await until(() => pg.evaluate(() => { const b = [...document.querySelectorAll("#mod-card button")].find((b) => /Copied|Couldn't/.test(b.textContent)); return b ? b.textContent : null; }));
     ok(mcopy === "Copied: paste in chat" && (await pg.evaluate(() => window.__copied.at(-1)?.text)) === "/timeout spambot99 600 selling followers", `${s.name}: Copy command copies when the newer call is refused`, mcopy);
     await pg.evaluate(() => [...document.querySelectorAll("#mod-card button")].find((b) => b.textContent === "Ignore")?.click());
+
+    // ⋯ → Laptop key: the box starts empty, and Save checks a new key with the laptop before keeping it.
+    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); });
+    const keyBox = await pg.evaluate(() => { const i = document.querySelector("#more .field input[type=password]"), b = document.querySelector("#more .key-save");
+      b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(), ir = i.getBoundingClientRect();
+      return { empty: i.value === "", hint: i.placeholder, btn: b.textContent, h: Math.round(r.height), fits: r.right <= innerWidth + 1 && ir.right <= innerWidth + 1, hscroll: document.documentElement.scrollWidth > innerWidth }; });
+    ok(keyBox.empty && /^Saved \(ends …/.test(keyBox.hint) && keyBox.btn === "Save key" && keyBox.h >= (s.h <= 500 ? 40 : 44) && keyBox.fits && !keyBox.hscroll, `${s.name}: Laptop key has an empty box and a Save key button that fits`, keyBox);
+    const keyNote = () => pg.evaluate(() => document.querySelector("#more .key-note").textContent);
+    const saved = () => pg.evaluate(() => localStorage.getItem("tavernworks.gateKey"));
+    await pg.fill("#more .field input[type=password]", "not a key!");
+    await pg.click("#more .key-save");
+    ok(/doesn't look like a laptop key/.test(await keyNote()) && (await saved()) === KEY, `${s.name}: a key with stray bits is turned down and the saved one stays`);
+    if (s.name === "windows-app" || s.name === "phone") {
+      await pg.fill("#more .field input[type=password]", "wrongkey000000000000");
+      await pg.click("#more .key-save");
+      const n = await until(async () => { const t = await keyNote(); return /wrong|Saved/.test(t) ? t : null; }, 10000);
+      ok(/says that key is wrong/.test(n || "") && (await saved()) === KEY, `${s.name}: a key the laptop turns down isn't saved`, n);
+    }
+    await pg.fill("#more .field input[type=password]", "  " + KEY + "\n");
+    await pg.press("#more .field input[type=password]", "Enter");
+    const n2 = await until(async () => { const t = await keyNote(); return /Saved|wrong/.test(t) ? t : null; }, 10000);
+    ok(n2 === "Saved. The laptop took it." && (await saved()) === KEY && (await pg.evaluate(() => document.querySelector("#more .field input[type=password]").value)) === "", `${s.name}: Enter with the right key saves it, checks it and clears the box`, n2);
+    if (SHOTS) await pg.screenshot({ path: `${SHOTS}/key-${s.name}.png` });
     if (s.name === "pc" || s.name === "phone") {
       // Tap Flash on the link badge card; the OBS page glows.
       await link.evaluate(() => document.querySelectorAll(".ts-flash").forEach((n) => n.remove()));

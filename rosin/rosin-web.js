@@ -1557,7 +1557,32 @@
   }
   const field = (label, el) => { const w = document.createElement("label"); w.className = "field"; const s = document.createElement("span"); s.textContent = label; w.append(s, el); return w; };
   const check = (label) => { const w = document.createElement("label"); w.className = "chk"; const i = document.createElement("input"); i.type = "checkbox"; w.append(i, " " + label); return [w, i]; };
-  const keyIn = Object.assign(document.createElement("input"), { type: "password", placeholder: "only on Sheamus's devices", value: window.GateKey?.get() || "", autocomplete: "off", spellcheck: false, autocapitalize: "off" });
+  // The laptop key: the box starts empty (a paste never lands on top of the saved key), and Save checks it with the laptop first.
+  const keyIn = Object.assign(document.createElement("input"), { type: "password", value: "", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "done" });
+  const keySave = Object.assign(document.createElement("button"), { type: "button", textContent: "Save key", className: "key-save" });
+  const keyNote = Object.assign(document.createElement("p"), { className: "key-note" }); keyNote.setAttribute("aria-live", "polite");
+  const keyHint = () => { const k = window.GateKey?.get() || ""; keyIn.placeholder = k ? `Saved (ends …${k.slice(-3)}). Paste a new one to replace it.` : "only on Sheamus's devices"; };
+  keyHint();
+  let keyBusy = false;
+  async function saveKey() {
+    const k = keyIn.value.replace(/\s+/g, "");
+    if (!k) { keyNote.textContent = window.GateKey?.get() ? "Paste the new key in the box first. The saved one stays until then." : "Paste the laptop key in the box first."; return; }
+    if (!window.GateKey?.valid(k)) { keyNote.textContent = "That doesn't look like a laptop key. It's 16 or more letters, numbers, - and _, with nothing else around it."; return; }
+    if (keyBusy) return;
+    keyBusy = true; keySave.disabled = true; keyNote.textContent = "Checking it with the laptop…";
+    let code = 0;
+    try { code = (await fetch(GATE + "/api/tags", { headers: { "X-Gate-Key": k }, signal: timeout(8000), cache: "no-store" })).status; } catch {}
+    if (code === 401) keyNote.textContent = "The laptop says that key is wrong, so the saved one stays. Check you copied all of it.";
+    else {
+      window.GateKey?.set(k); keyIn.value = "";
+      keyNote.textContent = code && code < 400 ? "Saved. The laptop took it." : code === 429 ? "Saved. The laptop is pausing key checks after a few wrong tries, so give it a minute."
+        : "Saved, but the laptop didn't answer to check it. Rosin tries again when it's back.";
+    }
+    keyBusy = false; keySave.disabled = false; keyHint(); R.fit();
+  }
+  keySave.addEventListener("click", saveKey);
+  keyIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveKey(); } });
+  const keyRow = document.createElement("div"); keyRow.className = "key-row"; keyRow.append(keySave, keyNote);
   const nameIn = Object.assign(document.createElement("input"), { type: "text", placeholder: "so Rosin knows who's talking", value: S.name, maxLength: 40, autocomplete: "nickname" });
   const devIn = Object.assign(document.createElement("input"), { type: "text", placeholder: "e.g. Legion Go 2, my phone", value: S.deviceName, maxLength: 30, autocomplete: "off" });
   const modelSel = document.createElement("select");
@@ -1584,7 +1609,7 @@
   const paceSel = document.createElement("select");
   paceSel.append(new Option("Chatty (every 30 to 90 s of quiet)", "chatty"), new Option("Often (every 1 to 3 min of quiet)", "often"), new Option("Sometimes (2 to 6 min)", "sometimes"), new Option("Rarely (8 to 20 min)", "rarely"));
   const newBtn = Object.assign(document.createElement("button"), { type: "button", textContent: "New chat" });
-  more.prepend(field("Laptop key", keyIn), field("Your name", nameIn), field(`This device (seen as ${deviceInfo().label})`, devIn), field("Model", modelSel), field("Mood", moodIn), moodAutoChk, voiceChk, field("Rosin's voice", voiceSel), voiceNote,
+  more.prepend(field("Laptop key", keyIn), keyRow, field("Your name", nameIn), field(`This device (seen as ${deviceInfo().label})`, devIn), field("Model", modelSel), field("Mood", moodIn), moodAutoChk, voiceChk, field("Rosin's voice", voiceSel), voiceNote,
                field("Speed", rateIn), field("Pitch", pitchIn), testBtn, field("Speech to text", sttSel), field("Pause before sending", pauseSel), bargeChk, webChk,
                field("How often", paceSel),
                field("Twitch channel", chanIn), twChk, awakeChk, newBtn);
@@ -1641,12 +1666,8 @@
   if (SYN) { loadVoices(); SYN.addEventListener?.("voiceschanged", loadVoices); }
   fillModels(); fillVoices(); syncSettings();
   if (!SYN) voiceChk.hidden = true;
-  keyIn.addEventListener("change", () => {
-    const k = keyIn.value.trim();
-    if (k && !window.GateKey?.valid(k)) { R.status("That doesn't look like a laptop key."); return; }
-    window.GateKey?.set(k);
-  });
-  window.addEventListener("gatekeychange", () => { keyIn.value = window.GateKey?.get() || ""; locked = false; R.status("Checking the key…"); lastCheck = Date.now(); checkLaptop(); });
+  keyIn.addEventListener("change", () => { if (keyIn.value.trim()) saveKey(); });   // tapping away saves too, as before
+  window.addEventListener("gatekeychange", () => { keyIn.value = ""; keyHint(); locked = false; R.status("Checking the key…"); lastCheck = Date.now(); checkLaptop(); });
   nameIn.addEventListener("change", () => { S.name = nameIn.value.trim(); save("name"); });
   devIn.addEventListener("change", () => { S.deviceName = devIn.value.trim(); save("deviceName"); });
   sttSel.value = S.stt;
