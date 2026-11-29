@@ -586,21 +586,22 @@ body.windowed .feed-wrap { min-height: 10vh; }
 
 /* ---------- Rosin's spot (?rosin=1) ----------
    The bottom of the panel splits in two: This puzzle, All-time and Live on the left, and on the right,
-   right above the footer, an empty framed square for Rosin. Rosin goes in as its own OBS source placed
-   over the square, so the game never loads or talks to it. The square is 30vh: 324 x 324 px at 1080p. */
-body.rosin { --rosin: 30vh; }
+   right above the footer, an empty framed 9:16 portrait for Rosin. Rosin goes in as its own OBS source
+   placed over it, so the game never loads or talks to it. 9:16 is the size Rosin's source is meant to keep,
+   so it fills the spot without being squished: 225 x 400 px at 1080p (162 x 288 in the GuildScribe theme). */
+body.rosin { --rosin-h: 37.037vh; --rosin-w: 20.833vh; }
+body.rosin.framed { --rosin-h: 31.579vh; --rosin-w: 17.763vh; }
 body.rosin .lower {
-  display: grid; flex: 1 1 0; min-height: calc(var(--rosin) + 4vh);
-  grid-template-columns: minmax(0, 1fr) var(--rosin);
+  display: grid; flex: 1 1 0; min-height: var(--rosin-h);
+  grid-template-columns: minmax(0, 1fr) var(--rosin-w);
   grid-template-rows: auto auto minmax(0, 1fr);
   row-gap: inherit; column-gap: 2.4vh;
 }
 body.rosin .lower > .lb-round, body.rosin .lower > .lb-all, body.rosin .lower > .feed-wrap { grid-column: 1; min-width: 0; }
 body.rosin .lower > .feed-wrap { min-height: 0; }
-body.rosin #rosin-spot { display: flex; flex-direction: column; grid-column: 2; grid-row: 1 / 4; align-self: end; }
-body.rosin #rosin-spot h2 { margin-bottom: 0.6vh; }
+body.rosin #rosin-spot { display: block; grid-column: 2; grid-row: 1 / 4; align-self: end; }
 .rosin-well {
-  width: var(--rosin); height: var(--rosin); box-sizing: border-box;
+  width: var(--rosin-w); height: var(--rosin-h); box-sizing: border-box;
   background: radial-gradient(ellipse at 50% 45%, rgba(217, 164, 65, 0.10), rgba(0, 0, 0, 0.32) 70%);
   border: 0.35vh solid var(--oak-edge); border-radius: 0.5vh;
   box-shadow: inset 0 0 0 0.4vh rgba(0, 0, 0, 0.35), inset 0 0 0 0.55vh rgba(217, 164, 65, 0.22), inset 0 0.6vh 2vh rgba(0, 0, 0, 0.5);
