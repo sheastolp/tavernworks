@@ -58,6 +58,7 @@
         </div>
         <label class="check"><input type="checkbox" name="notes" value="1" checked> Let viewers pencil in notes (e.g. B7?35 or A1A3?67)</label>
         <label class="check"><input type="checkbox" name="bg" value="transparent"> Transparent background</label>
+        <label class="check"><input type="checkbox" name="rosin" value="1"> Leave a spot for Rosin or another on-screen co-host (bottom right, above the footer)</label>
         <label>Browser Source URL <input id="setup-url" readonly></label>
         <div class="actions">
           <button type="button" id="setup-copy">Copy URL</button>
@@ -200,6 +201,9 @@
         </div>
       </section>
 
+      <!-- The lower part of the panel. With ?rosin=1 it splits in two: scores and Live on the left,
+           an empty framed spot for Rosin (or any on-screen co-host) on the right, right above the footer. -->
+      <div class="lower">
       <section class="lb-round">
         <h2>This puzzle</h2>
         <ol id="round-list" class="lb"></ol>
@@ -214,6 +218,12 @@
         <h2>Live</h2>
         <ul id="feed"></ul>
       </section>
+
+      <section id="rosin-spot" aria-hidden="true">
+        <h2>Rosin</h2>
+        <div class="rosin-well"></div>
+      </section>
+      </div>
 
       <footer><span id="status" data-state="connecting">○ connecting…</span><span class="brand">Homebrewed by Stoned Sheamus</span></footer>
       <input id="test-input" placeholder="Test chat: type B7 4 or !sudoku new, then Enter" hidden>

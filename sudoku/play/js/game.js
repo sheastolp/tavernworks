@@ -23,6 +23,7 @@
     theme: (params.get('theme') || '').toLowerCase(), // starting colours if none chosen yet: indigo (the parchment board, default) or tavernworks
     window: params.get('window') !== '0', // media-player style window around the game
     embed: params.get('embed') === '1', // the demo inside tavernworks.dev/sudoku: the page around it explains how to play
+    rosin: params.get('rosin') === '1', // leaves an empty framed spot above the footer for Rosin (an OBS source placed on top)
   };
   if (cfg.solo) {
     // Solo play never touches Twitch, the control page or the theme's web font, so it works fully offline.
@@ -106,6 +107,7 @@
   if (cfg.window && !cfg.frame) document.body.classList.add('windowed');
   if (!cfg.solo && !cfg.frame) document.body.classList.add('stream'); // the overlay; stacks on a phone
   if (cfg.embed) document.body.classList.add('embed');
+  if (cfg.rosin && !cfg.solo && !cfg.embed) document.body.classList.add('rosin');
   if (cfg.frame) {
     // Parchment-and-wood look with the theme's fonts (Cinzel headings); the board keeps its plain, high-contrast digits.
     document.body.classList.add('framed');
