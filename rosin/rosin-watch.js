@@ -12,6 +12,10 @@
  *     agree, every cell must be clear and nothing may clash, so a wrong guess flashing red or a number fading in never
  *     counts. It never tries a cell twice in one puzzle.
  * Everything stops when the share ends (the browser's own "Stop sharing" too).
+ *
+ * The sudoku in OBS: when the sudoku runs as an OBS browser source with the ⋯ → Pages link (#stage=…), the page tells
+ * the laptop how the board stands (stage.js), so Rosin plays from that with nothing to share. Only the device that
+ * answers Twitch chat plays, so two devices never both type moves. A shared window comes first when there is one.
  */
 (() => {
   const B = window.RosinBrain, H = B && B._hooks, R = window.Rosin, RD = window.RosinSudokuReader;
@@ -34,9 +38,15 @@
   const W = { stream: null, video: null, grab: null, rect: null, manual: false, prev: null, board: null, unsure: [], readAt: 0,
     found: 0, fails: 0, lastFind: 0, err: "", frame: null, frameAt: 0 };
   const P = { posted: new Map(), log: [], lastAt: 0, nextGap: 0, puzzle: "", err: "", playedThis: 0 };   // posted: cell -> { n, at }
+  let opening = 0, openTimer = null;
   async function share() {
     W.err = "";
     if (!canShare) { W.err = "This device can't share a window with Rosin."; draw(); return; }
+    if (opening) return;
+    // The window list can take a moment, and it may open behind Rosin's window: say so instead of seeming to do nothing.
+    opening = Date.now(); draw();
+    clearTimeout(openTimer);
+    openTimer = setTimeout(() => { if (opening) draw(); }, 12 * SEC);
     try {
       const st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 2, max: 5 }, width: { max: 2560 }, height: { max: 1440 } }, audio: false,
         selfBrowserSurface: "exclude", surfaceSwitching: "include", preferCurrentTab: false });
@@ -52,9 +62,10 @@
     } catch (e) {
       const app = /RosinApp\/Windows/.test(navigator.userAgent);
       W.err = e.name === "NotAllowedError" ? (app ? "Sharing was cancelled." : "Sharing was cancelled, or the browser blocked it.")
+        : app && (e.name === "AbortError" || e.name === "NotReadableError") ? "Nothing was shared. Pick a window in the list to share it."
         : app && e.name === "NotSupportedError" ? "This version of the Windows app can't share a window yet. Update the app, or use Chrome or Edge on this PC."
         : "The window couldn't be shared: " + (e.message || e.name);
-    }
+    } finally { opening = 0; clearTimeout(openTimer); }
     draw(); H.fit();
   }
   function stopShare(quiet) {
@@ -77,6 +88,44 @@
     W.frameAt = Date.now();
     return cx.getImageData(0, 0, cv.width, cv.height);
   }
+
+  // ---------- the sudoku in OBS (stage.js on the sudoku page tells the laptop the board) ----------
+  const O = { board: null, sig: "", round: 0, paused: false, live: false, old: false, seenAt: 0 };
+  function readObs() {
+    const p = B.stage?.state?.().pages?.sudoku;
+    O.live = !!p?.live;
+    if (!O.live) { O.board = null; O.sig = ""; return; }
+    const s = p.status || {}, str = String(s.b1 || "") + String(s.b2 || "");
+    O.paused = !!s.paused; O.hidden = !!s.hidden; O.variant = String(s.variant || "");
+    O.old = !/^[1-9.]{81}$/.test(str);   // a sudoku page from before it told the board (OBS needs to refresh it)
+    if (O.old) { O.board = null; O.sig = ""; return; }
+    const g = [...str].map((c) => (c === "." ? 0 : Number(c)));
+    if (RD.clashes(g).length || g.filter(Boolean).length < 17) { O.board = null; O.sig = ""; return; }
+    O.board = g; O.sig = str; O.round = Number(s.round) || 0; O.seenAt = Date.now();
+  }
+  const obsOn = () => !W.stream && !!O.board;
+  const answersChat = () => !H.answerHere || H.answerHere();
+  let obsBusy = false, obsRound = 0;
+  async function lookObs() {
+    if (W.stream || obsBusy || !B.stage?.refresh) return;
+    obsBusy = true;
+    try { await B.stage.refresh(); } catch {} finally { obsBusy = false; }
+    readObs();
+    if (!O.board) return;
+    if (O.round && obsRound && O.round !== obsRound) { P.puzzle = ""; P.posted.clear(); P.playedThis = 0; P.log.push({ at: Date.now(), text: "New puzzle", kind: "new" }); trimLog(); }
+    obsRound = O.round;
+    newPuzzle(O.board);
+    checkPosted(O.board);
+  }
+  // Every 3 seconds while Rosin plays from this device, or while ⋯ → Watch is open; else now and then.
+  let obsLast = 0;
+  H.tick(3 * SEC, () => {
+    if (W.stream) return;
+    const busy = (S.play && answersChat()) || !panel.hidden;
+    if (!busy && Date.now() - obsLast < 30 * SEC) { readObs(); return; }
+    obsLast = Date.now();
+    lookObs().then(() => { if (obsOn()) return maybePlay(); }).then(() => drawState()).catch(() => {});
+  });
 
   // ---------- reading the board ----------
   let reading = false;
@@ -129,12 +178,18 @@
   // ---------- playing along ----------
   const tw = () => H.twitchStatus();
   const poster = () => B.sync?.state?.().poster || { linked: false };
+  // What Rosin plays from: the shared window, else the sudoku in OBS.
+  const cur = () => W.stream ? { board: W.board && Date.now() - W.readAt <= 5 * SEC ? W.board : null, unsure: W.unsure, from: "share" }
+    : { board: O.board && !O.paused && Date.now() - O.seenAt <= 10 * SEC ? O.board : null, unsure: [], from: "obs" };
   function canPlay() {
     if (!S.play) return "Play along is off.";
-    if (!W.stream) return "Share the game window first.";
+    if (!W.stream && !O.live) return "Open the sudoku in OBS with the ⋯ → Pages link, or share a game window.";
+    if (!W.stream && O.old) return "Refresh the sudoku's browser source in OBS once, so it can tell Rosin the board.";
     if (!tw().on) return "Turn on Twitch chat under ⋯ → Twitch first.";
     if (!poster().linked) return "Link Rosin's own chat account under ⋯ → Twitch first.";
-    if (!W.board || Date.now() - W.readAt > 5 * SEC) return "Waiting for a clear look at the board.";
+    if (!W.stream && !answersChat()) return "Another of your devices answers Twitch chat, so Rosin plays from that one. Tick Play along there.";
+    if (!W.stream && O.paused) return "The sudoku is paused.";
+    if (!cur().board) return "Waiting for a clear look at the board.";
     return "";
   }
   const typed = (i, n) => S.fmt.replace(/\{cell\}/g, RD.label(i)).replace(/\{row\}/g, RD.label(i)[0]).replace(/\{col\}/g, RD.label(i).slice(1)).replace(/\{n\}/g, String(n));
@@ -143,7 +198,8 @@
     if (posting || canPlay()) return;
     const now = Date.now();
     if (now - P.lastAt < P.nextGap) return;
-    const moves = RD.sureMoves(W.board, W.unsure).filter((m) => !P.posted.has(m.cell));
+    const c = cur();
+    const moves = RD.sureMoves(c.board, c.unsure).filter((m) => !P.posted.has(m.cell));
     if (!moves.length) return;
     // Like a viewer: easy finds first now and then, otherwise anywhere on the board.
     const pick = moves[Math.floor(Math.random() * moves.length)];
@@ -173,17 +229,18 @@
   const isMove = (t) => { t = String(t || "").toLowerCase().replace(/\s+/g, ""); return t.length <= 120 && MOVE_RX.test(t); };
   window.addEventListener("rosin-twitch", (e) => {
     const d = e.detail || {};
-    if (d.kind === "chat" && W.stream && W.rect && isMove(d.text)) d.flagged = true;
+    if (d.kind === "chat" && ((W.stream && W.rect) || obsOn()) && isMove(d.text)) d.flagged = true;
   });
 
   // ---------- when Sheamus asks what's on screen ----------
   const ABOUT = /\b(screen|window|board|sudoku|puzzle|game|see|seeing|look(?:ing)?|watch(?:ing)?|this|that|stream)\b/i;
   H.extraContext.push((text) => {
-    if (!W.stream || !S.look) return "";
-    const g = W.board, fresh = g && Date.now() - W.readAt < 15 * SEC;
-    const moves = fresh ? RD.sureMoves(g, W.unsure) : [];
+    if ((!W.stream && !obsOn()) || !S.look) return "";
+    const g = W.stream ? W.board : O.board, fresh = g && (W.stream ? Date.now() - W.readAt < 15 * SEC : true);
+    const moves = fresh ? RD.sureMoves(g, W.stream ? W.unsure : []) : [];
     const mine = P.log.filter((l) => !l.kind).slice(-3).map((l) => l.text);
-    return "[App: Sheamus is sharing a window with you (" + String(W.label || "a window").slice(0, 60).replace(/[\[\]]/g, "") + "). "
+    return (W.stream ? "[App: Sheamus is sharing a window with you (" + String(W.label || "a window").slice(0, 60).replace(/[\[\]]/g, "") + "). "
+      : "[App: You can see the sudoku on Sheamus's stream (in OBS). ")
       + (fresh ? `It shows a sudoku board with ${g.filter(Boolean).length} of 81 cells filled; ${moves.length} cell${moves.length === 1 ? " is" : "s are"} settled by the rules right now.` : "You can't make out a sudoku board on it right now.")
       + (S.play && P.playedThis ? ` You've played ${P.playedThis} move${P.playedThis === 1 ? "" : "s"} in chat this puzzle${mine.length ? ", last " + mine.join(", ") : ""}.` : "")
       + " Only mention this if it fits what he said.]";
@@ -219,6 +276,7 @@
       if (n && !n.hidden) { n.hidden = true; document.querySelectorAll(`[aria-controls="${t}"]`).forEach((b) => b.setAttribute("aria-expanded", "false")); }
     }
     draw(); H.fit();
+    if (open && !W.stream) lookObs().then(() => drawState()).catch(() => {});
   }
   openBtn.addEventListener("click", () => openPanel(panel.hidden));
   chip.addEventListener("click", () => openPanel(panel.hidden));
@@ -227,7 +285,8 @@
     if (b && b !== openBtn && b !== chip && !panel.hidden && TRAYS.includes(b.getAttribute("aria-controls"))) openPanel(false);
   }, true);
 
-  const head = el("p", "w-h", "Share the game's window and Rosin watches it with you. It can play the sudoku in Twitch chat like a viewer.");
+  const head = el("p", "w-h", "Rosin watches your sudoku in OBS, or a window you share, and can play it in Twitch chat like a viewer.");
+  const obsP = el("p", "w-obs"); obsP.setAttribute("aria-live", "polite");
   const shareBtn = el("button", "w-primary"); shareBtn.type = "button";
   const nowP = el("p", "w-now"); nowP.setAttribute("aria-live", "polite");
   const prevWrap = el("div", "w-prev");
@@ -249,7 +308,7 @@
   const [lookChk, lookBox] = H.check("Rosin can talk about what's on the shared screen");
   const noteP = el("p", "w-dim");
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
-  panel.append(head, shareBtn, nowP, prevWrap, dragP, boxRow, playChk, paceField, fmtField, asP, logP, lookChk, noteP, closeBtn);
+  panel.append(head, obsP, shareBtn, nowP, prevWrap, dragP, boxRow, playChk, paceField, fmtField, asP, logP, lookChk, noteP, closeBtn);
 
   // The preview: the shared window, with the board Rosin found boxed and what it read on top.
   function drawPreview() {
@@ -318,37 +377,53 @@
   }
   findBtn.addEventListener("click", () => { W.manual = false; W.rect = null; W.prev = null; W.board = null; RD.forget(); drawState(); });
 
+  function obsLine() {
+    const g = B.stage?.state?.() || {};
+    if (W.stream) return "";
+    if (g.gate === false) return "The sudoku in OBS: the laptop's gate needs its update first (tavernworks.dev/local-ai/#stage).";
+    if (!O.live) return "The sudoku in OBS isn't connected yet. Copy the ending from ⋯ → Pages and add it to the end of the sudoku's URL in OBS. Nothing to share then.";
+    if (O.old) return "The sudoku is open in OBS but can't tell Rosin the board yet. In OBS, right-click the sudoku source and pick Refresh.";
+    if (!O.board) return "The sudoku is open in OBS. Waiting for its board…";
+    return `Sudoku in OBS${O.paused ? " (paused)" : ""}: Rosin sees the board, ${O.board.filter(Boolean).length} of 81 filled, ${RD.sureMoves(O.board, []).length} it's sure of. Nothing to share.`;
+  }
   function drawState() {
-    if (panel.hidden && chip.hidden === !W.stream) return;
-    chip.hidden = !W.stream;
-    chip.textContent = S.play && W.stream ? "Playing along" : "Watching";
-    shareBtn.textContent = W.stream ? "Stop sharing" : "Share the game window";
-    shareBtn.disabled = !canShare;
+    const chipOn = !!W.stream || (obsOn() && S.play && answersChat());
+    if (panel.hidden && chip.hidden === !chipOn) return;
+    chip.hidden = !chipOn;
+    chip.textContent = S.play && (W.stream || obsOn()) ? "Playing along" : "Watching";
+    const waited = opening && Date.now() - opening > 11 * SEC;
+    shareBtn.textContent = W.stream ? "Stop sharing" : opening ? "Opening the window list…" : obsOn() ? "Share a window instead" : "Share the game window";
+    shareBtn.disabled = !canShare || (!!opening && !waited);
+    obsP.textContent = obsLine(); obsP.hidden = !obsP.textContent; obsP.classList.toggle("on", obsOn());
     const fresh = W.board && Date.now() - W.readAt < 5 * SEC;
     nowP.textContent = !canShare ? "This device can't share a window. Use the Windows app, or Chrome or Edge on the Legion Go 2 or a PC."
+      : waited ? "The window list didn't open. If it's behind Rosin's window, switch to it. Your sudoku in OBS doesn't need it: Rosin reads that straight from the page."
+      : opening ? "Opening the window list. Pick the game's window in it."
       : W.err && !W.stream ? W.err
-      : !W.stream ? "Nothing shared. Rosin sees only the one window you pick, and only on this device."
+      : !W.stream ? (obsOn() ? "" : "Nothing shared. Rosin sees only the one window you pick, and only on this device.")
       : fresh ? `Watching ${W.label}. Rosin reads the board: ${W.board.filter(Boolean).length} of 81 filled, ${RD.sureMoves(W.board, W.unsure).length} it's sure of.`
       : W.rect ? `Watching ${W.label}. Waiting for the board to hold still…` : `Watching ${W.label}. Looking for a sudoku board…`;
+    nowP.hidden = !nowP.textContent;
     nowP.classList.toggle("on", !!fresh);
     prevWrap.hidden = !W.stream; dragP.hidden = !W.stream; boxRow.hidden = !W.stream || !W.manual;
-    playChk.hidden = !canShare; lookChk.hidden = !canShare;
-    playBox.checked = S.play; paceSel.value = String(S.pace); paceField.hidden = !S.play || !canShare; fmtField.hidden = !S.play || !canShare; lookBox.checked = S.look;
+    const canWatch = canShare || O.live;
+    playChk.hidden = !canWatch; lookChk.hidden = !canWatch;
+    playBox.checked = S.play; paceSel.value = String(S.pace); paceField.hidden = !S.play || !canWatch; fmtField.hidden = !S.play || !canWatch; lookBox.checked = S.look;
     const p = poster();
     const why = S.play ? canPlay() : "";
-    asP.textContent = !S.play || !canShare ? "" : P.err ? P.err
+    asP.textContent = !S.play || !canWatch ? "" : P.err ? P.err
       : !p.linked ? "Rosin plays from its own chat account. Link one under ⋯ → Twitch (a separate account, so its moves aren't yours)."
       : why && why !== "Waiting for a clear look at the board." ? why
       : `Plays as @${p.login}. It only plays cells the rules settle, never the same cell twice in a puzzle.`;
     asP.hidden = !asP.textContent;
     const mine = P.log.slice(-4).map((l) => l.kind ? l.text : `${l.text}${l.ok ? " ✓" : ""} (${clock(l.at)})`);
-    logP.textContent = S.play && canShare && mine.length ? "Rosin's moves: " + mine.join(" · ") : "";
+    logP.textContent = S.play && canWatch && mine.length ? "Rosin's moves: " + mine.join(" · ") : "";
     logP.hidden = !logP.textContent;
-    noteP.textContent = !canShare ? "" : S.look ? (H.eyes() ? "When you ask Rosin about the screen, a still of the window goes along to the laptop." : "Rosin knows what's on the board. To also show it a picture when you ask, the laptop needs its vision file (tavernworks.dev/local-ai/#eyes).") : "";
+    noteP.textContent = !canWatch ? "" : !W.stream && S.look ? "Rosin knows what's on the sudoku when you ask about it." : S.look ? (H.eyes() ? "When you ask Rosin about the screen, a still of the window goes along to the laptop." : "Rosin knows what's on the board. To also show it a picture when you ask, the laptop needs its vision file (tavernworks.dev/local-ai/#eyes).") : "";
     noteP.hidden = !noteP.textContent;
   }
   function draw() { drawState(); drawPreview(); }
-  shareBtn.addEventListener("click", () => { if (W.stream) stopShare(); else share(); });
+  shareBtn.addEventListener("click", () => { if (W.stream) stopShare(); else { if (opening && Date.now() - opening > 11 * SEC) opening = 0; share(); } });
   playBox.addEventListener("change", () => { S.play = playBox.checked; store.set("watch.play", S.play); P.lastAt = Date.now(); P.nextGap = 8 * SEC; draw(); H.fit(); });
   paceSel.addEventListener("change", () => { S.pace = Number(paceSel.value) || 40; store.set("watch.pace", S.pace); P.nextGap = Math.min(P.nextGap, S.pace * SEC); });
   fmtIn.addEventListener("change", () => {
@@ -374,6 +449,6 @@
   RD.loadFonts().catch(() => {});
   draw();
 
-  B.watch = { share, stop: () => stopShare(), state: () => ({ sharing: !!W.stream, rect: W.rect, board: W.board, unsure: W.unsure, posted: [...P.posted], log: P.log.slice(), err: P.err, canPlay: canPlay() }),
-    settings: S, look, maybePlay, draw };
+  B.watch = { share, stop: () => stopShare(), state: () => ({ sharing: !!W.stream, rect: W.rect, board: W.board, unsure: W.unsure, posted: [...P.posted], log: P.log.slice(), err: P.err, canPlay: canPlay(), obs: { live: O.live, old: O.old, board: O.board, paused: O.paused } }),
+    settings: S, look, lookObs, maybePlay, draw };
 })();

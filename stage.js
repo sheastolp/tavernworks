@@ -85,12 +85,22 @@
       level: (c) => { const v = String(c.value || "").trim().toLowerCase(); if (LEVEL.test(v)) send("level", /^\d+$/.test(v) ? "fixed " + v : v); },
       variant: (c) => { const v = String(c.value || "").trim().toLowerCase().replace(/[\s-]/g, ""); if (VARIANTS.includes(v)) send("variant", v); },
     });
+    // The board as it stands (the numbers given and the ones chat got right; a wrong guess never stays), as 81 characters
+    // with "." for an empty cell, in two halves because the laptop keeps status words short. Rosin's ⋯ → Watch plays
+    // along from this, like a viewer. The answers never leave the page.
+    const board = () => {
+      const g = read("current")?.grid;
+      return Array.isArray(g) && g.length === 81 ? g.map((v) => (v >= 1 && v <= 9 ? String(v) : ".")).join("") : "";
+    };
     S.status = () => {
       const cur = read("current"), set = read("settings") || {}, st = read("status") || {};
       const filled = cur && Array.isArray(cur.grid) ? cur.grid.filter(Boolean).length : 0;
+      const b = board();
       return { level: cur?.level || 0, variant: cur?.variant || "", filled, paused: !!read("paused")?.paused, chat: st.text || "",
-        nextLevel: set.level || 0, mode: set.mode || "", players: cur?.scores ? Object.keys(cur.scores).length : 0 };
+        nextLevel: set.level || 0, mode: set.mode || "", players: cur?.scores ? Object.keys(cur.scores).length : 0,
+        round: cur?.round || 0, b1: b.slice(0, 45), b2: b.slice(45) };
     };
+    S.changed = board;   // when this changes, the laptop hears at once (see below)
   }
 
   // ---------- waiting for Rosin ----------
@@ -98,6 +108,14 @@
   if (!auth()) return;   // not Sheamus's OBS: nothing to do
   let since = 0, first = true, fails = 0;
   const seen = new Set();
+  // A page whose look changes (a cell filled on the sudoku) tells the laptop right away instead of at the end of its
+  // wait: the wait is cut short and the next check carries the new status. At most once every 3 seconds.
+  let cut = null, sentSig = "", lastCut = 0;
+  if (S.changed) setInterval(() => {
+    let sig = ""; try { sig = S.changed(); } catch {}
+    if (!cut || sig === sentSig || Date.now() - lastCut < 3000) return;
+    lastCut = Date.now(); cut.abort();
+  }, 1000);
   const nap = (ms) => new Promise((r) => setTimeout(r, ms));
   const statusNow = () => { try { return { ...(S.status ? S.status() : {}), hidden: root.classList.contains("ts-hidden") }; } catch { return { hidden: root.classList.contains("ts-hidden") }; } };
   function run(c) {
@@ -114,9 +132,12 @@
     for (;;) {
       const h = auth();
       if (!h) return;
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 40000);
       try {
+        try { sentSig = S.changed ? S.changed() : ""; } catch {}
+        cut = first ? null : ac;
         const r = await fetch(GATE + "/api/stage/pull", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", ...h },
-          body: JSON.stringify({ page, since, first, wait: first ? 0 : 25, status: statusNow() }), signal: AbortSignal.timeout(40000) });
+          body: JSON.stringify({ page, since, first, wait: first ? 0 : 25, status: statusNow() }), signal: ac.signal });
         if (r.status === 401 || r.status === 403) { fails = 0; await nap(5 * 60000); continue; }   // an old pass: look again now and then
         if (r.status === 404) { await nap(60000); continue; }   // the laptop's gate is older than this
         if (!r.ok) throw new Error("gate " + r.status);
@@ -126,7 +147,10 @@
         if (first) since = Number(j.rev) || 0;
         first = false;
         if (j.cmds?.length) await nap(400);   // let the page settle, so the next check tells Rosin how it looks now
-      } catch { fails++; await nap(Math.min(30, 2 + fails * 3) * 1000); }
+      } catch {
+        if (ac.signal.aborted && Date.now() - lastCut < 1500) continue;   // cut short for a new look: ask again now
+        fails++; await nap(Math.min(30, 2 + fails * 3) * 1000);
+      } finally { clearTimeout(tm); cut = null; }
     }
   }
   loop();

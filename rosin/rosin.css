@@ -657,6 +657,8 @@ body.obs #discord, body.obs #btn-discord, html.buddy #discord, html.buddy #btn-d
 #watch .w-h { font-weight: 600; color: #e8c877; }
 #watch .w-now { font-weight: 600; color: #e8d9bf; }
 #watch .w-now.on { color: #b9f0bb; }
+#watch .w-obs { font-weight: 600; color: #e8d9bf; padding: 8px 10px; border-radius: 12px; border: 1px solid #3b2414; background: rgba(18, 12, 6, 0.6); }
+#watch .w-obs.on { color: #b9f0bb; border-color: #3f7a45; }
 #watch .w-dim { opacity: 0.8; font-size: 14px; }
 #watch .w-log { font-size: 14px; color: #ffcf9a; }
 #watch .w-prev { width: 100%; display: flex; justify-content: center; }

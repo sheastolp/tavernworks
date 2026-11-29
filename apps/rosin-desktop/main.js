@@ -444,15 +444,22 @@ function greetSoon() {
 // ---------- picking the window Rosin watches (picker.html) ----------
 let picking = null;
 async function pickWindow() {
-  if (picking) { picking.win.focus(); return null; }   // one picker at a time; a second ask is turned down
-  const sources = await desktopCapturer.getSources({ types: ["window", "screen"], thumbnailSize: { width: 400, height: 250 }, fetchWindowIcons: false });
+  if (picking) { if (picking.win && !picking.win.isDestroyed()) { picking.win.show(); picking.win.focus(); } return null; }   // one picker at a time; a second ask is turned down
+  picking = { win: null };   // taken at once, so a second tap while the list loads doesn't open a second picker
+  let sources = [];
+  try {
+    sources = await Promise.race([
+      desktopCapturer.getSources({ types: ["window", "screen"], thumbnailSize: { width: 400, height: 250 }, fetchWindowIcons: false }),
+      new Promise((_, no) => setTimeout(() => no(new Error("the window list took too long")), 15000)),
+    ]);
+  } catch { picking = null; return null; }
   const own = new Set([win, buddy, streamWin].filter((w) => w && !w.isDestroyed()).map((w) => w.getMediaSourceId()));
   const list = sources.filter((s) => !own.has(s.id) && (s.id.startsWith("screen:") || s.name))
     .sort((a, b) => (/sudoku/i.test(b.name) - /sudoku/i.test(a.name)) || (a.id.startsWith("screen:") - b.id.startsWith("screen:")));
-  if (!list.length) return null;
+  if (!list.length) { picking = null; return null; }
   const parent = win && !win.isDestroyed() && win.isVisible() ? win : null;
   const pw = new BrowserWindow({
-    width: 900, height: 640, minWidth: 420, minHeight: 420, parent: parent || undefined, modal: false, show: false,
+    width: 900, height: 640, minWidth: 420, minHeight: 420, parent: parent || undefined, modal: false, show: false, alwaysOnTop: true,
     title: "Share a window with Rosin", icon: icon(), backgroundColor: "#0d130b", autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, "picker-preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -467,14 +474,15 @@ async function pickWindow() {
       if (!pw.isDestroyed()) pw.destroy();
       resolve(src || null);
     };
-    picking = { win: pw };
+    picking.win = pw;
     ipcMain.handle("rosin-picker-list", (e) => e.sender === pw.webContents
       ? list.map((s) => ({ id: s.id, name: s.id.startsWith("screen:") ? (sources.filter((x) => x.id.startsWith("screen:")).length > 1 ? s.name : "Whole screen") : s.name, screen: s.id.startsWith("screen:"), thumb: s.thumbnail.isEmpty() ? "" : s.thumbnail.toDataURL() }))
       : []);
     ipcMain.on("rosin-picker-pick", (e, id) => { if (e.sender === pw.webContents) finish(list.find((s) => s.id === id)); });
     pw.on("closed", () => finish(null));
     pw.loadFile(path.join(__dirname, "picker.html"));
-    pw.once("ready-to-show", () => { pw.show(); pw.focus(); });
+    // On top of Rosin's window (which may be pinned on top), so the list never hides behind it.
+    pw.once("ready-to-show", () => { pw.setAlwaysOnTop(true, "pop-up-menu"); pw.show(); pw.moveTop(); pw.focus(); });
   });
 }
 
@@ -500,8 +508,10 @@ app.whenReady().then(() => {
   // touch-friendly list (picker.html). Nothing is shared until he taps one; only tavernworks.dev can ask.
   ses.setDisplayMediaRequestHandler((request, callback) => {
     const from = request.frame?.url || request.securityOrigin || "";
-    if (!isRosinUrl(from) || !request.videoRequested) { callback({}); return; }
-    pickWindow().then((src) => callback(src ? { video: src } : {})).catch(() => callback({}));
+    let answered = false;
+    const answer = (src) => { if (answered) return; answered = true; try { callback(src ? { video: src } : null); } catch {} };   // null: nothing picked
+    if (!isRosinUrl(from) || !request.videoRequested) { answer(null); return; }
+    pickWindow().then(answer, () => { picking = null; answer(null); });
   });
 
   registerLink();
