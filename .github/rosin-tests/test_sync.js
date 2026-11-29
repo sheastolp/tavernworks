@@ -38,8 +38,8 @@ async function device(browser, { w, h, mob, ua, start = "/rosin/", seed = {}, tw
     if (u.pathname === "/api/chat" || u.pathname.startsWith("/api/models") || u.pathname === "/api/voices") return r.fulfill({ status: 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": SITE }, body: '{"error":"no model here"}' });
     try {
       const resp = await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 });
-      return r.fulfill({ response: resp });
-    } catch { return r.abort(); }
+      return await r.fulfill({ response: resp });
+    } catch { return r.abort().catch(() => {}); }
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   if (twitch) await twitch.attach(ctx);

@@ -23,7 +23,7 @@ async function toGate(ctx, seen) {
     const u = new URL(r.request().url());
     seen?.push(u.pathname);
     if (u.pathname === "/api/chat" || u.pathname.startsWith("/api/models") || u.pathname === "/api/voices") return r.fulfill({ status: 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": SITE }, body: '{"error":"no model here"}' });
-    try { return r.fulfill({ response: await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 }) }); } catch { return r.abort(); }
+    try { return await r.fulfill({ response: await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 }) }); } catch { return r.abort().catch(() => {}); }
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
 }
@@ -83,6 +83,8 @@ const boardOf = (st) => { const s = String(st?.b1 || "") + String(st?.b2 || "");
     await pg.evaluate(() => document.getElementById("wake")?.click());
     await pg.waitForTimeout(800);
     await pg.evaluate(() => { const st = RosinBrain.sync.state; RosinBrain.sync.state = () => ({ ...st(), poster: { linked: true, login: "rosin_bot" } }); });
+    // Twitch chat is on (the real gate's synced settings start with it off).
+    await pg.evaluate(() => { const H = RosinBrain._hooks, ts = H.twitchStatus; H.twitchStatus = () => ({ ...ts(), on: true, channel: "stonedsheamus" }); });
     // Another device answers chat: Rosin doesn't play from this one.
     await pg.evaluate(() => { RosinBrain._hooks.answerHere = () => false; });
     await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); });
@@ -109,7 +111,7 @@ const boardOf = (st) => { const s = String(st?.b1 || "") + String(st?.b2 || "");
     const why = await pg.evaluate(() => RosinBrain.watch.state().canPlay);
     ok(said.length === 0 && /Another of your devices/.test(why || ""), `${s.name}: no moves while another device answers chat`, { said, why });
     // This device answers chat: the first move comes about 8 s after.
-    await pg.evaluate(() => { RosinBrain._hooks.answerHere = () => true; RosinBrain.watch.settings.play = false; });
+    await pg.evaluate(() => { RosinBrain._hooks.answerHere = () => true; RosinBrain.watch.settings.play = false; RosinBrain.watch.draw(); });
     await pg.locator("#watch label", { hasText: "Play along in chat" }).click();
     ok(await pg.evaluate(() => RosinBrain.watch.settings.play), `${s.name}: Play along is on`);
     await until(async () => said.length || null, 16000);
