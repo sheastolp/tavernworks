@@ -823,7 +823,7 @@ function pickContext(files, want, whole = [], budget = 11000) {
 }
 // Reads the files a change in `repo` may need: Rosin's page files for Rosin, otherwise the editable files whose paths
 // best match the request (and the README), up to about 200 KB.
-async function loadFiles(repo, head, want) {
+async function loadFiles(repo, head, want, asked = want) {
   if (repo.full === SELF_REPO) {
     const tree = await ghr(repo.full, `/git/trees/${head}?recursive=1`);
     const paths = (tree.tree || []).filter((t) => t.type === "blob" && editable(repo.full, t.path) && t.size < 400000);
@@ -834,7 +834,8 @@ async function loadFiles(repo, head, want) {
     const other = [...top.entries()].filter(([d]) => d !== "rosin").sort((a, b) => b[1] - a[1])[0];
     if (!other) {
       const files = {};
-      const look = isLook(want);
+      // Look mode goes by what he asked, not the chat before it: a chat about leaves doesn't make a test plan a look change.
+      const look = isLook(asked);
       for (const t of paths) if (SELF_PATH.test(t.path) && (!look || LOOK_FILE.test(t.path) || t.path === "rosin/layers.js")) files[t.path] = (await fileAt(repo.full, t.path, head)).text;
       if (look) {
         // The look files whole (small ones first), rosin.css only where it matches; layers.js goes in as a short map instead.
@@ -1182,6 +1183,12 @@ async function checkDraft(ctx, changed) {
     }
     if (/\.html?$/.test(path) && ctx.files[path]) for (const src of ctx.files[path].match(/<script src="[^"]+"/g) || []) if (!text.includes(src)) throw new Error(`The draft drops ${src.slice(13, -1)} from the page.`);
   }
+  // New art that nothing uses changes nothing he can see; send it back to be put on Rosin.
+  if (ctx.rosin) for (const [p, text] of Object.entries(changed)) {
+    if (!ART_PATH.test(p) || text === null || p in ctx.files || ctx.all?.includes(p)) continue;
+    const name = p.replace(/^rosin\//, ""), users = ["rosin/rosin-look.css", "rosin/rosin.css", "rosin/look.json"].map((f) => (f in changed ? changed[f] : ctx.files[f]) || "").join("\n");
+    if (!users.includes(name)) throw new Error(`${p} is new but nothing uses it, so Sheamus wouldn't see any change. Use it in rosin/rosin-look.css (url(${name}) on a surface) or as a sticker in rosin/look.json.`);
+  }
   if (size > 260) throw new Error("The draft changes too much at once (over 260 lines). Ask for a smaller change.");
   return [...warnings].slice(0, 5);
 }
@@ -1287,7 +1294,7 @@ async function draftOne(d) {
   d.repo = repo.full;
   d.step = `Reading ${repo.full === SELF_REPO ? "Rosin's files" : repo.name}`;
   const head = (await ghr(repo.full, `/git/ref/heads/${encodeURIComponent(repo.branch)}`)).object.sha;
-  const ctx = { repo: repo.full, ...(await loadFiles(repo, head, d.request + " " + (d.context || ""))) };
+  const ctx = { repo: repo.full, ...(await loadFiles(repo, head, d.request + " " + (d.context || ""), d.request)) };
   const want = d.request + " " + (d.context || "");
   // index.html goes in whole only when the request is about the page itself; otherwise its room goes to the code.
   const pc = pickContext(ctx.files, want, ctx.look ? ctx.whole : ctx.rosin && /\b(button|page|layout|html|menu|link|title|hint|heading)s?\b/i.test(d.request) ? ctx.whole : []);
