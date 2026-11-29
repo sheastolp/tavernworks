@@ -189,7 +189,10 @@
   }
   async function act(action, value, scene = "", why = "Sheamus") {
     if (me.ready) return doHere(action, value, scene);
-    const v = view();
+    let v = view();
+    // A name it doesn't know yet may just be newer than what the laptop last said: look once more before saying no.
+    const known = (x) => action === "scene" ? pick(x.scenes, value) : scene || pick(x.sources.map((s) => s.name), value);
+    if (!v.live || !known(v)) { await refresh(); v = view(); }
     if (!v.live) throw new Error("OBS isn't connected. Open ⋯ → OBS on the PC that runs OBS and connect it there.");
     // Checked here too, so a wrong name gets a useful answer instead of silence.
     if (action === "scene" && !pick(v.scenes, value)) throw new Error(`OBS has no scene called ${value}. Scenes: ${v.scenes.join(", ")}.`);

@@ -158,9 +158,11 @@ const openTray = (pg) => pg.evaluate(() => { if (document.getElementById("more")
       ok(await until(() => ph.pg.evaluate(() => document.querySelector("#obsws .ob-live")?.dataset.scene === "Be Right Back" || null), 8000), "phone: its tray follows");
       const tool = await ph.pg.evaluate(() => window.RosinBrain.obs.act("scene", "just chatting"));
       ok(tool === "Switched OBS to Just Chatting." && await until(async () => obs.scene === "Just Chatting" || null, 8000), "phone: Rosin's tool switches back by a loose name", tool);
+      ok(await until(() => ph.pg.evaluate(async () => { await window.RosinBrain.obs.refresh(); return window.RosinBrain.obs.view().scene === "Just Chatting" || null; }), 8000), "phone: sees Just Chatting again");
       const words = await ph.pg.evaluate(() => ["switch to gaming", "Rosin, go to the BRB", "scene be right back", "hide the camera", "show alerts", "show the link", "what scene is this", "switch to the moon"].map((t) => window.RosinBrain.obs.parse(t)));
       ok(JSON.stringify(words) === JSON.stringify([["scene", "Gaming"], null, ["scene", "Be Right Back"], ["source_off", "Camera"], ["source_on", "Alerts"], null, null, null]), "phone: quick words only match what OBS has", words);
-      await ph.pg.evaluate(() => window.RosinBrain.obs.act("source_on", "alerts"));
+      const shown = await ph.pg.evaluate(() => window.RosinBrain.obs.act("source_on", "alerts").catch((e) => "Error: " + e.message));
+      ok(shown === "Alerts is showing.", "phone: the tool shows Alerts", shown);
       ok(await until(async () => obs.items["Just Chatting"][2][1] === true || null, 8000), "phone: showing Alerts reaches OBS");
       const bad = await ph.pg.evaluate(() => window.RosinBrain.obs.act("scene", "the moon").catch((e) => "Error: " + e.message));
       ok(/^Error: OBS has no scene called the moon\. Scenes: Just Chatting, Gaming, Be Right Back/.test(bad), "phone: a wrong scene says what there is", bad);
