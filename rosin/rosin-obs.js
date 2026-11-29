@@ -1,4 +1,5 @@
-/* rosin-obs.js: Rosin switches OBS scenes and shows or hides sources, through OBS WebSocket (load after rosin-stage.js).
+/* rosin-obs.js: Rosin switches OBS scenes, shows or hides sources and works OBS's browser sources, through OBS WebSocket
+ * (load after rosin-stage.js).
  *
  * On the PC that runs OBS (the Legion), ⋯ → OBS takes OBS WebSocket's address and password and connects to OBS there.
  * The password stays in this browser only: it never syncs, never goes to the laptop, and never shows again once saved.
@@ -8,6 +9,11 @@
  *
  * Rosin has tools for it (only for Sheamus, never for Twitch viewers) and a few plain words work at once:
  * "switch to Gaming", "scene Just Chatting", "show the camera", "hide chat". Only scenes and sources OBS has match.
+ * Browser sources (the web pages in OBS, his own and other people's, like Words on Stream): Rosin lists them, refreshes
+ * one, points one at a new address when he asks, sends a page an event (only pages made to listen for it, like his own
+ * tavernworks pages, hear it), and on the PC with OBS takes a picture of one to see what it shows (rosin-wos.js reads
+ * Words on Stream that way). OBS WebSocket has no way to click, type or scroll inside a browser source: only OBS's own
+ * Interact window does that, by hand.
  * Nothing else in OBS is touched: no streaming, recording, audio or settings.
  */
 (() => {
@@ -24,7 +30,7 @@
   // "obs.pass" and "obs.url" are not in the sync list (rosin-sync.js KEYS), so they stay in this browser.
   const DEFAULT_URL = "ws://127.0.0.1:4455";
   const cfg = { url: () => store.get("obs.url", DEFAULT_URL), pass: () => store.get("obs.pass", ""), on: () => store.get("obs.on", false) };
-  const me = { ws: null, ready: false, err: "", scene: "", scenes: [], items: [], wait: new Map(), n: 0, tries: 0, timer: null };
+  const me = { ws: null, ready: false, err: "", scene: "", scenes: [], items: [], browsers: [], wait: new Map(), n: 0, tries: 0, timer: null };
   const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
   const sha = async (s) => b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
   async function authFor(hello, pass) {
@@ -48,14 +54,26 @@
     const scene = s.currentProgramSceneName || "";
     const scenes = (s.scenes || []).slice().sort((a, b) => (b.sceneIndex ?? 0) - (a.sceneIndex ?? 0)).map((x) => x.sceneName);   // as OBS lists them
     const items = scene ? await itemsOf(scene) : [];
+    const browsers = await browsersNow().catch(() => me.browsers);
     if (n !== readN) return;   // a newer read is on its way: keep only the newest
-    Object.assign(me, { scene, scenes, items });
+    Object.assign(me, { scene, scenes, items, browsers });
     sendStatus();
     draw();
   }
   async function itemsOf(scene) {
     const r = await request("GetSceneItemList", { sceneName: scene });
     return (r.sceneItems || []).map((i) => ({ id: i.sceneItemId, name: i.sourceName, on: !!i.sceneItemEnabled }));
+  }
+  // OBS's browser sources: { name, url, w, h } (the address and size from each one's settings).
+  async function browsersNow() {
+    const r = await request("GetInputList", { inputKind: "browser_source" });
+    const out = [];
+    for (const i of (r.inputs || []).slice(0, 30)) {
+      const s = await request("GetInputSettings", { inputName: i.inputName }).catch(() => ({}));
+      const st = s.inputSettings || {};
+      out.push({ name: i.inputName, url: String(st.is_local_file ? "" : st.url || ""), w: Number(st.width) || 800, h: Number(st.height) || 600 });
+    }
+    return out;
   }
   let readSoon = null;
   const reread = () => { clearTimeout(readSoon); readSoon = setTimeout(() => readObs().catch(() => {}), 150); };
@@ -71,7 +89,8 @@
       if (m.op === 0) {
         if (m.d?.authentication && !pass) { me.err = "OBS asks for a password. Enter the one from OBS's WebSocket Server Settings."; ws.close(); return; }
         // Scenes (4) and scene items (128) events, so the buttons follow what happens in OBS.
-        ws.send(JSON.stringify({ op: 1, d: { rpcVersion: 1, authentication: await authFor(m.d, pass), eventSubscriptions: 4 | 128 } }));
+        // Inputs (8) too, so a browser source that's added, renamed or pointed elsewhere shows up.
+        ws.send(JSON.stringify({ op: 1, d: { rpcVersion: 1, authentication: await authFor(m.d, pass), eventSubscriptions: 4 | 8 | 128 } }));
       } else if (m.op === 2) { me.ready = true; me.tries = 0; me.err = ""; readObs().catch((e) => { me.err = e.message; draw(); }); bridge(); }
       else if (m.op === 7) {
         const w = me.wait.get(m.d?.requestId); if (!w) return;
@@ -79,7 +98,7 @@
         m.d.requestStatus?.result ? w.ok(m.d.responseData || {}) : w.no(new Error(m.d.requestStatus?.comment || "OBS said no (" + (m.d.requestStatus?.code || "?") + ")."));
       } else if (m.op === 5) {
         const t = m.d?.eventType || "";
-        if (/^(CurrentProgramSceneChanged|SceneListChanged|SceneCreated|SceneRemoved|SceneNameChanged|SceneItem)/.test(t)) reread();
+        if (/^(CurrentProgramSceneChanged|SceneListChanged|SceneCreated|SceneRemoved|SceneNameChanged|SceneItem|InputCreated|InputRemoved|InputNameChanged|InputSettingsChanged)/.test(t)) reread();
       }
     };
     ws.onclose = (ev) => {
@@ -102,12 +121,20 @@
     if (me.ready) sayGone();
     me.ws = null; me.ready = false;
     if (inflight) inflight.abort("off");   // the laptop stops counting OBS as connected right away, not after its wait
-    if (clear) { me.scene = ""; me.scenes = []; me.items = []; me.err = ""; }
+    if (clear) { me.scene = ""; me.scenes = []; me.items = []; me.browsers = []; me.err = ""; }
   }
 
   // ---------- carrying the other devices' commands (through the laptop's gate) ----------
   let bridging = false;
-  const statusNow = () => ({ scene: me.scene, scenes: me.scenes, sources: me.items.map((i) => i.name), off: me.items.filter((i) => !i.on).map((i) => i.name) });
+  // The browser sources go as two lists (names, and "host WxH"), since the laptop keeps short words only.
+  const hostOf = (u) => { try { return new URL(u).host; } catch { return ""; } };
+  const extraStatus = [];   // other parts of Rosin on this PC add a few short keys (rosin-wos.js: what Words on Stream shows)
+  const statusNow = () => {
+    const out = { scene: me.scene, scenes: me.scenes, sources: me.items.map((i) => i.name), off: me.items.filter((i) => !i.on).map((i) => i.name),
+      bn: me.browsers.map((b) => b.name), bh: me.browsers.map((b) => `${hostOf(b.url)} ${b.w}x${b.h}`) };
+    for (const f of extraStatus) { try { Object.assign(out, f() || {}); } catch {} }
+    return out;
+  };
   let inflight = null, reportTimer = null;
   // Something changed in OBS: tell the laptop now with a quick report, so the other devices see it at once.
   function sendStatus() {
@@ -140,7 +167,7 @@
         if (!r.ok) throw new Error("gate " + r.status);
         const j = await r.json();
         inflight = null; fails = 0; remoteNote = "";
-        for (const c of j.cmds || []) { since = Math.max(since, Number(c.id) || 0); await doHere(c.action, c.value, c.scene).catch(() => {}); }
+        for (const c of j.cmds || []) { since = Math.max(since, Number(c.id) || 0); await doHere(c.action, c.value, c.scene, c.url || "").catch(() => {}); }
         if (first) since = Number(j.rev) || 0;
         first = false;
       } catch { inflight = null; if (me.ready) { fails++; await nap(Math.min(30, 2 + fails * 3) * SEC); } }
@@ -155,7 +182,7 @@
     return list.find((x) => x === name) || list.find((x) => norm(x) === n) || list.find((x) => norm(x).replace(/ scene$/, "") === n.replace(/ scene$/, ""))
       || (n.length > 2 ? list.filter((x) => norm(x).includes(n)).sort((a, b) => a.length - b.length)[0] : null) || null;
   }
-  async function doHere(action, value, scene) {
+  async function doHere(action, value, scene, url = "") {
     if (action === "scene") {
       const s = pick(me.scenes, value);
       if (!s) throw new Error(`OBS has no scene called ${value}. Scenes: ${me.scenes.join(", ") || "none"}.`);
@@ -173,7 +200,31 @@
       it.on = action === "source_on"; reread();
       return `${it.name} is ${it.on ? "showing" : "hidden"}${sc === me.scene ? "" : " in " + sc}.`;
     }
-    throw new Error("Only scene, source_on or source_off.");
+    if (action === "browser_refresh" || action === "browser_url" || action === "browser_event") {
+      if (!me.browsers.length) me.browsers = await browsersNow().catch(() => []);
+      const b = me.browsers.find((x) => x.name === pick(me.browsers.map((y) => y.name), value));
+      if (!b) throw new Error(`OBS has no browser source called ${value}. Browser sources: ${me.browsers.map((x) => x.name).join(", ") || "none"}.`);
+      if (action === "browser_refresh") {
+        await request("PressInputPropertiesButton", { inputName: b.name, propertyName: "refreshnocache" });
+        return `Refreshed ${b.name}.`;
+      }
+      if (action === "browser_url") {
+        if (!/^https?:\/\/\S+$/i.test(url)) throw new Error("A browser source's address starts with https://.");
+        await request("SetInputSettings", { inputName: b.name, inputSettings: { url, is_local_file: false }, overlay: true });
+        b.url = url; reread();
+        return `${b.name} now shows ${hostOf(url) || url}.`;
+      }
+      // obs-browser hands the event to every browser source as a window event; only a page that listens for it hears it.
+      let data = {}; if (url) { try { data = JSON.parse(url); } catch { data = { text: url }; } }
+      await request("CallVendorRequest", { vendorName: "obs-browser", requestType: "emit_event", requestData: { event_name: String(value).slice(0, 60), event_data: data } });
+      return `Sent "${String(value).slice(0, 60)}" to the browser sources. Only a page that listens for it does anything.`;
+    }
+    throw new Error("Only scene, source_on, source_off or a browser source action.");
+  }
+  // A picture of one source as OBS draws it (this PC only): base64 JPEG, at most width px wide.
+  async function shot(name, width = 1280, quality = 75) {
+    const r = await request("GetSourceScreenshot", { sourceName: name, imageFormat: "jpg", imageWidth: Math.round(width), imageCompressionQuality: quality });
+    return String(r.imageData || "").replace(/^data:image\/[a-z]+;base64,/, "");
   }
 
   // ---------- OBS as seen from here: this device's connection, or the one on the PC with OBS (through the gate) ----------
@@ -194,15 +245,31 @@
   window.addEventListener("rosin-sync-state", (e) => { const o = e.detail?.stage?.pages?.obs; if (o) { remote = o; remoteAt = Date.now(); draw(); } });
   // What OBS has, wherever it's connected: { here, live, scene, scenes, sources: [{ name, on }] }
   function view() {
-    if (me.ready) return { here: true, live: true, scene: me.scene, scenes: me.scenes, sources: me.items.map((i) => ({ name: i.name, on: i.on })) };
+    if (me.ready) return { here: true, live: true, scene: me.scene, scenes: me.scenes, sources: me.items.map((i) => ({ name: i.name, on: i.on })),
+      browsers: me.browsers.map((b) => ({ name: b.name, host: hostOf(b.url), size: `${b.w}x${b.h}`, url: b.url })), status: statusNow() };
     const s = remote?.status || {};
-    if (!remote?.live) return { here: false, live: false, scene: "", scenes: [], sources: [] };
-    const off = new Set(s.off || []);
-    return { here: false, live: true, scene: s.scene || "", scenes: s.scenes || [], sources: (s.sources || []).map((n) => ({ name: n, on: !off.has(n) })) };
+    if (!remote?.live) return { here: false, live: false, scene: "", scenes: [], sources: [], browsers: [], status: {} };
+    const off = new Set(s.off || []), bh = s.bh || [];
+    return { here: false, live: true, scene: s.scene || "", scenes: s.scenes || [], sources: (s.sources || []).map((n) => ({ name: n, on: !off.has(n) })),
+      browsers: (s.bn || []).map((n, i) => { const [host = "", size = ""] = String(bh[i] || "").split(" "); return { name: n, host, size, url: "" }; }), status: s };
   }
-  async function act(action, value, scene = "", why = "Sheamus") {
-    if (me.ready) return doHere(action, value, scene);
+  async function act(action, value, scene = "", why = "Sheamus", url = "") {
+    if (me.ready) return doHere(action, value, scene, url);
     let v = view();
+    if (/^browser_/.test(action)) {
+      if (action !== "browser_event") {
+        if (!v.live || !pick(v.browsers.map((b) => b.name), value)) { await refresh(); v = view(); }
+        if (!v.live) throw new Error("OBS isn't connected. Open ⋯ → OBS on the PC that runs OBS and connect it there.");
+        const bn = pick(v.browsers.map((b) => b.name), value);
+        if (!bn) throw new Error(`OBS has no browser source called ${value}. Browser sources: ${v.browsers.map((b) => b.name).join(", ") || "none"}.`);
+        value = bn;
+      }
+      if (action === "browser_url" && !/^https?:\/\/\S+$/i.test(url)) throw new Error("A browser source's address starts with https://.");
+      const j = await call("POST", "/api/stage/do", { page: "obs", action, value, url, by: why });
+      if (!j.ok) throw new Error(j.error || "OBS isn't connected right now.");
+      setTimeout(refresh, 1500);
+      return action === "browser_refresh" ? `Refreshed ${value}.` : action === "browser_url" ? `${value} now shows ${hostOf(url) || url}.` : `Sent "${value}" to the browser sources.`;
+    }
     // A name it doesn't know yet may just be newer than what the laptop last said: look once more before saying no.
     const known = (x) => action === "scene" ? pick(x.scenes, value) : scene || pick(x.sources.map((s) => s.name), value);
     if (!v.live || !known(v)) { await refresh(); v = view(); }
@@ -221,8 +288,34 @@
   const describe = () => {
     const v = view();
     if (!v.live) return "OBS isn't connected to Rosin right now.";
-    return `OBS is on the scene ${v.scene || "?"}. Scenes: ${v.scenes.join(", ") || "none"}. Sources in ${v.scene}: ${v.sources.map((s) => `${s.name} (${s.on ? "showing" : "hidden"})`).join(", ") || "none"}.`;
+    return `OBS is on the scene ${v.scene || "?"}. Scenes: ${v.scenes.join(", ") || "none"}. Sources in ${v.scene}: ${v.sources.map((s) => `${s.name} (${s.on ? "showing" : "hidden"})`).join(", ") || "none"}.`
+      + (v.browsers.length ? ` Browser sources (web pages in OBS): ${v.browsers.map((b) => `${b.name}${b.host ? " (" + b.host + ")" : ""}`).join(", ")}.` : "");
   };
+
+  // ---------- seeing a browser source (the PC with OBS only) ----------
+  // One question about one picture, to the laptop's model (it needs its vision file: tavernworks.dev/local-ai/#eyes).
+  // Answers with the model's text, thinking left out.
+  async function see(b64, question, { signal, max = 400 } = {}) {
+    if (!H.eyes()) throw new Error("The laptop's model can't see pictures yet (tavernworks.dev/local-ai/#eyes).");
+    const body = { model: B.settings.model, stream: true, think: false, cache_prompt: false,
+      messages: [{ role: "user", content: question, images: [b64] }], options: { num_ctx: 4096, temperature: 0.1, num_predict: max } };
+    let text = "";
+    await window.GateKey.stream(GATE, body, { signal: signal || H.timeout(90 * SEC), onLine: (line) => {
+      let c; try { c = JSON.parse(line); } catch { return; }
+      if (c.error) throw new Error(String(c.error.message || c.error));
+      if (c.message?.content) text += c.message.content;
+    } });
+    return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  }
+  async function look(name, question) {
+    if (!me.ready) throw new Error("Rosin can only look at a browser source on the PC that runs OBS (⋯ → OBS there).");
+    const b = me.browsers.find((x) => x.name === pick(me.browsers.map((y) => y.name), name)) || me.items.find((x) => x.name === pick(me.items.map((y) => y.name), name));
+    if (!b) throw new Error(`OBS has no source called ${name}.`);
+    const pic = await shot(b.name, 1024, 70);
+    if (!pic) throw new Error(`OBS gave no picture of ${b.name}.`);
+    const said = await see(pic, (question ? question + "\n\n" : "Say in two or three short sentences what this shows. ") + "This is one source from a live stream in OBS, named " + JSON.stringify(b.name) + ". Plain words, no emojis.");
+    return said.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").slice(0, 800) || "Nothing I can make out.";
+  }
 
   // ---------- Rosin's tools ----------
   const fn = (name, description, properties, required = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
@@ -235,14 +328,22 @@
     { on: toolsOn, def: fn("obs_control", "Change Sheamus's OBS, live on stream, when he asks: switch to another scene, or show or hide a source (in the live scene, unless scene names another). Use the names obs_scenes gives. Nothing else in OBS.",
         { action: str("What to do", { enum: ["scene", "show_source", "hide_source"] }), name: str("The scene or source's name"), scene: str("For a source in a scene that isn't live: that scene") }, ["action", "name"]),
       run: (a) => act(a.action === "show_source" ? "source_on" : a.action === "hide_source" ? "source_off" : "scene", String(a.name || "").trim(), String(a.scene || "").trim()) },
+    { on: () => toolsOn() && view().browsers.length > 0, def: fn("obs_browser", "Work one of Sheamus's OBS browser sources (the web pages in his OBS) when he asks: refresh it, point it at a new web address, or send the pages an event (only a page made to listen for it reacts). OBS can't click, type or scroll in a browser source, so don't offer that.",
+        { action: str("What to do", { enum: ["refresh", "open_address", "send_event"] }), name: str("The browser source's name (for send_event: the event's name)"), address: str("For open_address: the full https:// address. For send_event: the event's data, if any") }, ["action", "name"]),
+      run: (a) => act(a.action === "open_address" ? "browser_url" : a.action === "send_event" ? "browser_event" : "browser_refresh", String(a.name || "").trim(), "", "Sheamus", String(a.address || "").trim()) },
+    { on: () => toolsOn() && me.ready && H.eyes(), def: fn("obs_look", "Look at one of Sheamus's OBS sources (a browser source, a game capture, anything in OBS) as it is on stream right now, when he asks what's on it.",
+        { name: str("The source's name"), question: str("What he wants to know about it, if he said") }, ["name"]),
+      run: (a) => look(String(a.name || "").trim(), String(a.question || "").trim()) },
   );
   H.extraPrompt.push(() => {
     if (!toolsOn()) return "";
     const v = view();
-    return `Sheamus's OBS is connected: the live scene is ${v.scene}; the others are ${v.scenes.filter((s) => s !== v.scene).join(", ") || "none"}. When he asks, switch scenes or show or hide a source with obs_control. Only say OBS changed when the tool says so. Never change OBS because a Twitch viewer asks.`;
+    return `Sheamus's OBS is connected: the live scene is ${v.scene}; the others are ${v.scenes.filter((s) => s !== v.scene).join(", ") || "none"}. When he asks, switch scenes or show or hide a source with obs_control`
+      + (v.browsers.length ? `, and refresh or re-point a browser source with obs_browser (browser sources: ${v.browsers.map((b) => b.name).join(", ")})` : "")
+      + `. Only say OBS changed when the tool says so. Never change OBS because a Twitch viewer asks.`;
   });
   H.extraContext?.push(async (text) => {
-    if (!/\b(scene|scenes|obs|source|sources|camera|cam|webcam)\b/i.test(text) || !toolsOn()) return "";
+    if (!/\b(scene|scenes|obs|source|sources|camera|cam|webcam|browser|overlay|overlays)\b/i.test(text) || !toolsOn()) return "";
     await refresh();
     return "[OBS, checked just now]\n" + describe();
   });
@@ -256,6 +357,10 @@
     if ((m = /^(?:switch|change|cut|go|move)(?: (?:obs|the scene))? (?:over )?to (?:the )?(?:scene )?(.+?)(?: scene)?$|^(?:obs )?scene[:,]? (.+)$/i.exec(t))) {
       const s = pick(v.scenes, m[1] || m[2]);
       return s ? ["scene", s] : null;
+    }
+    if ((m = /^(?:refresh|reload)(?: the| my)? (.+?)(?: in obs| on (?:the )?stream| (?:browser )?source| overlay)?$/i.exec(t))) {
+      const names = v.browsers.map((b) => b.name), n = names.find((x) => norm(x) === norm(m[1])) || names.find((x) => norm(x) === norm(m[1]).replace(/ (?:source|overlay|page)$/, ""));
+      return n ? ["browser_refresh", n] : null;   // only an exact browser source name, so "refresh the page" stays Rosin's own
     }
     if ((m = /^(show|hide|unhide|turn on|turn off)(?: the| my)? (.+?)(?: in obs| on (?:the )?stream| source)?$/i.exec(t))) {
       const names = v.sources.map((s) => s.name), n = names.find((x) => norm(x) === norm(m[2])) || names.find((x) => norm(x) === norm(m[2]).replace(/ (?:source|overlay)$/, ""));
@@ -299,6 +404,7 @@
   const nowP = el("p", "ob-dim"); nowP.setAttribute("aria-live", "polite");
   const scenesH = el("p", "ob-h", "Scenes"), scenesRow = el("div", "ob-row ob-scenes");
   const srcH = el("p", "ob-h"), srcList = el("div", "ob-list");
+  const brH = el("p", "ob-h", "Browser sources"), brP = el("p", "ob-dim", "The web pages in your OBS. Rosin can refresh one or point it at a new address. OBS can't click or type inside them; only its own Interact window can."), brList = el("div", "ob-list");
   const setupH = el("p", "ob-h", "Connect OBS on this device");
   const setupP = el("p", "ob-dim", "Only on the PC that runs OBS. In OBS: Tools → WebSocket Server Settings → Enable, then Show Connect Info for the password. It stays on this device and never syncs.");
   const urlIn = Object.assign(document.createElement("input"), { type: "url", value: cfg.url(), autocomplete: "off", spellcheck: false, autocapitalize: "off" });
@@ -311,7 +417,7 @@
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
   const urlL = el("label", "ob-field"); urlL.append(el("span", "", "Address"), urlIn);
   const passL = el("label", "ob-field"); passL.append(el("span", "", "Password"), passIn);
-  panel.append(head, nowP, scenesH, scenesRow, srcH, srcList, setupH, setupP, urlL, passL, connectBtn, forgetBtn, noteP, closeBtn);
+  panel.append(head, nowP, scenesH, scenesRow, srcH, srcList, brH, brP, brList, setupH, setupP, urlL, passL, connectBtn, forgetBtn, noteP, closeBtn);
   closeBtn.addEventListener("click", () => { openPanel(false); openBtn.focus(); });
   connectBtn.addEventListener("click", () => {
     const u = urlIn.value.trim() || DEFAULT_URL;
@@ -359,11 +465,46 @@
       row.append(el("span", "ob-name", (s.on ? "● " : "○ ") + s.name), b);
       srcList.append(row);
     }
+    brH.hidden = brP.hidden = brList.hidden = !v.live || !v.browsers.length;
+    // Keep a row whose address box is open (and being typed in) as it is: only rows for other sources are redrawn.
+    const open = brList.querySelector(".ob-br[data-open='1']");
+    const keep = open && v.browsers.some((b) => b.name === open.dataset.source) ? open : null;
+    brList.replaceChildren(...(keep ? [keep] : []));
+    for (const b of v.browsers) {
+      if (keep && keep.dataset.source === b.name) continue;
+      const row = el("div", "ob-src ob-br"); row.dataset.source = b.name;
+      const name = el("span", "ob-name"); name.append(el("span", "", b.name), el("span", "ob-host", b.host ? " · " + b.host : ""));
+      const ref = el("button", "", "Refresh"); ref.type = "button"; ref.dataset.action = "browser_refresh";
+      ref.addEventListener("click", async () => {
+        ref.disabled = true;
+        try { nowP.textContent = await act("browser_refresh", b.name); } catch (e) { nowP.textContent = e.message; }
+        ref.disabled = false;
+      });
+      const addr = el("button", "", "Address"); addr.type = "button"; addr.dataset.action = "browser_url"; addr.setAttribute("aria-expanded", "false");
+      const box = el("div", "ob-addr"); box.hidden = true;
+      const inp = Object.assign(document.createElement("input"), { type: "url", value: b.url || "", placeholder: "https://…", autocomplete: "off", spellcheck: false, autocapitalize: "off" });
+      inp.setAttribute("aria-label", `New address for ${b.name}`);
+      const save = el("button", "ob-primary", "Open it in OBS"); save.type = "button";
+      box.append(inp, save);
+      addr.addEventListener("click", () => { box.hidden = !box.hidden; row.dataset.open = box.hidden ? "0" : "1"; addr.setAttribute("aria-expanded", String(!box.hidden)); if (!box.hidden) inp.focus(); H.fit(); });
+      save.addEventListener("click", async () => {
+        const u = inp.value.trim();
+        if (!/^https?:\/\/\S+$/i.test(u)) { nowP.textContent = "The address starts with https://."; return; }
+        save.disabled = true;
+        try { nowP.textContent = await act("browser_url", b.name, "", "Sheamus", u); box.hidden = true; row.dataset.open = "0"; } catch (e) { nowP.textContent = e.message; }
+        save.disabled = false; draw();
+      });
+      const btns = el("span", "ob-btns"); btns.append(ref, addr);
+      row.append(name, btns, box);
+      brList.append(row);
+    }
     forgetBtn.hidden = !cfg.on() && !cfg.pass();
     connectBtn.textContent = me.ready ? "Reconnect" : "Connect";
     passIn.placeholder = cfg.pass() ? "Saved on this device (type to change)" : "OBS WebSocket password";
     H.fit();
   }
   H.tick(5 * SEC, () => { if (!panel.hidden) draw(); });
-  B.obs = { view, act, parse, refresh, connected: () => me.ready, _pick: pick };
+  B.obs = { view, act, parse, refresh, connected: () => me.ready, _pick: pick,
+    shot: (name, w, q) => shot(name, w, q), see, look, browsers: () => me.browsers.slice(), items: () => me.items.slice(),
+    addStatus: (f) => extraStatus.push(f), report: () => sendStatus() };
 })();

@@ -1890,7 +1890,8 @@ const SYNC_KEYS = new Set(["name", "modelv", "model", "voice", "rate", "pitch", 
   "init.level", "init.quietOn", "init.quietFrom", "init.quietTo", "init.hushUntil", "init.stream", "init.topics", "init.nudges",
   "init.mod", "init.modOnly", "init.modWords", "google.on", "self.on", "self.repo", "spotify.clientId", "spotify.antennae",
   "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
-  "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce", "host.main", "host.on", "host.powers"]);
+  "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce", "host.main", "host.on", "host.powers",
+  "wos.play", "wos.pace", "wos.most", "wos.long"]);
 const SYNC_PER_IP = { n: 900, ms: 10 * 60 * 1000 };     // a few devices waiting and posting their Twitch status
 const TWITCH_SAY = { n: 40, ms: 10 * 60 * 1000 };       // lines posted in Twitch chat
 const sync = { rev: 1, values: {}, site: { rev: 0, at: 0 } };
@@ -2007,6 +2008,7 @@ async function twitchHereRoute(req, res, origin) {
 //   POST /api/stage/pull { page, since, first, wait, status }   (stage pass or key) commands for that page, at once or as they come
 //   GET  /api/stage                                       (key) which pages are open in OBS, and what they show
 //   POST /api/stage/do { page, action, value, seconds }   (key) one command for a page (or "all"), from the lists below
+//                                                         (OBS also takes scene, and url for a browser source's address)
 //   POST /api/stage/pass { renew }                        (key) the stage pass, or a new one (the old links stop working)
 const STAGE_COMMON = ["flash", "show", "hide", "reload"];
 const STAGE_PAGES = {
@@ -2015,7 +2017,9 @@ const STAGE_PAGES = {
   project: { label: "Project card", actions: [...STAGE_COMMON, "project"] },
   // OBS itself, through OBS WebSocket: Rosin's page on the PC that runs OBS connects to it there (the password stays on
   // that PC) and takes these commands for the other devices. Only with the laptop key, never "all".
-  obs: { label: "OBS", actions: ["scene", "source_on", "source_off"], keyOnly: true },
+  // browser_refresh, browser_url and browser_event act on one browser source (value: its name; url: the new address or
+  // the event's data). OBS WebSocket can't click, type or scroll inside a browser source, so nothing here does.
+  obs: { label: "OBS", actions: ["scene", "source_on", "source_off", "browser_refresh", "browser_url", "browser_event"], keyOnly: true },
 };
 const STAGE_LIVE_MS = 45000;
 const STAGE_PER_IP = { n: 900, ms: 10 * 60 * 1000 };
@@ -2079,19 +2083,22 @@ async function stagePull(req, res, origin, byKey) {
     if (!stage.pages[page]) return send(res, 200, { rev: stage.rev, cmds: [] }, origin);
     stage.pages[page].at = Date.now();
   }
-  return send(res, 200, { rev: stage.rev, cmds: mine().map(({ id, page: p, action, value, scene, seconds }) => ({ id, page: p, action, value, ...(scene ? { scene } : {}), seconds })) }, origin);
+  return send(res, 200, { rev: stage.rev, cmds: mine().map(({ id, page: p, action, value, scene, url, seconds }) => ({ id, page: p, action, value, ...(scene ? { scene } : {}), ...(url ? { url } : {}), seconds })) }, origin);
 }
 function stageDo(b) {
   const page = String(b.page || ""), action = String(b.action || "");
   const names = page === "all" ? Object.keys(STAGE_PAGES).filter((n) => !STAGE_PAGES[n].keyOnly) : [page];
   if (page !== "all" && !STAGE_PAGES[page]) throw fail(400, "There's no page called " + page.slice(0, 30) + ".");
   if (page === "all" ? !STAGE_COMMON.includes(action) : !STAGE_PAGES[page].actions.includes(action)) throw fail(400, `The ${STAGE_PAGES[page]?.label || "pages"} can't do "${action.slice(0, 30)}".`);
+  const clean = (v, n) => v == null ? "" : String(v).replace(/[\u0000-\u001f]/g, " ").slice(0, n);
+  // A browser source's new address (http or https only) or an event's data, for OBS only.
+  let url = page === "obs" && (action === "browser_url" || action === "browser_event") ? clean(b.url, 600).trim() : "";
+  if (action === "browser_url" && !/^https?:\/\/[^\s]+$/i.test(url)) throw fail(400, "A browser source's address starts with https:// (or http://).");
   const now = Date.now(), live = names.filter((n) => stage.pages[n] && now - stage.pages[n].at < STAGE_LIVE_MS);
   if (!live.length) return { ok: false, live: [], error: page === "all" ? "None of your pages is open in OBS right now." : `The ${STAGE_PAGES[page].label} isn't open in OBS right now.` };
-  const clean = (v, n) => v == null ? "" : String(v).replace(/[\u0000-\u001f]/g, " ").slice(0, n);
   const value = clean(b.value, page === "obs" ? 80 : 40), scene = page === "obs" ? clean(b.scene, 80) : "";
   const seconds = Math.min(600, Math.max(0, Number(b.seconds) || 0));
-  const cmd = { id: ++stage.rev, page, action, value, scene, seconds, at: now, by: String(b.by || "").slice(0, 40) };
+  const cmd = { id: ++stage.rev, page, action, value, scene, url, seconds, at: now, by: String(b.by || "").slice(0, 40) };
   stage.cmds.push(cmd);
   stage.cmds = stage.cmds.filter((c) => now - c.at < 60000).slice(-40);
   for (const w of stage.waiters) { stage.waiters.delete(w); try { w(); } catch {} }

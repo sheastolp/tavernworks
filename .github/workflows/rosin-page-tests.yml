@@ -100,6 +100,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_watch_obs.js
+      - name: Browser sources and Words on Stream
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_wos.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

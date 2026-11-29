@@ -715,11 +715,41 @@ body.obs #obs-pages, html.buddy #obs-pages, html.buddy #btn-stage { display: non
 #obsws .ob-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: #e8d9bf; }
 #obsws .ob-src[data-on="1"] .ob-name { color: #b9f0bb; }
 #obsws .ob-src button { flex: 0 0 auto; min-width: 84px; }
+#obsws .ob-br { flex-wrap: wrap; padding: 6px 6px 6px 10px; }
+#obsws .ob-br .ob-name { flex: 1 1 160px; }
+#obsws .ob-host { opacity: 0.7; font-size: 14px; }
+#obsws .ob-btns { display: flex; gap: 6px; flex: 0 1 auto; margin-left: auto; }
+#obsws .ob-addr { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+#obsws .ob-addr input { flex: 1 1 220px; min-width: 0; min-height: 44px; font-size: 16px; padding: 0 10px; box-sizing: border-box; border-radius: 10px;
+  border: 1px solid #3b2414; background: #1a120b; color: #f0e6d2; }
+#obsws .ob-addr button { flex: 1 1 140px; }
 #obsws .ob-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 #obsws .ob-field input { min-height: 44px; font-size: 16px; padding: 0 10px; box-sizing: border-box; width: 100%; border-radius: 10px;
                          border: 1px solid #3b2414; background: #1a120b; color: #f0e6d2; }
 #obsws button { min-height: 44px; }
 #obsws button:disabled { opacity: 0.5; }
 #obsws .ob-primary { min-height: 48px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
-@media (max-height: 500px) { #obsws { width: 100%; } #obsws button, #obsws .ob-field input { min-height: 40px; } }
+@media (max-height: 500px) { #obsws { width: 100%; } #obsws button, #obsws .ob-field input, #obsws .ob-addr input { min-height: 40px; } }
 body.obs #obsws, html.buddy #obsws, html.buddy #btn-obsws { display: none !important; }
+
+/* ⋯ → Words: Rosin plays Words on Stream along with chat (rosin-wos.js) */
+#wos { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+       background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+       max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+       -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#wos > * { min-width: 0; flex-shrink: 0; }
+#wos[hidden], #wos [hidden] { display: none !important; }
+#wos p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#wos .wo-h { font-weight: 600; color: #e8c877; }
+#wos .wo-dim { opacity: 0.8; font-size: 14px; }
+#wos .wo-ok { color: #b9f0bb; }
+#wos .wo-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#wos .wo-tile { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px;
+  background: #2a1a0e; border: 1px solid #6b4526; color: #f0e6d2; font-weight: 700; font-size: 18px; }
+#wos .wo-log { display: flex; flex-direction: column; gap: 2px; max-height: 9em; overflow-y: auto; }
+#wos .chk { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+#wos .chk input { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; accent-color: #d0602a; }
+#wos select { min-height: 44px; font-size: 16px; width: 100%; box-sizing: border-box; }
+#wos button { min-height: 44px; }
+@media (max-height: 500px) { #wos { width: 100%; } #wos button, #wos select, #wos .chk { min-height: 40px; } }
+body.obs #wos, html.buddy #wos, html.buddy #btn-wos { display: none !important; }
