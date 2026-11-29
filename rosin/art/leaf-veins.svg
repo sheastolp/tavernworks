@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="veinGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d9f5a0" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#a8d662" stop-opacity="0.6"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#veinGrad)" stroke-linecap="round" stroke-width="1.6">
+    <path d="M6 58 C22 42 38 26 58 6" stroke-width="2.4"/>
+    <path d="M26 38 C26 30 22 24 16 20" stroke-width="1.2"/>
+    <path d="M26 38 C34 38 40 42 44 48" stroke-width="1.2"/>
+    <path d="M10 40 C14 48 20 52 26 58" stroke-width="0.9"/>
+    <path d="M48 20 C52 28 56 34 60 40" stroke-width="0.9"/>
+  </g>
+</svg>
