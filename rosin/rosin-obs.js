@@ -95,6 +95,7 @@
     clearTimeout(me.timer); me.timer = null;
     if (me.ws) { me.ws.onclose = null; try { me.ws.close(); } catch {} }
     me.ws = null; me.ready = false;
+    if (inflight) inflight.abort("off");   // the laptop stops counting OBS as connected right away, not after its wait
     if (clear) { me.scene = ""; me.scenes = []; me.items = []; me.err = ""; }
   }
 
