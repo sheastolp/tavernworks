@@ -332,17 +332,17 @@ html.buddy #g-card, html.buddy #btn-mail { display: none !important; }
    --tray-max leaves room above for the subtitles and a sliver of Rosin, and below for the input rows. */
 :root { --tray-max: min(56vh, calc(100vh - 300px)); }
 @supports (height: 100dvh) { :root { --tray-max: min(56dvh, calc(100dvh - 300px)); } }
-#faces, #more, #log, #compass, #changes, #music {
+#faces, #more, #log, #compass, #changes, #music, #mining {
   max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box;
 }
-#log, #compass, #changes, #music { justify-content: flex-start; }
-#log > *, #compass > *, #changes > *, #music > *, #changes .chg-list > * { flex-shrink: 0; }
+#log, #compass, #changes, #music, #mining { justify-content: flex-start; }
+#log > *, #compass > *, #changes > *, #music > *, #mining > *, #changes .chg-list > * { flex-shrink: 0; }
 #more, #faces { align-content: flex-start; }
 @media (max-height: 500px) {   /* phone sideways, Legion Go 2 with a short window */
   :root { --tray-max: calc(100vh - 150px); }
   @supports (height: 100dvh) { :root { --tray-max: calc(100dvh - 150px); } }
-  #faces, #more, #log, #compass, #changes, #music { width: 100%; }
+  #faces, #more, #log, #compass, #changes, #music, #mining { width: 100%; }
 }
 
 /* Videos (rosin-video.js): the player for a video Rosin found, a clip of Rosin, or one made with AI. */
@@ -460,6 +460,55 @@ body.obs #initiative, body.obs #mod-card, html.buddy #initiative, html.buddy #bt
 #music .sp-foot button, #music .sp-close { align-self: flex-start; }
 @media (max-width: 380px) { #music .sp-ctl { gap: 4px; } #music .sp-ctl button { font-size: 18px; } #music .sp-art { width: 52px; height: 52px; } }
 body.obs #music, body.obs #btn-music, html.buddy #music, html.buddy #btn-music { display: none !important; }
+
+/* The Bitaxe (rosin-miner.js): the ⛏ Mining panel, same build as 🎵 Music. Every control is at least 44px, rows wrap. */
+#mining { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; padding: 10px 12px; box-sizing: border-box;
+          border: 1px solid #b8862f; border-radius: 12px; background: rgba(28, 20, 8, 0.95); }
+#mining p { margin: 0; }
+#mining [hidden] { display: none !important; }
+#mining .mn-head { font-weight: 600; font-size: 16px; }
+#mining .mn-small { font-size: 13px; opacity: 0.8; overflow-wrap: anywhere; }
+#mining .mn-state { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+#mining .mn-state.on { color: #9fe07a; } #mining .mn-state.warn { color: #ffb25c; } #mining .mn-state.off { color: #ff9a8a; }
+#mining .mn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; min-width: 0; }
+#mining .mn-row > input[type="text"], #mining input[type="number"] { flex: 1 1 180px; min-width: 0; min-height: 44px; box-sizing: border-box; width: 100%;
+  font: inherit; color: inherit; background: rgba(0,0,0,.35); border: 1px solid rgba(243,220,192,.25); border-radius: 10px; padding: 6px 10px; }
+#mining select { min-height: 44px; font: inherit; color: inherit; background: rgba(0,0,0,.35); border: 1px solid rgba(243,220,192,.25); border-radius: 10px; padding: 4px 8px; max-width: 100%; }
+#mining .mn-grow .field { flex: 1 1 140px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+#mining .mn-grow .field span { opacity: 0.8; }
+#mining .mn-grow .chk { flex: 0 0 auto; min-height: 44px; display: flex; align-items: center; }
+#mining input[type="range"] { width: 100%; min-width: 0; margin: 0; min-height: 32px; accent-color: #e0a84a; touch-action: pan-y; box-sizing: border-box; }
+#mining button { min-height: 44px; }
+#mining .mn-ctl button { flex: 1 1 auto; }
+#mining .mn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+#mining .mn-grid.stale { opacity: 0.55; }
+#mining .mn-cell { background: rgba(0,0,0,.3); border: 1px solid rgba(243,220,192,.12); border-radius: 10px; padding: 6px 8px; min-width: 0; }
+#mining .mn-cell span { display: block; font-size: 12px; opacity: 0.75; }
+#mining .mn-cell b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mining .mn-note { font-size: 14px; color: #ffd98a; overflow-wrap: anywhere; }
+#mining .mn-note:empty { display: none; }
+#mining .mn-note.bad { color: #ff9a8a; }
+#mining .mn-foot { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(243,220,192,.15); padding-top: 8px; }
+#mining .mn-foot > .chk, #mining .mn-foot > button, #mining .mn-close { align-self: flex-start; }
+@media (max-width: 380px) { #mining .mn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } #mining .mn-cell b { font-size: 15px; } }
+body.obs #mining, body.obs #btn-mining, html.buddy #mining, html.buddy #btn-mining { display: none !important; }
+
+/* An alert from the miner: three slow pulses of colour around the edges (at most one a second, kind to eyes and to a
+   stream) and a banner. With reduced motion it's one soft glow. Never catches a tap. */
+#miner-flash { position: fixed; inset: 0; z-index: 90; pointer-events: none; opacity: 0; --mf: #ffc94a;
+  box-shadow: inset 0 0 0 0 var(--mf); background: radial-gradient(ellipse at center, transparent 45%, color-mix(in srgb, var(--mf) 45%, transparent) 100%); }
+#miner-flash.on { animation: mf-pulse 0.9s ease-in-out 3; }
+#miner-flash.calm.on { animation: mf-glow 3s ease-in-out 1; }
+#miner-flash .mf-banner { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 12%); transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 10px 18px; border-radius: 14px; text-align: center;
+  font: 700 clamp(16px, 3.4vw, 30px)/1.25 system-ui, sans-serif; color: #fff; background: rgba(12, 10, 6, 0.88); border: 2px solid var(--mf);
+  text-shadow: 0 0 10px var(--mf); overflow-wrap: anywhere; opacity: 0; transition: opacity .3s; }
+#miner-flash.on .mf-banner { opacity: 1; }
+#miner-flash:not(.on) { animation: none; }
+#miner-flash.on { opacity: 1; }
+@keyframes mf-pulse { 0%, 100% { box-shadow: inset 0 0 0 0 var(--mf); background-color: transparent; }
+  50% { box-shadow: inset 0 0 60px 18px var(--mf); background-color: color-mix(in srgb, var(--mf) 16%, transparent); } }
+@keyframes mf-glow { 0%, 100% { box-shadow: inset 0 0 0 0 var(--mf); } 50% { box-shadow: inset 0 0 40px 10px var(--mf); } }
 
 /* ---------- Rosin's look layer (rosin-look.js): surfaces masked to parts of the painting, and sticker art ----------
    The styling itself lives in rosin-look.css, which Changes can edit; these are only the frames. */

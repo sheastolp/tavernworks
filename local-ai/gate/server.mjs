@@ -37,6 +37,7 @@
 //                           GATE_VIDEO_URL names (meant for the AI Pool split; off until it's set)
 //   GET  /api/sync, POST /api/sync, /api/twitch/…, /api/spotify/…   sharing between Sheamus's devices (see "Sync" below)
 //   POST /api/discord/link, /unlink, /settings, /voice   Rosin's own Discord bot, which the gate keeps connected (see "Discord" below)
+//   GET  /api/miner, POST /api/miner/setup, /api/miner/do   Sheamus's Bitaxe on the home network (see "The Bitaxe" below)
 //   GET  /api/reply?id=…&from=N   the rest of a reply the browser lost hold of
 //   POST /api/stop?id=…           stop that reply
 //
@@ -142,8 +143,10 @@ const WEB_TOOLS = [
 const GOOGLE_TOOL_NAMES = new Set(["gmail_search", "gmail_read", "email_write", "email_change", "calendar_list", "calendar_add", "drive_search", "drive_read"]);
 // Rosin's Spotify tools (rosin/rosin-spotify.js) run in the page, with the page's own Spotify sign-in; the gate only
 // passes their descriptions on, so the model can ask for them. (Before this they were dropped, and Rosin could only pretend.)
-const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_control", "spotify_search", "spotify_status", "spotify_my_call", "spotify_device"]);
-const PAGE_TOOLS = ["spotify"];   // told to the pages in /health, so they know these reach the model
+// The miner tools (rosin/rosin-miner.js) are the same: the page runs them through /api/miner/do, where the limits live.
+const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_control", "spotify_search", "spotify_status", "spotify_my_call", "spotify_device",
+  "miner_status", "miner_control", "miner_fan", "miner_tune"]);
+const PAGE_TOOLS = ["spotify", "miner"];   // told to the pages in /health, so they know these reach the model
 function pickTools(asked) {
   const names = asked.map((t) => String(t?.function?.name || ""));
   const out = WEB_TOOLS.filter((t) => names.includes(t.function.name));
@@ -2801,6 +2804,245 @@ async function discordRoute(kind, b) {
 }
 if (links.discord && process.argv[2] !== "google-setup") setTimeout(dcConnect, 1000);
 
+// ---------- The Bitaxe (AxeOS): Rosin reads Sheamus's miner and runs it ----------
+// AxeOS only answers addresses on the home network (it turns away any page from the internet, tavernworks.dev too), so
+// the pages ask here and the gate asks the miner over the LAN. The laptop has to be on the same network as the Bitaxe.
+//
+//   GET  /api/miner?since=N&hist=1   the miner's numbers (trimmed: no wallet, pool login or Wi-Fi), whether it answers,
+//                                    the alerts after alert id N, and with hist=1 the last two hours of hashrate and heat
+//   POST /api/miner/setup { host?, flashDevice?, rosin?, hotC?, vrHotC?, maxMhz?, maxMv? }   the address and the limits
+//   POST /api/miner/do { do, by?, … }   pause, resume, restart, identify (AxeOS's "say hi" on its own screen),
+//                                       dismiss (clear the block-found banner), fan { auto | percent }, tune
+//                                       { frequency?, coreVoltage? }, undo (the last tune back). by: "rosin" when Rosin
+//                                       asked for it, so "Rosin may run the miner" off turns Rosin away and not his taps.
+//
+// Never touched, by anyone: the pool and wallet, Wi-Fi, hostname, firmware and every other setting. A clock or core
+// voltage only from the miner's own list of options (GET /api/system/asic), at most the caps here, one change every
+// 2 minutes, never upward while it runs warm, and put back by itself if the chip runs hot within 10 minutes of a change.
+// The gate checks the miner every 5 seconds, so alerts (block found, new best share, offline, running hot, rejected
+// shares piling up, hashrate falling away, power or hardware faults) are the same on every device.
+const MINER_FILE = STATE_DIR && join(STATE_DIR, "miner.json");
+const MINER_TEST = process.env.GATE_MINER_TEST === "1";   // lets the pretend miner on 127.0.0.1 in for tests
+const MINER_PER_IP = { n: 900, ms: 10 * 60 * 1000 };       // a few devices and the stream overlay checking every few seconds
+const MINER_DO_PER_IP = { n: 40, ms: 10 * 60 * 1000 };     // taps and Rosin's calls that change something
+const MHZ_CAP = 650, MV_CAP = 1300;                         // the highest caps he can set (Bitaxe Gamma, BM1370)
+const TUNE_GAP_MS = 2 * 60 * 1000, REVERT_MS = 10 * 60 * 1000, RESTART_GAP_MS = 5 * 60 * 1000, HI_GAP_MS = 60 * 1000;
+const MINER_EVERY_MS = 5000, MINER_OFFLINE_AFTER = 4;       // 4 missed checks in a row (about 20 seconds) is offline
+// The Gamma's own option lists, for a firmware too old to answer /api/system/asic.
+const BM1370 = { model: "BM1370", freq: [400, 425, 450, 475, 485, 490, 500, 525, 550, 575], mv: [1100, 1150, 1200, 1250, 1300], defFreq: 490, defMv: 1200 };
+const minerSet = { host: "", flashDevice: true, rosin: true, hotC: 70, vrHotC: 90, maxMhz: 600, maxMv: 1250 };
+try { if (MINER_FILE) Object.assign(minerSet, JSON.parse(readFileSync(MINER_FILE, "utf8"))); } catch {}
+const saveMiner = () => saveFile(MINER_FILE, minerSet);
+const mn = { online: false, info: null, asic: null, checkedAt: 0, okAt: 0, misses: 0, error: "", alerts: [], nextId: 1, hist: [], histAt: 0,
+  lastTune: null, tuneAt: 0, restartAt: 0, hiAt: 0, hotOn: false, vrHotOn: false, rejWin: [], rejAt: 0, slowN: 0, slowAt: 0, faultOn: "", ip: "", ipAt: 0, busy: false };
+
+const isPrivate4 = (ip) => /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip) || (MINER_TEST && ip === "127.0.0.1");
+const isIp4 = (s) => /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(s);
+function cleanMinerHost(h) {
+  h = String(h || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  if (!h) return "";
+  const m = /^([a-z0-9](?:[a-z0-9.-]{0,78}[a-z0-9])?)(?::(\d{2,5}))?$/.exec(h);
+  if (!m || (m[2] && (+m[2] < 1 || +m[2] > 65535))) throw fail(400, "That isn't a miner address. Type the IP AxeOS shows, like 192.168.1.50, or bitaxe.local.");
+  if (isIp4(m[1]) && !isPrivate4(m[1])) throw fail(400, "The miner has to be on your home network (an address like 192.168.x.x or 10.x.x.x).");
+  return h;
+}
+// The address, resolved and checked every minute: only ever a home-network address, so a name can't be pointed elsewhere.
+async function minerBase() {
+  if (!minerSet.host) throw fail(409, "No miner address yet. Type the Bitaxe's address under ⋯ → ⛏ Mining.");
+  const [name, port] = minerSet.host.split(":");
+  if (!mn.ip || Date.now() - mn.ipAt > 60000) {
+    const ip = isIp4(name) ? name : (await lookup(name, { family: 4 }).catch(() => ({ address: "" }))).address;
+    if (!ip) throw fail(502, `The laptop can't find ${name} on the network.`);
+    if (!isPrivate4(ip)) throw fail(400, `${name} isn't on your home network (it points to ${ip}), so the gate won't ask it.`);
+    mn.ip = ip; mn.ipAt = Date.now();
+  }
+  return `http://${mn.ip}${port ? ":" + port : ""}`;
+}
+async function minerCall(path, { method = "GET", body, ms = 5000 } = {}) {
+  const base = await minerBase();
+  const r = await fetch(base + path, { method, signal: AbortSignal.timeout(ms), redirect: "error",
+    ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) }).catch((e) => { throw fail(504, e.name === "TimeoutError" ? "The miner didn't answer in time." : "The laptop can't reach the miner (" + (e.cause?.code || e.message) + ")."); });
+  const text = (await r.text().catch(() => "")).slice(0, 200000);
+  if (r.status === 401) throw fail(502, "The miner turned the laptop away: AxeOS only answers its own home network, so the laptop has to be on the same Wi-Fi or LAN as the Bitaxe.");
+  if (!r.ok) throw fail(502, `The miner said ${r.status}${text && text.length < 160 ? ": " + text.trim() : ""}.`);
+  try { return text ? JSON.parse(text) : {}; } catch { return { message: text.trim().slice(0, 160) }; }
+}
+// AxeOS gives difficulties as numbers, or as text like "1.23G" on older firmware.
+function parseDiff(v) {
+  if (typeof v === "number") return v;
+  const m = /^\s*([\d.]+)\s*([kKMGTPE]?)/.exec(String(v || ""));
+  return m ? parseFloat(m[1]) * ({ "": 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15, E: 1e18 }[m[2]] || 1) : 0;
+}
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : v != null && v !== "" && isFinite(+v) ? +v : null);
+function minerOptions() {
+  const a = mn.asic || {}, list = (x, d) => (Array.isArray(x) && x.length ? x.map(Number).filter((n) => n > 0) : d);
+  const freq = list(a.frequencyOptions, BM1370.freq).filter((f) => f <= Math.min(MHZ_CAP, minerSet.maxMhz));
+  const mv = list(a.voltageOptions, BM1370.mv).filter((v) => v <= Math.min(MV_CAP, minerSet.maxMv));
+  return { freq, mv, defFreq: num(a.defaultFrequency) || BM1370.defFreq, defMv: num(a.defaultVoltage) || BM1370.defMv, model: a.ASICModel || mn.info?.ASICModel || "" };
+}
+// Only what the pages show: no wallet address, pool login, password, Wi-Fi name or MAC.
+function minerStats(i) {
+  if (!i) return null;
+  const fault = [i.power_fault, i.hardware_fault].filter((f) => f && f !== "0" && f !== 0 && f !== false).map(String).join("; ").slice(0, 200);
+  let pool = ""; try { pool = String(i.stratumURL || "").replace(/^stratum\+tcp:\/\//, "").split(/[/:]/)[0].slice(0, 60); } catch {}
+  return {
+    hashRate: num(i.hashRate), hashRate1h: num(i.hashRate_1h), expected: num(i.expectedHashrate), errorPct: num(i.errorPercentage),
+    temp: num(i.temp), vrTemp: num(i.vrTemp), power: num(i.power), inputV: num(i.voltage), current: num(i.current),
+    frequency: num(i.frequency), actualFrequency: num(i.actualFrequency), coreVoltage: num(i.coreVoltage), coreVoltageActual: num(i.coreVoltageActual),
+    fanPct: num(i.fanspeed), fanRpm: num(i.fanrpm), autoFan: !!num(i.autofanspeed), tempTarget: num(i.temptarget),
+    accepted: num(i.sharesAccepted), rejected: num(i.sharesRejected), bestDiff: parseDiff(i.bestDiff), bestSessionDiff: parseDiff(i.bestSessionDiff),
+    poolDiff: num(i.poolDifficulty), blocks: num(i.blockFound) || 0, uptime: num(i.uptimeSeconds), paused: !!i.miningPaused,
+    overheat: !!num(i.overheat_mode), fault, pool, fallback: !!i.isUsingFallbackStratum, rssi: num(i.wifiRSSI), responseMs: num(i.responseTime),
+    model: String(i.ASICModel || "").slice(0, 20), board: String(i.boardVersion || "").slice(0, 20), version: String(i.version || "").slice(0, 30),
+  };
+}
+const diffText = (d) => { if (!d) return "0"; const u = ["", "K", "M", "G", "T", "P", "E"]; let k = 0; while (d >= 1000 && k < u.length - 1) { d /= 1000; k++; } return (d >= 100 ? d.toFixed(0) : d >= 10 ? d.toFixed(1) : d.toFixed(2)) + u[k]; };
+function minerAlert(kind, level, text) {
+  const a = { id: mn.nextId++, kind, level, text: String(text).slice(0, 200), at: Date.now() };
+  mn.alerts.push(a); mn.alerts = mn.alerts.slice(-40);
+  console.log(new Date().toISOString(), "miner alert:", kind, a.text);
+  // The Bitaxe's own screen says hi too, for the ones worth looking up for (not every rejected share).
+  if (minerSet.flashDevice && (level === "bad" || level === "win") && kind !== "offline" && Date.now() - mn.hiAt > HI_GAP_MS) {
+    mn.hiAt = Date.now(); minerCall("/api/system/identify", { method: "POST" }).catch(() => {});
+  }
+  bump();
+  return a;
+}
+// What changed since the last check that's worth a flash.
+function minerCompare(prev, cur) {
+  const now = Date.now();
+  if (prev && cur.blocks > prev.blocks) minerAlert("block", "win", `Block found! The Bitaxe solved a whole block (${cur.blocks} so far).`);
+  if (prev && cur.bestDiff > prev.bestDiff && prev.bestDiff > 0) minerAlert("best", "nice", `New best share ever: ${diffText(cur.bestDiff)} (was ${diffText(prev.bestDiff)}).`);
+  const hot = (cur.temp != null && cur.temp >= minerSet.hotC) || cur.overheat, vrHot = cur.vrTemp != null && cur.vrTemp >= minerSet.vrHotC;
+  if ((hot && !mn.hotOn) || (vrHot && !mn.vrHotOn)) {
+    minerAlert("hot", "bad", cur.overheat ? "The miner went into overheat protection." : hot ? `The chip is running hot: ${Math.round(cur.temp)}°C.` : `The power stage is running hot: ${Math.round(cur.vrTemp)}°C.`);
+    // A tune that made it hot goes back by itself.
+    if (mn.lastTune && now - mn.tuneAt < REVERT_MS) minerUndo("auto").catch((e) => minerAlert("tune", "bad", "Couldn't put the last tune back: " + e.message));
+  }
+  // Back to normal once it's a few degrees under, so one reading hovering at the line doesn't flash over and over.
+  mn.hotOn = hot || (mn.hotOn && cur.temp != null && cur.temp > minerSet.hotC - 3);
+  mn.vrHotOn = vrHot || (mn.vrHotOn && cur.vrTemp != null && cur.vrTemp > minerSet.vrHotC - 3);
+  if (prev && cur.rejected != null && cur.accepted != null && prev.rejected != null) {
+    mn.rejWin.push({ t: now, rej: Math.max(0, cur.rejected - prev.rejected), acc: Math.max(0, cur.accepted - prev.accepted) });
+    mn.rejWin = mn.rejWin.filter((x) => now - x.t < 5 * 60000);
+    const rej = mn.rejWin.reduce((s, x) => s + x.rej, 0), all = rej + mn.rejWin.reduce((s, x) => s + x.acc, 0);
+    if (rej >= 3 && rej / all >= 0.1 && now - mn.rejAt > 10 * 60000) { mn.rejAt = now; minerAlert("rejects", "warn", `${rej} of the last ${all} shares were rejected in five minutes.`); }
+  }
+  const slow = !cur.paused && cur.expected > 0 && cur.hashRate != null && cur.uptime > 300 && cur.hashRate < cur.expected * 0.5;
+  mn.slowN = slow ? mn.slowN + 1 : 0;
+  if (mn.slowN === 24 && now - mn.slowAt > 15 * 60000) { mn.slowAt = now; minerAlert("slow", "warn", `Hashrate is down to ${Math.round(cur.hashRate)} GH/s, under half the ${Math.round(cur.expected)} it should make.`); }
+  if (cur.fault && cur.fault !== mn.faultOn) minerAlert("fault", "bad", "The miner reports a fault: " + cur.fault);
+  mn.faultOn = cur.fault;
+  if (prev && prev.paused !== cur.paused) minerAlert(cur.paused ? "paused" : "resumed", "info", cur.paused ? "Mining is paused." : "Mining is running again.");
+  if (prev && cur.uptime != null && prev.uptime != null && cur.uptime + 30 < prev.uptime && Date.now() - mn.restartAt > 120000) minerAlert("restarted", "info", "The miner restarted.");
+}
+async function minerPoll() {
+  if (!minerSet.host || mn.busy) return;
+  mn.busy = true;
+  try {
+    const info = await minerCall("/api/system/info");
+    if (!mn.asic) mn.asic = await minerCall("/api/system/asic").catch(() => ({}));
+    const prev = minerStats(mn.info), cur = minerStats(info);
+    const wasOff = !mn.online && mn.okAt;
+    mn.info = info; mn.online = true; mn.okAt = Date.now(); mn.misses = 0; mn.error = "";
+    if (wasOff) minerAlert("online", "info", "The miner is back online.");
+    minerCompare(prev, cur);
+    if (Date.now() - mn.histAt >= 30000) { mn.histAt = Date.now(); mn.hist.push([Math.round(Date.now() / 1000), cur.hashRate != null ? Math.round(cur.hashRate) : null, cur.temp != null ? Math.round(cur.temp) : null]); mn.hist = mn.hist.slice(-240); }
+  } catch (e) {
+    mn.misses++; mn.error = e.message;
+    if (mn.online && mn.misses >= MINER_OFFLINE_AFTER) { mn.online = false; if (Date.now() - mn.restartAt > 120000) minerAlert("offline", "bad", "The miner stopped answering. " + e.message); else bump(); }
+  } finally { mn.checkedAt = Date.now(); mn.busy = false; }
+}
+setInterval(minerPoll, MINER_EVERY_MS).unref();
+if (minerSet.host && process.argv[2] !== "google-setup") setTimeout(minerPoll, 500);
+function minerSnapshot(url) {
+  const since = Math.floor(Number(url.searchParams.get("since")) || 0);
+  return { setup: { ...minerSet, caps: { mhz: MHZ_CAP, mv: MV_CAP } }, online: mn.online, checkedAt: mn.checkedAt, okAt: mn.okAt, error: mn.online ? "" : mn.error,
+    stats: minerStats(mn.info), options: minerOptions(), lastTune: mn.lastTune ? { ...mn.lastTune, at: mn.tuneAt } : null,
+    alerts: mn.alerts.filter((a) => a.id > since), lastAlert: mn.nextId - 1, ...(url.searchParams.get("hist") === "1" ? { hist: mn.hist } : {}) };
+}
+async function minerSetup(b) {
+  if (b.host !== undefined) {
+    const host = cleanMinerHost(b.host);
+    if (host !== minerSet.host) { minerSet.host = host; Object.assign(mn, { online: false, info: null, asic: null, okAt: 0, misses: 0, error: "", ip: "", ipAt: 0, hist: [], lastTune: null }); }
+  }
+  for (const k of ["flashDevice", "rosin"]) if (typeof b[k] === "boolean") minerSet[k] = b[k];
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v))));
+  if (b.hotC != null && isFinite(+b.hotC)) minerSet.hotC = clamp(b.hotC, 50, 80);
+  if (b.vrHotC != null && isFinite(+b.vrHotC)) minerSet.vrHotC = clamp(b.vrHotC, 60, 105);
+  if (b.maxMhz != null && isFinite(+b.maxMhz)) minerSet.maxMhz = clamp(b.maxMhz, 300, MHZ_CAP);
+  if (b.maxMv != null && isFinite(+b.maxMv)) minerSet.maxMv = clamp(b.maxMv, 1000, MV_CAP);
+  saveMiner(); bump();
+  if (minerSet.host) await minerPoll();
+  return { ok: true, online: mn.online, error: mn.online ? "" : mn.error, setup: minerSet };
+}
+// What was just set shows straight away (the next check confirms it from the miner).
+async function minerPatch(body) { await minerCall("/api/system", { method: "PATCH", body }); if (mn.info) Object.assign(mn.info, body); setTimeout(minerPoll, 1500); }
+async function minerUndo(by) {
+  const t = mn.lastTune;
+  if (!t) throw fail(409, "There's no tune to put back.");
+  await minerPatch({ frequency: t.from.frequency, coreVoltage: t.from.coreVoltage });
+  mn.lastTune = null; mn.tuneAt = Date.now();
+  if (by === "auto") minerAlert("tune", "warn", `It ran hot after the last tune, so it's back to ${t.from.frequency} MHz at ${t.from.coreVoltage} mV.`);
+  return `Back to ${t.from.frequency} MHz at ${t.from.coreVoltage} mV.`;
+}
+async function minerDo(b) {
+  const what = String(b.do || ""), byRosin = b.by === "rosin";
+  if (byRosin && !minerSet.rosin) throw fail(403, "Sheamus has switched off Rosin running the miner.");
+  if (!mn.info && what !== "identify") await minerPoll();
+  const cur = minerStats(mn.info);
+  if (!cur && what !== "identify") throw fail(502, mn.error || "The miner isn't answering.");
+  const said = (msg) => ({ ok: true, message: msg, stats: minerStats(mn.info) });
+  if (what === "pause" || what === "resume") {
+    if (what === "pause" && cur.paused) return said("It's already paused.");
+    if (what === "resume" && !cur.paused) return said("It's already mining.");
+    await minerCall("/api/system/" + what, { method: "POST" }); if (mn.info) mn.info.miningPaused = what === "pause"; setTimeout(minerPoll, 1500);
+    return said(what === "pause" ? "Paused. The miner stays on but stops hashing." : "Mining again.");
+  }
+  if (what === "restart") {
+    if (Date.now() - mn.restartAt < RESTART_GAP_MS) throw fail(429, "It restarted a few minutes ago. Give it a moment to settle first.");
+    mn.restartAt = Date.now();
+    await minerCall("/api/system/restart", { method: "POST" });
+    return said("Restarting. It's back in about a minute.");
+  }
+  if (what === "identify") {
+    if (Date.now() - mn.hiAt < 10000) return said("It just said hi.");
+    mn.hiAt = Date.now(); await minerCall("/api/system/identify", { method: "POST" });
+    return said("The Bitaxe is saying hi on its screen.");
+  }
+  if (what === "dismiss") { await minerCall("/api/system/blockFound/dismiss", { method: "POST" }); setTimeout(minerPoll, 1500); return said("Cleared the block-found banner. The count stays."); }
+  if (what === "fan") {
+    if (b.auto) { await minerPatch({ autofanspeed: 1 }); return said("The fan is back on auto."); }
+    const p = Math.round(Number(b.percent));
+    if (!isFinite(p)) throw fail(400, "Give the fan a percent, or auto.");
+    const floor = cur.temp != null && cur.temp >= 60 ? 50 : 30;   // never starve a warm chip of air
+    if (p < floor || p > 100) throw fail(400, `The fan stays between ${floor} and 100% ${floor === 50 ? "while the chip is this warm" : "when it's set by hand"}.`);
+    await minerPatch({ autofanspeed: 0, fanspeed: p });
+    return said(`Fan set to ${p}%.`);
+  }
+  if (what === "undo") return said(await minerUndo(byRosin ? "rosin" : "tap"));
+  if (what === "tune") {
+    const o = minerOptions(), f = b.frequency != null ? Math.round(+b.frequency) : cur.frequency, v = b.coreVoltage != null ? Math.round(+b.coreVoltage) : cur.coreVoltage;
+    if (!o.freq.includes(f)) throw fail(400, `${f} MHz isn't one of the miner's own settings within your cap. Pick one of: ${o.freq.join(", ")} MHz.`);
+    if (!o.mv.includes(v)) throw fail(400, `${v} mV isn't one of the miner's own settings within your cap. Pick one of: ${o.mv.join(", ")} mV.`);
+    if (f === cur.frequency && v === cur.coreVoltage) return said(`It's already at ${f} MHz and ${v} mV.`);
+    const wait = TUNE_GAP_MS - (Date.now() - mn.tuneAt);
+    if (wait > 0) throw fail(429, `The last change needs time to settle. Try again in ${Math.ceil(wait / 1000)} seconds.`);
+    const up = f > cur.frequency || v > cur.coreVoltage;
+    if (up && ((cur.temp != null && cur.temp >= minerSet.hotC - 5) || (cur.vrTemp != null && cur.vrTemp >= minerSet.vrHotC - 5) || cur.overheat))
+      throw fail(409, `It's too warm to push harder (chip ${Math.round(cur.temp ?? 0)}°C, power stage ${Math.round(cur.vrTemp ?? 0)}°C). Cool it first or go lower.`);
+    // One step at a time for Rosin, so it can't jump from stock to the top in one go.
+    if (byRosin && (Math.abs(o.freq.indexOf(f) - o.freq.indexOf(cur.frequency)) > 1 && o.freq.includes(cur.frequency) || Math.abs(o.mv.indexOf(v) - o.mv.indexOf(cur.coreVoltage)) > 1 && o.mv.includes(cur.coreVoltage)))
+      throw fail(400, "One step at a time: move the clock or voltage to the next option up or down, then let it settle.");
+    const from = { frequency: cur.frequency, coreVoltage: cur.coreVoltage };
+    await minerPatch({ frequency: f, coreVoltage: v });
+    mn.lastTune = { from, to: { frequency: f, coreVoltage: v }, by: byRosin ? "rosin" : "tap" }; mn.tuneAt = Date.now();
+    minerAlert("tune", "info", `${byRosin ? "Rosin" : "Sheamus"} set the miner to ${f} MHz at ${v} mV (was ${from.frequency} MHz at ${from.coreVoltage} mV).`);
+    return said(`Set to ${f} MHz at ${v} mV. If it runs hot in the next 10 minutes, it goes back by itself.`);
+  }
+  throw fail(400, "The miner can pause, resume, restart, identify, dismiss, fan, tune or undo.");
+}
+
 // ── Server ──
 const server = http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : null;
@@ -2817,7 +3059,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, pageTools: PAGE_TOOLS, miner: !!minerSet.host, sync: true, syncPersist: persists() }, origin);
     }
     // Everything past here needs the key.
     if (!KEY_HASH) return send(res, 503, { error: "The laptop's gate has no key set up yet, so it's closed. See the gate's README to add one.", locked: true }, origin);
@@ -2891,6 +3133,16 @@ const server = http.createServer(async (req, res) => {
     if (dcKind && req.method === "POST") {
       if (!allowed("dclink:" + clientIp(req), SELF_ACTIONS)) return send(res, 429, { error: "Too many taps. Wait a few minutes." }, origin);
       return send(res, 200, await discordRoute(dcKind, await readJson(req)), origin);
+    }
+    if (url.pathname === "/api/miner" && req.method === "GET") {
+      if (!allowed("miner:" + clientIp(req), MINER_PER_IP)) return send(res, 429, { error: "Too many miner checks. Wait a few minutes." }, origin);
+      return send(res, 200, minerSnapshot(url), origin);
+    }
+    const mnKind = /^\/api\/miner\/(setup|do)$/.exec(url.pathname)?.[1];
+    if (mnKind && req.method === "POST") {
+      if (!allowed("minerdo:" + clientIp(req), MINER_DO_PER_IP)) return send(res, 429, { error: "That's a lot of changes to the miner. Wait a few minutes." }, origin);
+      const b = await readJson(req);
+      return send(res, 200, mnKind === "setup" ? await minerSetup(b) : await minerDo(b), origin);
     }
     const spKind = /^\/api\/spotify\/(token|link|unlink)$/.exec(url.pathname)?.[1];
     if (spKind && (req.method === "POST" || (spKind === "token" && req.method === "GET"))) {

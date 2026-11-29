@@ -286,3 +286,27 @@ and the gate talks to Ollama on the laptop itself.
   The pages need this version of the gate: an older gate makes them say it
   "needs its update".
 - Logs: `journalctl -u local-ai-gate`.
+
+## The Bitaxe
+
+Rosin can watch and run Sheamus's Bitaxe (AxeOS). AxeOS only answers requests from its own home network, so the
+gate does the talking: the laptop has to be on the same Wi-Fi or LAN as the miner. Set it up from the app, ⋯ → ⛏ Mining
+(the miner's address is on its screen). The gate checks the miner every 5 seconds and keeps the last 2 hours of
+hashrate and temperature.
+
+- `GET /api/miner?since=N&hist=1`: the numbers (no wallet, Wi-Fi name or MAC), the miner's own clock and voltage
+  options within the caps, and alerts newer than `N`.
+- `POST /api/miner/setup`: the address (private addresses only), the caps and the switches.
+- `POST /api/miner/do`: pause, resume, restart (at most every 5 minutes), say hi, clear the block banner, fan, tune
+  (only the miner's own options, never above 600 MHz / 1250 mV unless the caps are raised, hard limits 650 / 1300,
+  one change every 2 minutes, one option step at a time for Rosin, no raising while it runs hot) and undo. A tune that
+  makes it run hot within 10 minutes is put back by itself. With "Rosin may run the miner" off, Rosin's calls are
+  refused. Nothing here touches the pool, the wallet, Wi-Fi or firmware.
+
+Alerts: block found, new best share, back online / offline, running hot (chip or VR), overheat protection, a power
+fault, rejected shares (3 or more and 10% in 5 minutes), hashrate under half of what it should be for 2 minutes, and
+pause/resume/restart. They flash the Rosin window, its stream window and the overlay at `/rosin/mining/` (an OBS
+Browser source; its link carries the laptop key, so never show the link on stream). With "Bitaxe screen says hi" on,
+the bad ones and a block also make the miner say hi on its own screen, at most once a minute.
+
+The settings are saved as `miner.json` in the state folder.
