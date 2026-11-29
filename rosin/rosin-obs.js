@@ -41,11 +41,15 @@
       me.ws.send(JSON.stringify({ op: 6, d: { requestType: type, requestId: id, requestData: data } }));
     });
   }
+  let readN = 0;
   async function readObs() {
+    const n = ++readN;
     const s = await request("GetSceneList");
-    me.scene = s.currentProgramSceneName || s.currentProgramSceneUuid || "";
-    me.scenes = (s.scenes || []).slice().sort((a, b) => (b.sceneIndex ?? 0) - (a.sceneIndex ?? 0)).map((x) => x.sceneName);   // as OBS lists them
-    me.items = me.scene ? await itemsOf(me.scene) : [];
+    const scene = s.currentProgramSceneName || "";
+    const scenes = (s.scenes || []).slice().sort((a, b) => (b.sceneIndex ?? 0) - (a.sceneIndex ?? 0)).map((x) => x.sceneName);   // as OBS lists them
+    const items = scene ? await itemsOf(scene) : [];
+    if (n !== readN) return;   // a newer read is on its way: keep only the newest
+    Object.assign(me, { scene, scenes, items });
     sendStatus();
     draw();
   }
@@ -102,38 +106,37 @@
   // ---------- carrying the other devices' commands (through the laptop's gate) ----------
   let bridging = false;
   const statusNow = () => ({ scene: me.scene, scenes: me.scenes, sources: me.items.map((i) => i.name), off: me.items.filter((i) => !i.on).map((i) => i.name) });
-  let pushed = 0, wake = null, inflight = null;
-  // Something changed in OBS: cut the waiting check short, so the other devices see it now.
-  function sendStatus() { pushed = Date.now(); if (inflight) inflight.abort("status"); wake?.(); }
+  let inflight = null, reportTimer = null;
+  // Something changed in OBS: tell the laptop now with a quick report, so the other devices see it at once.
+  function sendStatus() {
+    if (!bridging) return;
+    clearTimeout(reportTimer);
+    reportTimer = setTimeout(() => {
+      fetch(GATE + "/api/stage/pull", H.gopts({ method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ page: "obs", report: true, status: statusNow() }), signal: H.timeout(15 * SEC) })).catch(() => {});
+    }, 100);
+  }
   async function bridge() {
     if (bridging) return;
     bridging = true;
     let since = 0, first = true, fails = 0;
-    const nap = (ms) => new Promise((r) => { const t = setTimeout(r, ms); wake = () => { clearTimeout(t); r(); }; });
+    const nap = (ms) => new Promise((r) => setTimeout(r, ms));
     while (me.ready && cfg.on()) {
       try {
         const ctl = inflight = new AbortController();
-        const short = Date.now() - pushed < 2 * SEC;   // something changed: tell the gate now, then wait again
         const r = await fetch(GATE + "/api/stage/pull", H.gopts({ method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ page: "obs", since, first, wait: first || short ? 0 : 25, status: statusNow() }), signal: AbortSignal.any ? AbortSignal.any([ctl.signal, H.timeout(40 * SEC)]) : ctl.signal }));
+          body: JSON.stringify({ page: "obs", since, first, wait: first ? 0 : 25, status: statusNow() }), signal: AbortSignal.any ? AbortSignal.any([ctl.signal, H.timeout(40 * SEC)]) : ctl.signal }));
         if (r.status === 404 || r.status === 400) { remoteNote = "The laptop's gate needs its update for OBS (tavernworks.dev/local-ai/#obs)."; await nap(60 * SEC); continue; }
         if (r.status === 401) { await nap(60 * SEC); continue; }   // no laptop key on this device: OBS still works here
         if (!r.ok) throw new Error("gate " + r.status);
         const j = await r.json();
-        fails = 0; remoteNote = "";
+        inflight = null; fails = 0; remoteNote = "";
         for (const c of j.cmds || []) { since = Math.max(since, Number(c.id) || 0); await doHere(c.action, c.value, c.scene).catch(() => {}); }
         if (first) since = Number(j.rev) || 0;
         first = false;
-        inflight = null;
-        if (short) await nap(1000);
-      } catch {
-        const ours = inflight?.signal.reason === "status";
-        inflight = null;
-        if (ours) continue;
-        fails++; await nap(Math.min(30, 2 + fails * 3) * SEC);
-      }
+      } catch { inflight = null; if (me.ready) { fails++; await nap(Math.min(30, 2 + fails * 3) * SEC); } }
     }
-    bridging = false; wake = null;
+    bridging = false;
   }
 
   // ---------- doing it ----------
@@ -148,7 +151,7 @@
       const s = pick(me.scenes, value);
       if (!s) throw new Error(`OBS has no scene called ${value}. Scenes: ${me.scenes.join(", ") || "none"}.`);
       await request("SetCurrentProgramScene", { sceneName: s });
-      me.scene = s; reread();
+      reread();   // the scene and its sources are read together, so nothing shows one without the other
       return `Switched OBS to ${s}.`;
     }
     if (action === "source_on" || action === "source_off") {

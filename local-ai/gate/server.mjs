@@ -2056,8 +2056,9 @@ async function stagePull(req, res, origin, byKey) {
   if (!wasLive) bump();   // the pages' devices hear that it's open now
   const since = Math.floor(Number(b.since) || 0), wait = Math.min(25, Math.max(0, Number(b.wait) || 0));
   const mine = () => stage.cmds.filter((c) => c.id > since && (c.page === page || c.page === "all") && Date.now() - c.at < 30000);
-  // A page that's just opened starts from now: it never replays commands sent before it was there.
-  if (b.first === true) return send(res, 200, { rev: stage.rev, cmds: [] }, origin);
+  // A page that's just opened starts from now: it never replays commands sent before it was there. A report only says
+  // how the page looks now (OBS after a scene change), without waiting or taking commands.
+  if (b.first === true || b.report === true) return send(res, 200, { rev: stage.rev, cmds: [] }, origin);
   if (!mine().length && wait) {
     await new Promise((done) => {
       const t = setTimeout(() => { stage.waiters.delete(w); done(); }, wait * 1000);
