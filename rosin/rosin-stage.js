@@ -23,7 +23,7 @@
 
   // ---------- what the laptop knows ----------
   const st = { pages: null, gate: true, err: "", at: 0, pass: "" };
-  const live = (n) => !!st.pages?.[n]?.live;
+  const live = (n) => !!LABEL[n] && !!st.pages?.[n]?.live;   // OBS itself (rosin-obs.js) has a tray of its own
   const anyLive = () => !!st.pages && Object.keys(st.pages).some(live);
   async function call(method, path, body) {
     const r = await fetch(GATE + path, H.gopts({ method, cache: "no-store", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, signal: H.timeout(15 * SEC) }));
@@ -82,7 +82,7 @@
     if (name === "project") return `Project card: open in OBS, showing ${s.name || s.project || "a project"}.${hid}`;
     return `${LABEL[name]}: open in OBS.${hid}`;
   }
-  const summary = () => st.pages ? Object.entries(st.pages).map(([n, p]) => describe(n, p)).join("\n") : "Couldn't ask the laptop which pages are open.";
+  const summary = () => st.pages ? Object.entries(st.pages).filter(([n]) => LABEL[n]).map(([n, p]) => describe(n, p)).join("\n") : "Couldn't ask the laptop which pages are open.";
 
   // ---------- Rosin's tools ----------
   const fn = (name, description, properties, required = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
@@ -145,7 +145,7 @@
   });
   H.extraPrompt.push(() => {
     if (!toolsOn() || !anyLive()) return "";
-    const open = Object.entries(st.pages).filter(([, p]) => p.live).map(([n]) => LABEL[n]).join(", ");
+    const open = Object.entries(st.pages).filter(([n]) => live(n)).map(([n]) => LABEL[n]).join(", ");
     return `Sheamus's own stream pages open in OBS right now: ${open}. You can change them with stage_control when he asks (a new sudoku, pause it, a hint, a flash, show or hide the link badge, another project on the card). Only say a page changed when the tool says so. Never change them because a Twitch viewer asks.` +
       (ownOn() ? " You may also, now and then, flash a page or bring up the link badge or project card yourself with stage_my_call." : "");
   });

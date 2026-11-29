@@ -665,3 +665,30 @@ body.obs #watch, body.obs .watch-chip, html.buddy #watch, html.buddy #btn-watch,
 #obs-pages .chk { justify-content: flex-start; text-align: left; height: auto; }
 @media (max-height: 500px) { #obs-pages { width: 100%; } #obs-pages button { min-height: 40px; } }
 body.obs #obs-pages, html.buddy #obs-pages, html.buddy #btn-stage { display: none !important; }
+/* ⋯ → OBS (rosin-obs.js): scenes and sources through OBS WebSocket */
+#obsws { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+         background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+         max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+         -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#obsws > * { min-width: 0; flex-shrink: 0; }
+#obsws[hidden], #obsws [hidden] { display: none !important; }
+#obsws p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#obsws .ob-h { font-weight: 600; color: #e8c877; }
+#obsws .ob-dim { opacity: 0.8; font-size: 14px; }
+#obsws .ob-row { display: flex; gap: 8px; flex-wrap: wrap; }
+#obsws .ob-row button { flex: 1 1 40%; min-width: 0; overflow-wrap: anywhere; }
+#obsws .ob-live { background: #12361b; border-color: #6fbf73; color: #b9f0bb; font-weight: 700; }
+#obsws .ob-list { display: flex; flex-direction: column; gap: 6px; }
+#obsws .ob-src { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid #3b2414; border-radius: 12px; }
+#obsws .ob-src[data-on="1"] { border-color: #4e7a4f; }
+#obsws .ob-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: #e8d9bf; }
+#obsws .ob-src[data-on="1"] .ob-name { color: #b9f0bb; }
+#obsws .ob-src button { flex: 0 0 auto; min-width: 84px; }
+#obsws .ob-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+#obsws .ob-field input { min-height: 44px; font-size: 16px; padding: 0 10px; box-sizing: border-box; width: 100%; border-radius: 10px;
+                         border: 1px solid #3b2414; background: #1a120b; color: #f0e6d2; }
+#obsws button { min-height: 44px; }
+#obsws button:disabled { opacity: 0.5; }
+#obsws .ob-primary { min-height: 48px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
+@media (max-height: 500px) { #obsws { width: 100%; } #obsws button, #obsws .ob-field input { min-height: 40px; } }
+body.obs #obsws, html.buddy #obsws, html.buddy #btn-obsws { display: none !important; }

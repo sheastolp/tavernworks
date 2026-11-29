@@ -207,6 +207,16 @@ OBS pages don't carry the laptop key. They use a stage pass (`POST /api/stage/pa
 drops the old), sent as `X-Stage-Pass`, which can only pull commands and report status. It's kept in `links.json` in the
 state folder. No OBS WebSocket.
 
+## OBS scenes and sources (OBS WebSocket)
+
+`rosin/rosin-obs.js` switches OBS scenes and shows or hides sources through OBS WebSocket 5 (`ws://127.0.0.1:4455`). The
+Rosin page on the PC that runs OBS connects to it from ⋯ → OBS; the OBS password is kept only in that browser's
+localStorage (`rosin.web.obs.pass`, not a synced key) and never goes to the gate. That page also long-polls
+`POST /api/stage/pull` as page `obs`, with the laptop key only (a stage pass is refused), reporting `{ scene, scenes,
+sources, off }`, and does the commands other devices queue with `POST /api/stage/do`: `{ page: "obs", action: "scene" |
+"source_on" | "source_off", value, scene }`. "all" never reaches it. It only uses GetSceneList, GetSceneItemList,
+SetCurrentProgramScene and SetSceneItemEnabled.
+
 ## Discord
 
 Rosin can be a member of Sheamus's Discord servers. The bot runs inside the gate, so it's there whenever the laptop is

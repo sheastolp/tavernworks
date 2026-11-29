@@ -439,7 +439,7 @@
       // made for that (idleOk: Rosin changing the music on its own).
       // Sheamus's own lines in his Twitch chat (Twitch marks them as the broadcaster's) may run the music tools and change
       // his own stream pages, nothing else.
-      const ownerOk = ctx.owner && /^(?:spotify|stage)_/.test(call.function?.name || "");
+      const ownerOk = ctx.owner && /^(?:spotify|stage|obs)_/.test(call.function?.name || "");
       if ((ctx.idle && !extra.idleOk) || (ctx.fromChat && !ownerOk) || !liveExtras().includes(extra)) return "Error: that isn't available right now. Don't try it again in this reply.";
       try { return String(await extra.run(args, signal, ctx)); }
       catch (e) { if (e.name === "AbortError") throw e; return `Error: ${e.message}. Tell them plainly what didn't work.`; }

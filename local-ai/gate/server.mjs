@@ -145,8 +145,9 @@ const GOOGLE_TOOL_NAMES = new Set(["gmail_search", "gmail_read", "email_write", 
 // passes their descriptions on, so the model can ask for them. (Before this they were dropped, and Rosin could only pretend.)
 // Rosin's stage tools (rosin/rosin-stage.js) run in the page too: they change Sheamus's own pages in OBS through /api/stage.
 const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_control", "spotify_search", "spotify_status", "spotify_my_call", "spotify_device",
-  "stage_pages", "stage_control", "stage_my_call"]);
-const PAGE_TOOLS = ["spotify", "stage"];   // told to the pages in /health, so they know these reach the model
+  "stage_pages", "stage_control", "stage_my_call", "obs_scenes", "obs_control"]);
+// Rosin's OBS tools (rosin/rosin-obs.js): scenes and sources through OBS WebSocket, run by the page on the PC with OBS.
+const PAGE_TOOLS = ["spotify", "stage", "obs"];   // told to the pages in /health, so they know these reach the model
 function pickTools(asked) {
   const names = asked.map((t) => String(t?.function?.name || ""));
   const out = WEB_TOOLS.filter((t) => names.includes(t.function.name));
@@ -2006,6 +2007,9 @@ const STAGE_PAGES = {
   sudoku: { label: "Sudoku", actions: [...STAGE_COMMON, "new", "pause", "resume", "hint", "clearnotes", "level", "variant"] },
   link: { label: "Link badge", actions: STAGE_COMMON },
   project: { label: "Project card", actions: [...STAGE_COMMON, "project"] },
+  // OBS itself, through OBS WebSocket: Rosin's page on the PC that runs OBS connects to it there (the password stays on
+  // that PC) and takes these commands for the other devices. Only with the laptop key, never "all".
+  obs: { label: "OBS", actions: ["scene", "source_on", "source_off"], keyOnly: true },
 };
 const STAGE_LIVE_MS = 45000;
 const STAGE_PER_IP = { n: 900, ms: 10 * 60 * 1000 };
@@ -2030,6 +2034,7 @@ function stageStatus(v) {
     if (typeof x === "number" && Number.isFinite(x)) out[k] = x;
     else if (typeof x === "boolean") out[k] = x;
     else if (typeof x === "string") out[k] = x.replace(/[\u0000-\u001f]/g, " ").slice(0, 80);
+    else if (Array.isArray(x)) out[k] = x.slice(0, 60).map((y) => String(y).replace(/[\u0000-\u001f]/g, " ").slice(0, 80));   // OBS's scene and source names
   }
   return out;
 }
@@ -2041,10 +2046,11 @@ function stageShared() {
   }
   return { pages, hasPass: !!links.stage?.pass, persist: persists() };
 }
-async function stagePull(req, res, origin) {
+async function stagePull(req, res, origin, byKey) {
   const b = await readJson(req);
   const page = String(b.page || "");
   if (!STAGE_PAGES[page]) throw fail(400, "Which page?");
+  if (STAGE_PAGES[page].keyOnly && !byKey) throw fail(401, "That needs the laptop key.");
   const wasLive = stage.pages[page] && Date.now() - stage.pages[page].at < STAGE_LIVE_MS;
   stage.pages[page] = { at: Date.now(), status: stageStatus(b.status) };
   if (!wasLive) bump();   // the pages' devices hear that it's open now
@@ -2064,18 +2070,19 @@ async function stagePull(req, res, origin) {
     if (!stage.pages[page]) return send(res, 200, { rev: stage.rev, cmds: [] }, origin);
     stage.pages[page].at = Date.now();
   }
-  return send(res, 200, { rev: stage.rev, cmds: mine().map(({ id, page: p, action, value, seconds }) => ({ id, page: p, action, value, seconds })) }, origin);
+  return send(res, 200, { rev: stage.rev, cmds: mine().map(({ id, page: p, action, value, scene, seconds }) => ({ id, page: p, action, value, ...(scene ? { scene } : {}), seconds })) }, origin);
 }
 function stageDo(b) {
   const page = String(b.page || ""), action = String(b.action || "");
-  const names = page === "all" ? Object.keys(STAGE_PAGES) : [page];
+  const names = page === "all" ? Object.keys(STAGE_PAGES).filter((n) => !STAGE_PAGES[n].keyOnly) : [page];
   if (page !== "all" && !STAGE_PAGES[page]) throw fail(400, "There's no page called " + page.slice(0, 30) + ".");
   if (page === "all" ? !STAGE_COMMON.includes(action) : !STAGE_PAGES[page].actions.includes(action)) throw fail(400, `The ${STAGE_PAGES[page]?.label || "pages"} can't do "${action.slice(0, 30)}".`);
   const now = Date.now(), live = names.filter((n) => stage.pages[n] && now - stage.pages[n].at < STAGE_LIVE_MS);
   if (!live.length) return { ok: false, live: [], error: page === "all" ? "None of your pages is open in OBS right now." : `The ${STAGE_PAGES[page].label} isn't open in OBS right now.` };
-  const value = b.value == null ? "" : String(b.value).replace(/[\u0000-\u001f]/g, " ").slice(0, 40);
+  const clean = (v, n) => v == null ? "" : String(v).replace(/[\u0000-\u001f]/g, " ").slice(0, n);
+  const value = clean(b.value, page === "obs" ? 80 : 40), scene = page === "obs" ? clean(b.scene, 80) : "";
   const seconds = Math.min(600, Math.max(0, Number(b.seconds) || 0));
-  const cmd = { id: ++stage.rev, page, action, value, seconds, at: now, by: String(b.by || "").slice(0, 40) };
+  const cmd = { id: ++stage.rev, page, action, value, scene, seconds, at: now, by: String(b.by || "").slice(0, 40) };
   stage.cmds.push(cmd);
   stage.cmds = stage.cmds.filter((c) => now - c.at < 60000).slice(-40);
   for (const w of stage.waiters) { stage.waiters.delete(w); try { w(); } catch {} }
@@ -2950,7 +2957,7 @@ const server = http.createServer(async (req, res) => {
         if (req.headers["x-stage-pass"]) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
         return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → Pages.", locked: true }, origin);
       }
-      return await stagePull(req, res, origin);
+      return await stagePull(req, res, origin, !!(KEY_HASH && keyOk(req)));
     }
     // Everything past here needs the key.
     if (!KEY_HASH) return send(res, 503, { error: "The laptop's gate has no key set up yet, so it's closed. See the gate's README to add one.", locked: true }, origin);
