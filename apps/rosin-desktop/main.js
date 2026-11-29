@@ -493,17 +493,17 @@ app.whenReady().then(() => {
   loadSettings();
 
   // Only tavernworks.dev gets the microphone (for talking to Rosin) and this PC's own network, for OBS WebSocket at
-  // ws://127.0.0.1:4455 (⋯ → OBS). Nothing else is granted.
+  // ws://127.0.0.1:4455 (⋯ → OBS), and writing (not reading) the clipboard for copy buttons. Nothing else is granted.
   const ses = session.fromPartition("persist:rosin");
   const LOCAL_NET = new Set(["local-network-access", "local-network", "loopback-network"]);
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     const rosin = isRosinUrl(details.requestingUrl || wc.getURL());
-    if (LOCAL_NET.has(permission)) return cb(rosin);
+    if (LOCAL_NET.has(permission) || permission === "clipboard-sanitized-write") return cb(rosin);   // copy buttons (write only, never read)
     const ok = rosin && (permission === "media" || permission === "speaker-selection");
     cb(ok && (!details.mediaTypes || details.mediaTypes.every((t) => t === "audio")));
   });
   ses.setPermissionCheckHandler((wc, permission, origin) =>
-    (permission === "media" || permission === "speaker-selection" || LOCAL_NET.has(permission)) && isRosinUrl(origin));
+    (permission === "media" || permission === "speaker-selection" || permission === "clipboard-sanitized-write" || LOCAL_NET.has(permission)) && isRosinUrl(origin));
   // ⋯ → Watch → "Share the game window": Rosin's page asks to see one window, and Sheamus picks which in a big,
   // touch-friendly list (picker.html). Nothing is shared until he taps one; only tavernworks.dev can ask.
   ses.setDisplayMediaRequestHandler((request, callback) => {

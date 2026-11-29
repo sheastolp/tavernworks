@@ -167,6 +167,22 @@
   const later = (ms, fn) => { if (KA) return KA.after(ms, fn); const t = setTimeout(fn, ms); return () => clearTimeout(t); };
   KA?.hold("rosin");      // so Chrome doesn't freeze or discard the tab while Rosin's open
   const gopts = (o = {}) => (window.GateKey ? window.GateKey.opts(o) : o);
+  // Copy a bit of text from a button tap. The Windows app (Electron) turns down the newer clipboard call, so the old way
+  // goes first: a hidden text box, selected and copied while the tap still counts. Resolves true when it copied.
+  async function copyText(text) {
+    text = String(text ?? "");
+    const box = document.createElement("textarea");
+    box.value = text; box.setAttribute("readonly", ""); box.setAttribute("aria-hidden", "true");
+    box.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;";
+    const was = document.activeElement;
+    document.body.append(box);
+    let ok = false;
+    try { box.focus({ preventScroll: true }); box.select(); box.setSelectionRange(0, text.length); ok = document.execCommand("copy"); } catch {}
+    box.remove();
+    try { was?.focus?.({ preventScroll: true }); } catch {}
+    if (ok) return true;
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  }
   const LOCKED_MSG = "Rosin only talks on Sheamus's devices. Enter the laptop key under ⋯.";
   const timeout = (ms) => { if (AbortSignal.timeout) return AbortSignal.timeout(ms); const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
   let history = store.get("history", []);
@@ -1781,6 +1797,7 @@
     videoSpec: null, tap: null,
     extraTools, extraPrompt, extraContext, instant, instantTest, answerGuards, noTools: () => noTools, history: () => history,
     gateHas: (kind) => gateTools.includes(kind),
+    copy: copyText,
   };
   window.RosinBrain = { say: (t) => { unlock(); ask(t); }, resend: () => { unlock(); return resend(); }, micStart, micStop, stop, ask, chatterNow, settings: S, _hooks: hooks,
     // The apps can switch this as they go, e.g. "android-widget" while a reply is for the home screen widget.

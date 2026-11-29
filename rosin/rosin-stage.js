@@ -189,6 +189,7 @@
   H.quick.append(openBtn);
   function openPanel(open) {
     panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open));
+    if (!open) setText(false);   // the links with the pass never stay out on screen
     if (open) for (const n of controls.querySelectorAll(".tray")) {   // one tray at a time keeps a phone screen usable
       if (n === panel || n.id === "more" || n.hidden) continue;
       n.hidden = true; document.querySelectorAll(`[aria-controls="${n.id}"]`).forEach((b) => b.setAttribute("aria-expanded", "false"));
@@ -215,9 +216,27 @@
   const copyProj = el("button", "", "Copy project card link"); copyProj.type = "button";
   linkRow.append(copyLink, copyProj);
   const passP = el("p", "st-dim st-pass"), noteP = el("p", "st-dim"); noteP.setAttribute("aria-live", "polite");
+  // The same three as plain text, to select by hand. Hidden until asked for, since they hold the pass.
+  const showText = el("button", "st-show", "Show them as text"); showText.type = "button"; showText.setAttribute("aria-expanded", "false");
+  const textBox = el("div", "st-text"); textBox.hidden = true;
+  const textNote = el("p", "st-dim", "Tap one to select it. These hold your pass: keep them off stream and out of screenshots.");
+  const fields = [["The ending", () => "#stage=" + st.pass], ["Link badge link", () => `${SITE}${LINKS.link}?hide=1#stage=${st.pass}`], ["Project card link", () => `${SITE}${LINKS.project}?hide=1#stage=${st.pass}`]]
+    .map(([label, value]) => {
+      const box = Object.assign(document.createElement("textarea"), { readOnly: true, rows: 2, spellcheck: false });
+      box.setAttribute("autocapitalize", "off"); box.setAttribute("aria-label", label);
+      box.addEventListener("focus", () => box.select());
+      box.addEventListener("click", () => box.select());
+      const l = el("label", "st-field"); l.append(el("span", "", label), box);
+      textBox.append(l);
+      return { box, value };
+    });
+  textBox.prepend(textNote);
+  const fillText = () => { for (const f of fields) { const v = textBox.hidden || !st.pass ? "" : f.value(); if (f.box.value !== v) f.box.value = v; } };   // unchanged text keeps a selection
+  const setText = (open) => { textBox.hidden = !open; showText.textContent = open ? "Hide the text" : "Show them as text"; showText.setAttribute("aria-expanded", String(open)); fillText(); H.fit(); };
+  showText.addEventListener("click", () => setText(textBox.hidden));
   const renewBtn = el("button", "", "Make a new pass"); renewBtn.type = "button";
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
-  panel.append(head, nowP, list, ownChk, setupH, setupP, copyEnd, linkRow, passP, noteP, renewBtn, closeBtn);
+  panel.append(head, nowP, list, ownChk, setupH, setupP, copyEnd, linkRow, showText, textBox, passP, noteP, renewBtn, closeBtn);
   closeBtn.addEventListener("click", () => { openPanel(false); openBtn.focus(); });
 
   async function loadPass(renew = false) {
@@ -227,8 +246,8 @@
   }
   async function copy(text, btn) {
     const was = btn.textContent;
-    try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
-    catch { try { window.prompt("Copy this:", text); } catch { noteP.textContent = "Couldn't copy here. Try it from a browser."; } }
+    if (await H.copy(text)) btn.textContent = "Copied";
+    else { btn.textContent = "Couldn't copy"; noteP.textContent = "This app wouldn't copy it. Tap Show them as text and select it there."; }
     setTimeout(() => { btn.textContent = was; }, 1800);
   }
   copyEnd.addEventListener("click", () => { if (st.pass) copy("#stage=" + st.pass, copyEnd); });
@@ -277,7 +296,8 @@
       list.append(card);
     }
     const ready = !!st.pass;
-    copyEnd.disabled = copyLink.disabled = copyProj.disabled = !ready;
+    copyEnd.disabled = copyLink.disabled = copyProj.disabled = showText.disabled = !ready;
+    fillText();
     passP.hidden = !ready;
     passP.textContent = ready ? "Your pass: #stage=" + "•".repeat(10) + st.pass.slice(-3) + (st.persist === false ? ". The laptop makes a new one when it restarts until its state folder is set up (tavernworks.dev/local-ai/#sync)." : "") : "";
     H.fit();
