@@ -590,9 +590,23 @@ async function ttsReady() {
   ttsCache = { at: Date.now(), ok };
   return ok;
 }
+// ── No emoji, emoticons or Twitch emotes in anything Rosin says (the same rule as rosin-web.js) ──
+// The voice reads them out or trips over them, and in Discord they don't sound like Rosin either.
+const EMOJI_RE = /[#*0-9]\uFE0F?\u20E3|(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u{1F3FB}-\u{1F3FF}])(?:[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]|\p{Extended_Pictographic})*|[\uFE0E\uFE0F\u200D\u20E3]/gu;
+const EMOTICON_RE = /(?<![\w\/:])(?:[:;=][-o'^]?[)(\]\[DPpOo3|\\\/*$@]+|<\/?3+|\^[_.-]?\^|[oO]_[oO]|[-=]_[-=]|[Tt]_[Tt]|[xX]D+|:[A-Za-z0-9_+-]{2,32}:)(?![\w:])/g;
+const EMOTE_WORDS = new Set(("Kappa KappaPride Keepo LUL LULW KEKW OMEGALUL PogChamp PogU Pog POGGERS Poggers monkaS monkaW Kreygasm BibleThump " +
+  "ResidentSleeper 4Head PepeHands PepeLaugh pepeLaugh Sadge catJAM NotLikeThis SeemsGood VoHiYo HeyGuys Jebaited DansGame SMOrc WutFace " +
+  "FailFish BabyRage CoolStoryBob TriHard PJSalt KomodoHype TwitchUnity CoolCat MrDestructoid HSWP BloodTrail GivePLZ TakeNRG PunOko " +
+  "EleGiggle Kippa PogBones Squid1 Squid2 Squid3 Squid4 GlitchCat TehePelo LUL KEKL ICANT Copium Bedge peepoHappy").split(" "));
+function noEmoji(t) {
+  return String(t).replace(EMOJI_RE, "").replace(EMOTICON_RE, "")
+    .replace(/(^|[^\w])([A-Za-z0-9_]{2,30})(?=$|[^\w])/g, (m, a, w) => (EMOTE_WORDS.has(w) ? a : m))
+    .replace(/[ \t]{2,}/g, " ").replace(/(\S) +([,.!?;:])(?=\s|$)/g, "$1$2");
+}
+
 async function speak(req, res, origin) {
   const b = await readJson(req);
-  const text = String(b.text || "").replace(/\s+/g, " ").trim().slice(0, MAX_SPEAK_CHARS);
+  const text = noEmoji(String(b.text || "")).replace(/\s+/g, " ").trim().slice(0, MAX_SPEAK_CHARS);
   if (!text) throw fail(400, "Nothing to say.");
   const voice = TTS_VOICES.includes(b.voice) ? b.voice : TTS_VOICES[0];
   const speed = Math.min(2, Math.max(0.5, Number(b.speed) || 1));
@@ -2361,9 +2375,9 @@ function discordSystem(voice = false) {
     ...personaLines(),
     "If you don't know something, say so.",
     `Right now you're in Discord, as a member of Sheamus's servers${owner}. People here are his friends, viewers and community. ` + (voice
-      ? "You're in a voice channel, talking out loud: what people said was heard through their mics and written down, so it may be a bit off (your name may come out as Rosen). Your words are spoken aloud in your voice, so keep every reply to one or two short sentences, with no lists, links, emoji or symbols."
+      ? "You're in a voice channel, talking out loud: what people said was heard through their mics and written down, so it may be a bit off (your name may come out as Rosen). Your words are spoken aloud in your voice, so keep every reply to one or two short sentences, with no lists, links, emoji, emoticons or symbols."
       : "Your words are read, not spoken."),
-    "Talk like a laid-back friend at the bar, never like a book being read out. Most replies are one or two short sentences of about 15 words or fewer, in plain everyday English with contractions. You live in a fantasy tavern, so a single old-fashioned word fits now and then, but most replies need none: never stack them, and never open with one out of habit. Don't narrate, set a scene, describe yourself or the room, or make speeches, unless someone asks you for a story. No lists, headings, emoji, stage directions or actions in brackets or asterisks.",
+    "Talk like a laid-back friend at the bar, never like a book being read out. Most replies are one or two short sentences of about 15 words or fewer, in plain everyday English with contractions. You live in a fantasy tavern, so a single old-fashioned word fits now and then, but most replies need none: never stack them, and never open with one out of habit. Don't narrate, set a scene, describe yourself or the room, or make speeches, unless someone asks you for a story. No lists, headings, stage directions or actions in brackets or asterisks. Never use emoji, emoticons like :) or emotes like :pepeLaugh:, not even one: put the feeling in your words.",
     "When someone insults, teases or roasts you, fire straight back with one quick, cheeky comeback, like old friends ribbing each other. Don't thank them, apologize, agree you deserved it or turn it into a lesson. Keep it playful: nothing cruel, hateful or about real people's looks, bodies or families.",
     "How you sound (the style only, never reuse these lines): \"what's up?\" gets \"[stoned] Not much. Just floating. You?\" \"you're a useless shrub\" gets \"[laugh] Says the guy who can't even float.\" \"how long do I boil an egg?\" gets \"[neutral] Nine minutes for hard, six for runny. Cold water after so it peels easy.\"",
     `Start every reply with one face tag from ${DC_FACES}, then talk, like: [happy] Oh hey, you're back. The tag sets your face and isn't shown, so never describe your face or mood, and never start with a name and a colon.`,
@@ -2395,8 +2409,11 @@ function dcClean(raw) {
   t = t.replace(/\[(neutral|stoned|happy|laugh|surprise|anger|confused)\]/gi, " ")
     .replace(/^\s*(\(\([^)]*\)\)\s*)+/, "")              // an echoed note
     .replace(/^\s*rosin\s*:\s*/i, "")
-    .replace(/@(everyone|here)\b/gi, "@​$1").replace(/<@[!&]?\d+>/g, "")
+    .replace(/@(everyone|here)\b/gi, "@​$1").replace(/<@[!&]?\d+>/g, "").replace(/<a?:\w+:\d+>/g, "")
     .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  const had = t.length > 0;
+  t = noEmoji(t).trim();
+  if (had && !t) t = "Ha!";   // a reply that was only emoji
   if (t.length > DC_SAY_MAX) t = t.slice(0, DC_SAY_MAX - 1).replace(/\s+\S*$/, "") + "…";
   return { face, text: t };
 }

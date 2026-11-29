@@ -257,7 +257,7 @@
       ...personaLines(),
       "If you don't know something, say so.",
       who,
-      "Your words are spoken aloud, so talk like a laid-back friend at the bar, never like a book being read out. Most replies are one or two short sentences of about 15 words or fewer, in plain everyday English with contractions. You live in a fantasy tavern, so a single old-fashioned word fits now and then, but most replies need none: never stack them, and never open with one out of habit. Don't narrate, set a scene, describe yourself or the room, or make speeches, unless someone asks you for a story. No lists, markdown, emoji, stage directions or actions in brackets or asterisks.",
+      "Your words are spoken aloud, so talk like a laid-back friend at the bar, never like a book being read out. Most replies are one or two short sentences of about 15 words or fewer, in plain everyday English with contractions. You live in a fantasy tavern, so a single old-fashioned word fits now and then, but most replies need none: never stack them, and never open with one out of habit. Don't narrate, set a scene, describe yourself or the room, or make speeches, unless someone asks you for a story. No lists, markdown, stage directions or actions in brackets or asterisks. Never use emoji, emoticons like :) or Twitch emotes like LUL or Kappa, not even one: your voice can't say them, so put the feeling in your words.",
       "When someone insults, teases or roasts you, fire straight back with one quick, cheeky comeback, like old friends ribbing each other. Don't thank them, apologize, agree you deserved it or turn it into a lesson. Keep it playful: nothing cruel, hateful or about real people's looks, bodies or families, and go easy on Twitch viewers.",
       "How you sound (the style only, never reuse these lines): \"what's up?\" gets \"[stoned] Not much. Just floating. You?\" \"you're a useless shrub\" gets \"[laugh] Says the guy who can't even float.\" \"how long do I boil an egg?\" gets \"[neutral] Nine minutes for hard, six for runny. Cold water after so it peels easy.\"",
       `Start every reply with one face tag from ${FACES}, then talk, like: [happy] Oh hey, you're back. The tag sets your face and isn't read out, so never describe your face or mood, and never start with a name and a colon.`,
@@ -537,7 +537,31 @@
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const noteHeads = [...Object.values(LENS).map((l) => l.split(",")[0].split(":")[0]), ...Object.values(MOODS), ON_CALL, "reply in one short sentence", "reply in \\d+ (?:or|to) \\d+ (?:short |fun )?sentences"];
   const NOTE_BITS = new RegExp(`\\s*[:;,]?\\s*(?:on (?:a|an|the|his|your) [^:\\n]{1,60}:\\s*)?(?:${noteHeads.map((h, i) => i >= noteHeads.length - 2 ? h : esc(h)).join("|")})(?:[,:][^\\n)]{0,120}?(?:something|private|sentences?|words)\\b)*\\s*\\)?\\)?`, "gi");
-  function tidy(t) {
+  // No emoji, emoticons or Twitch emotes in anything Rosin says or shows: the voice reads them out or trips over them.
+  // Twitch emotes are words (LUL, Kappa), so the common global ones are listed and the channel's own are learned from chat.
+  const EMOJI_RE = /[#*0-9]\uFE0F?\u20E3|(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u{1F3FB}-\u{1F3FF}])(?:[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]|\p{Extended_Pictographic})*|[\uFE0E\uFE0F\u200D\u20E3]/gu;
+  const EMOTICON_RE = /(?<![\w\/:])(?:[:;=][-o'^]?[)(\]\[DPpOo3|\\\/*$@]+|<\/?3+|\^[_.-]?\^|[oO]_[oO]|[-=]_[-=]|[Tt]_[Tt]|[xX]D+|:[A-Za-z0-9_+-]{2,32}:)(?![\w:])/g;
+  const EMOTE_WORDS = new Set(("Kappa KappaPride Keepo LUL LULW KEKW OMEGALUL PogChamp PogU Pog POGGERS Poggers monkaS monkaW Kreygasm BibleThump " +
+    "ResidentSleeper 4Head PepeHands PepeLaugh pepeLaugh Sadge catJAM NotLikeThis SeemsGood VoHiYo HeyGuys Jebaited DansGame SMOrc WutFace " +
+    "FailFish BabyRage CoolStoryBob TriHard PJSalt KomodoHype TwitchUnity CoolCat MrDestructoid HSWP BloodTrail GivePLZ TakeNRG PunOko " +
+    "EleGiggle Kippa PogBones Squid1 Squid2 Squid3 Squid4 GlitchCat TehePelo LUL KEKL ICANT Copium Bedge peepoHappy").split(" "));
+  const chatEmotes = new Set();   // this channel's emote names, from the emotes tag on Twitch chat lines
+  function learnEmotes(text, spec) {
+    if (!spec) return;
+    const chars = Array.from(text);
+    for (const part of spec.split("/")) for (const rng of (part.split(":")[1] || "").split(",")) {
+      const [a, b] = rng.split("-").map(Number); if (!(b >= a)) continue;
+      const w = chars.slice(a, b + 1).join("");
+      if (/^[A-Za-z0-9_]{3,30}$/.test(w) && /[A-Z0-9]/.test(w) && chatEmotes.size < 600) chatEmotes.add(w);
+    }
+  }
+  const dropEmoteWords = (t) => t.replace(/(^|[^\w])([A-Za-z0-9_]{2,30})(?=$|[^\w])/g, (m, a, w) => (EMOTE_WORDS.has(w) || chatEmotes.has(w) ? a : m));
+  function noEmoji(t) {
+    return dropEmoteWords(String(t).replace(EMOJI_RE, "").replace(EMOTICON_RE, ""))
+      .replace(/[ \t]{2,}/g, " ").replace(/(\S) +([,.!?;:])(?=\s|$)/g, "$1$2");
+  }
+  function tidy(t) { return noEmoji(tidyTags(t)); }
+  function tidyTags(t) {
     return t.replace(/\[\s*change\s*:[^\]]*(?:\]|$)/gi, "").replace(/\[\s*mod\s*:[^\]]*(?:\]|$)/gi, "").replace(/\[\s*ask\s+sheamus\s*(?:\]|$)/gi, "").replace(/\[\s*video\s*:[^\]]*(?:\]|$)/gi, "")
       // Labels small models sometimes echo from the app's length note ("Small talk:", "(real help)"): never shown or said.
       .replace(/[(\[*_]*\b(?:small[\s-]?talk|real[\s-]?help)\b(?:\s+mode)?[)\]*_]*\s*[:\-–—][*_]*\s*/gi, "")
@@ -546,7 +570,7 @@
       .replace(/\[([^\]\n]{0,30})\]/g, (m, w) => KNOWN.includes(w.trim().toLowerCase()) ? `[${w.trim().toLowerCase()}]` : "");
   }
   function forSpeech(text) {
-    return text.replace(/\[[^\]]*\]/g, " ").replace(/<[^>]+>/g, " ").replace(/https?:\/\/\S+/g, "a link")
+    return noEmoji(text.replace(/\[[^\]]*\]/g, " ").replace(/<[^>]+>/g, " ").replace(/https?:\/\/\S+/g, "a link"))
       .replace(/[*_#`~>|]+/g, "").replace(/\s+/g, " ").trim();
   }
   const say = { queue: [], playing: false, streamDone: true, onIdle: null, gen: 0, src: null };
@@ -1286,6 +1310,7 @@
           const tags = Object.fromEntries((m[1] || "").split(";").map((p) => { const i = p.indexOf("="); return [p.slice(0, i), p.slice(i + 1)]; }));
           const login = m[2].toLowerCase();
           let msg = m[3]; if (msg.startsWith("\u0001ACTION ")) msg = msg.slice(8).replace(/\u0001$/, "");
+          learnEmotes(msg, tags.emotes);   // so Rosin never says this channel's emotes back
           const badges = (tags.badges || "").split(",").map((b) => b.split("/")[0]);
           // Every line goes to rosin-initiative.js first (Auto-Mod, cheers, a bot thanking a follower), skipped or not.
           // A line Auto-Mod flags (detail.flagged) goes to Sheamus as a card and isn't answered.
@@ -1320,7 +1345,7 @@
           // A Twitch reply starts with "@whoever": that's in the reply tags, so it comes off the text.
           const replyTo = (tags["reply-parent-user-login"] || "").toLowerCase();
           if (replyTo) msg = msg.replace(new RegExp("^@" + replyTo + "\\s*", "i"), "") || msg;
-          const clean = msg.replace(/^!rosin\b\s*/i, "").replace(/@rosin\b/gi, "Rosin").replace(/\[[^\]]*\]|<[^>]*>/g, " ")
+          const clean = dropEmoteWords(msg.replace(EMOJI_RE, " ")).replace(/^!rosin\b\s*/i, "").replace(/@rosin\b/gi, "Rosin").replace(/\[[^\]]*\]|<[^>]*>/g, " ")
             .replace(/[\[\]<>{}]/g, "").replace(/(.)\1{5,}/g, "$1$1$1").replace(/\s+/g, " ").trim().slice(0, 200);
           if (clean.length < (chatMode() === "all" ? 1 : 2)) continue;
           const cl = { id: tags.id, login, user: tags["display-name"] || login, text: clean, t: Date.now(), at: Date.now(), badges, owner,

@@ -399,7 +399,7 @@
   H.quick.append(makeBtn);
 
   // What Rosin knows about videos. Fixed per setting, so the laptop's cache still holds.
-  H.extraPrompt?.push(() => H.onAir() ? "" : "To show a video, end your reply with [video: link], with the link exactly as it appeared in this turn's search or Drive results or in what the person said (a Drive file is [video: drive:FILE_ID]). The app plays it in a player, and only if the link really came from there, so never make one up: if you didn't find one, say so. When someone sends you a video, the app hands you frames from it and what's said in it. You can't make new videos with AI yet: that waits for the AI Pool split, and then 🪄 AI video under ⋯ will do it.");
+  H.extraPrompt?.push(() => H.onAir() ? "" : "To show a video, end your reply with [video: link], with the link exactly as it appeared in this turn's search or Drive results or in what the person said (a Drive file is [video: drive:FILE_ID]). The app plays it in a player, and only if the link really came from there, so never make one up: if you didn't find one, say so. When someone sends you a video, the app hands you frames from it and what's said in it. You can't make new videos with AI yet: that waits for the AI Pool split, and then the AI video option in the menu will do it.");
 
   B.video = { check, watch, describe, show, close: closeCard, startClip, stopClip, recording: () => !!rec, ready: videoReady, make };
 })();
