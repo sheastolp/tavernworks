@@ -309,9 +309,10 @@
     const norm = (s) => s.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").trim();
     return all.find((p) => norm(p.name) === norm(want)) || all.find((p) => norm(p.name).includes(norm(want))) || all.find((p) => norm(want).includes(norm(p.name)) && norm(p.name).length > 2) || null;
   }
+  const known = new Map();   // songs a search already named, so playing one by its uri still says its name
   async function find(query, kind) {
     kind = KINDS[kind] || "track";
-    if (/^spotify:(track|album|playlist|artist|episode):/.test(query)) return { kind: query.split(":")[1], uri: query, name: "", by: "" };
+    if (/^spotify:(track|album|playlist|artist|episode):/.test(query)) return known.get(query) || { kind: query.split(":")[1], uri: query, name: "", by: "" };
     if (kind === "playlist") {
       const mine = await myPlaylist(query).catch(() => null);
       if (mine) return { kind, uri: mine.uri, name: mine.name, by: "your playlist" };
@@ -425,6 +426,9 @@
   const fixTypos = (t) => t.split(" ").map((w) => w.length >= 4 && w.length <= 9 && !FIX.includes(w) ? FIX.find((f) => oneOff(w, f)) || w : w).join(" ");
   function parse(raw) { return parseOne(raw) || parseOne(fixTypos(String(raw).toLowerCase())); }
   function parseOne(raw) {
+    // A name in quotes is a song: play "Ninja Archer", play "Hurt" by Johnny Cash.
+    const qm = /^\s*(?:(?:hey|ok|okay|yo)\s+)?(?:rosin[,:]?\s+)?(?:(?:please|can you|could you|would you|will you|go ahead and)\s+)*(?:play|put on|throw on)\s+(?:the (?:song|track) )?["“”']([^"“”]{1,120}?)["“”'](\s+by\s+[^"“”]{2,60}?)?\s*[.!?…]*(?:\s*,?\s*(?:please|thanks|rosin))?\s*$/i.exec(String(raw));
+    if (qm) return { a: "play", q: (qm[1] + (qm[2] || "")).trim(), kind: "track" };
     let t = String(raw).toLowerCase().replace(/[“”"]/g, "").replace(/[.!?…]+$/g, "").replace(/\s+/g, " ").trim();
     t = t.replace(/^(?:hey |ok |okay |yo )?rosin[,:]?\s+/, "").replace(/^(?:please |can you |could you |would you |will you |go ahead and )+/, "").replace(/\s*(?:,?\s*please|,?\s*thanks|,?\s*rosin)$/, "").trim();
     let m;
@@ -457,6 +461,8 @@
     if ((m = /^(?:play|put on|throw on) (.{2,120}?) on spotify$/.exec(t))) return { a: "play", q: m[1], kind: "track" };
     if ((m = /^(?:play|put on|throw on) (?!a |an |with |me |us |along|around|nice|dead|it |some music$)(.{2,80}? by .{2,60})$/.exec(t))) return { a: "play", q: m[1], kind: "track" };
     if ((m = /^(?:play|put on|throw on) (?:some|more) (?!music$|songs$|tunes$)(.{2,60})$/.exec(t))) return { a: "playSome", q: m[1] };
+    // "play Ninja Archer": played only if Spotify has a song by exactly that name (else Rosin answers: "play a game").
+    if ((m = /^(?:play|put on|throw on) (?!a |an |the game|with |me |us |along|around|nice|dead|it$|it |that$|this$|something|anything|games?\b|chess|cards|music$|some music$)(.{2,80})$/.exec(t))) return { a: "playMaybe", q: m[1] };
     return null;
   }
   async function playSome(q) {   // "play some Drake": the artist if Spotify knows one by that name, else a playlist for it
@@ -470,10 +476,17 @@
     const c = parse(text);
     if (!c) return null;
     if (!connected()) {
-      if (c.onlyIfPlaying || c.a === "play" || c.a === "playSome" || c.a === "move") return null;   // could be about anything else; Rosin answers
+      if (c.onlyIfPlaying || c.a === "play" || c.a === "playSome" || c.a === "playMaybe" || c.a === "move") return null;   // could be about anything else; Rosin answers
       return { reply: "[confused] Spotify isn't connected on this device yet. Open 🎵 Music under ⋯ to connect it.", bad: true };
     }
     if (c.onlyIfPlaying) { await refreshState(); if (!state?.is_playing) return null; }
+    if (c.a === "playMaybe") {
+      const n = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+      const hit = (await search(c.q, "track", 5).catch(() => [])).find((h) => n(h.name) === n(c.q) || n(h.name + h.by) === n(c.q) || n(h.name + "by" + h.by) === n(c.q));
+      if (!hit) return null;
+      known.set(hit.uri, hit); if (known.size > 50) known.delete(known.keys().next().value);
+      c.a = "play"; c.q = hit.uri; c.kind = "track";
+    }
     R.status("Spotify…");
     let line;
     try {
@@ -485,7 +498,8 @@
     return { reply: `[${FACE[c.a] || "happy"}] ${line}`, status: "♪ " + line };
   });
 
-  H.instantTest?.push((text) => connected() && !!parse(text));
+  // (Twitch chat takes only plain commands at once: a bare "play X" there goes to Rosin, who has the tools.)
+  H.instantTest?.push((text) => { const c = connected() && parse(text); return !!c && c.a !== "playMaybe"; });
 
   // A music request that went to Rosin's thinking (not a quick command): Rosin only says it changed the music when a
   // spotify_ tool did it this turn and Spotify said yes. Otherwise it says so plainly instead of pretending.
