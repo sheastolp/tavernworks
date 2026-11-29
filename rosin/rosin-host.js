@@ -188,7 +188,7 @@
 
   // ---------- the chip and ⋯ → Host ----------
   const status = document.getElementById("status"), controls = document.getElementById("controls");
-  const chip = el("button", "solo-chip host-chip", "Rosin's the host"); chip.type = "button"; chip.hidden = true;
+  const chip = el("button", "host-chip", "Rosin's the host"); chip.type = "button"; chip.hidden = true;
   chip.setAttribute("aria-controls", "host"); chip.setAttribute("aria-expanded", "false");
   status.parentNode.insertBefore(chip, status.nextSibling);
   const panel = el("div", "tray"); panel.id = "host"; panel.hidden = true; panel.setAttribute("aria-label", "Main host");

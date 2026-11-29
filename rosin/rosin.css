@@ -541,9 +541,9 @@ body.mirror.mirror-green #embers { display: none; }
 #more .sync-ver[data-ok="0"] { color: #f0b46c; opacity: 1; }
 
 /* Solo host (rosin-solo.js): the chip shows while Rosin hosts on its own; ⋯ → Solo host has the rest; the card says what he missed. */
-#controls .solo-chip { align-self: center; min-height: 36px; padding: 4px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
+#controls .solo-chip, #controls .host-chip { align-self: center; min-height: 36px; padding: 4px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
   background: rgba(40, 20, 6, 0.92); border: 1px solid #e0884a; color: #ffcf9a; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#controls .solo-chip[hidden] { display: none; }
+#controls .solo-chip[hidden], #controls .host-chip[hidden] { display: none; }
 #solo { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
         background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
         max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
