@@ -52,6 +52,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_solo_page.js
+      - name: Song changes have no time holds
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_music_page.js
       - name: Gate passes Rosin's Spotify tools to the model
         if: always()
         working-directory: .github/rosin-tests

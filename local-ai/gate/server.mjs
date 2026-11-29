@@ -2894,7 +2894,9 @@ const server = http.createServer(async (req, res) => {
     }
     const spKind = /^\/api\/spotify\/(token|link|unlink)$/.exec(url.pathname)?.[1];
     if (spKind && (req.method === "POST" || (spKind === "token" && req.method === "GET"))) {
-      if (!allowed("sync:" + clientIp(req), SYNC_PER_IP)) return send(res, 429, { error: "Too many Spotify requests. Wait a few minutes." }, origin);
+      // The token hand-out has no wait (no time holds on songs; it's behind the key and the laptop caches the token).
+      // Linking and unlinking are taps in ⋯, so they keep the usual limit.
+      if (spKind !== "token" && !allowed("sync:" + clientIp(req), SYNC_PER_IP)) return send(res, 429, { error: "Too many Spotify requests. Wait a few minutes." }, origin);
       return send(res, 200, await spotifyRoute(spKind, req), origin);
     }
     if (req.method === "POST" && url.pathname === "/api/chat") {

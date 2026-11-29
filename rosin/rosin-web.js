@@ -656,7 +656,7 @@
         return true;
       }
     }
-    if (busy) { if (opts.fromChat || idle) return false; stop(); }
+    if (busy) { if ((opts.fromChat && !opts.now) || idle) return false; stop(); }   // now: his music ask from chat cuts in
     if (idle && (!online || locked || !S.model)) return false;
     if (!idle) {
       heardFrom(); if (!opts.fromChat) nudgeMood(moodFromWords(text), 0.25);
@@ -1296,9 +1296,13 @@
           const owner = (badges.includes("broadcaster") || login === String(S.channel || "").toLowerCase()) && !extraBots.has(login);
           if (owner) {
             const said = msg.replace(/^[!@]rosin\b[,:]?\s*/i, "rosin ").trim();
-            const toRosin = /^rosin\b/i.test(said) || /\b(song|songs|track|music|spotify|playlist|album|queue)\b/i.test(said);
-            if (toRosin && instantTest.some((f) => { try { return f(said); } catch { return false; } })) {
-              ask(said, { fromChat: true, owner: true, who: (S.name || seen.user) + " (Twitch)" });
+            const musicy = /\b(song|songs|track|music|spotify|playlist|album|queue)\b/i.test(said);
+            const toRosin = /^rosin\b/i.test(said) || musicy;
+            // Any music ask he puts to Rosin ("rosin put on something chill") skips chat's usual waits too (the
+            // still-typing pause, the per-viewer gap, waiting for Rosin to finish talking): no time holds on songs.
+            const askedMusic = /^rosin\b/i.test(said) && (musicy || /\b(skip|pause|unpause|resume|play|queue|shuffle|volume|tunes?|jams?|beats|playing)\b|\b(?:put|throw|stick) on\b|\bturn (?:it|that|the music) (?:up|down)\b/i.test(said));
+            if (toRosin && (askedMusic || instantTest.some((f) => { try { return f(said); } catch { return false; } }))) {
+              ask(said, { fromChat: true, owner: true, now: true, who: (S.name || seen.user) + " (Twitch)" });
               continue;
             }
           }

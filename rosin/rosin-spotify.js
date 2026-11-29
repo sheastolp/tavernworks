@@ -559,9 +559,9 @@
         return s?.item ? `${s.is_playing ? "Playing" : "Paused"}: ${describe(s.item)} (${mmss(progressNow())} of ${mmss(s.item.duration_ms)}) on ${s.device?.id === rosinId ? "Rosin" : s.device?.name || "a device"}, volume ${s.device?.volume_percent ?? "?"}, shuffle ${s.shuffle_state ? "on" : "off"}, repeat ${s.repeat_state}.` : "Nothing is playing on Spotify right now.";
       } },
     // Rosin changing the music by itself (setting "Rosin skips, pauses and plays on its own"): the only Spotify tool a
-    // quiet-moment line may run, never from Twitch chat, and at most once every few minutes.
+    // quiet-moment line may run, never from Twitch chat. No wait between calls: Sheamus asked for no time holds.
     { on: () => live() && ownOn(), idleOk: true,
-      def: fn("spotify_my_call", "Your own call on the music, without being asked: skip a song that doesn't fit (or one you or Sheamus plainly don't like), pause when something needs quiet, or play again when the quiet has gone on and music would help. Do it now and then, not often, and say it in a few words.",
+      def: fn("spotify_my_call", "Your own call on the music, without being asked: skip a song that doesn't fit (or one you or Sheamus plainly don't like), pause when something needs quiet, or play again when the quiet has gone on and music would help. Do it whenever it fits, and say it in a few words.",
         { action: str("What to do", { enum: ["next", "pause", "resume"] }), why: str("A few words on why, for the log") }, ["action"]),
       run: (a, _signal, ctx) => myCall(String(a.action || ""), ctx) },
     { on: live, def: fn("spotify_device", "Move Spotify playback to another of Sheamus's devices, or to 'here' (Rosin itself).", { device: str("Device name, or 'here'") }, ["device"]),
@@ -570,13 +570,10 @@
   H.extraTools.push(...tools);
   // ---------- Rosin's own calls on the music ----------
   const ownOn = () => store.get("spotify.own", true);
-  const OWN_GAP_MS = 4 * 60 * 1000;   // at most one change of its own every 4 minutes
-  let lastOwnAt = 0;
+  let lastOwnAt = 0;   // only for the log: there's no wait between Rosin's own calls
   async function myCall(action, ctx = {}) {
     if (!ownOn()) return "Error: Sheamus has switched that off. Don't try it again.";
     if (!["next", "pause", "resume"].includes(action)) return "Error: only next, pause or resume.";
-    const since = Date.now() - lastOwnAt;
-    if (since < OWN_GAP_MS) return "Error: you changed the music a moment ago. Leave it be for now and don't mention it.";
     const s = await refreshState().catch(() => null);
     if (action === "pause" && !s?.is_playing) return "It's already paused. Leave it.";
     if (action === "resume" && s?.is_playing) return "It's already playing. Leave it.";
@@ -585,16 +582,13 @@
     const out = await act[action]();
     return String(out || "Done.");
   }
-  B.spotifyOwn = { on: ownOn, gapMs: OWN_GAP_MS, reset: () => { lastOwnAt = 0; }, call: myCall };
-  // Now and then a quiet moment is a chance for that call (only while it's allowed and the last one was a while ago).
-  let pausedSince = 0;
+  B.spotifyOwn = { on: ownOn, gapMs: 0, last: () => lastOwnAt, reset: () => { lastOwnAt = 0; }, call: myCall };
+  // A quiet moment is a chance for that call, whenever it's allowed (no wait since the last one).
   H.chatterTopics?.push(() => {
-    if (!state?.is_playing) pausedSince ||= Date.now(); else pausedSince = 0;
-    if (!live() || !ownOn() || Date.now() - lastOwnAt < OWN_GAP_MS || !state?.item) return [];
+    if (!live() || !ownOn() || !state?.item) return [];
     const song = describe(state.item).replace(/["\n]/g, "").slice(0, 120);
     if (state.is_playing) return [`take a listen to "${song}": if it plainly doesn't fit the moment, skip it with spotify_my_call and say so in a few words; if it fits, say one quick thing about it`];
-    if (Date.now() - pausedSince > 10 * 60 * 1000) return ["the music's been paused a while: if some would help now, put it back on with spotify_my_call and say so in a few words; if the quiet suits, joke about the quiet"];
-    return [];
+    return ["the music's paused: if some would help now, put it back on with spotify_my_call and say so in a few words; if the quiet suits, joke about the quiet"];
   });
   // When he talks about music, Rosin gets what's playing first, so it never guesses.
   const MUSICY = /\b(spotify|music|song|songs|track|playlist|album|playing|tune|tunes|vibe|queue|dj)\b/i;
