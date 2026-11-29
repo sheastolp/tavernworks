@@ -198,7 +198,7 @@ const openTray = (pg) => pg.evaluate(() => { if (document.getElementById("more")
   // 7. Disconnect and forget.
   await leg.pg.evaluate(() => { const b = [...document.querySelectorAll("#obsws button")].find((x) => /forget/.test(x.textContent)); b.click(); });
   ok(await leg.pg.evaluate(() => !window.RosinBrain.obs.connected() && !JSON.parse(localStorage.getItem("rosin.web.obs.pass") || '""')), "forget disconnects and clears the password");
-  ok(await until(async () => !(await gate("GET", "/api/stage")).pages.obs.live || null, 60000), "the laptop sees OBS gone");
+  ok(await until(async () => !(await gate("GET", "/api/stage")).pages.obs.live || null, 8000), "the laptop sees OBS gone at once");
   await leg.ctx.close();
 
   await browser.close();

@@ -84,6 +84,7 @@
     };
     ws.onclose = (ev) => {
       const was = me.ready;
+      if (was) sayGone();
       me.ready = false; me.ws = null;
       for (const w of me.wait.values()) w.no(new Error("OBS closed the connection."));
       me.wait.clear();
@@ -98,6 +99,7 @@
   function disconnect(clear = true) {
     clearTimeout(me.timer); me.timer = null;
     if (me.ws) { me.ws.onclose = null; try { me.ws.close(); } catch {} }
+    if (me.ready) sayGone();
     me.ws = null; me.ready = false;
     if (inflight) inflight.abort("off");   // the laptop stops counting OBS as connected right away, not after its wait
     if (clear) { me.scene = ""; me.scenes = []; me.items = []; me.err = ""; }
@@ -115,6 +117,13 @@
       fetch(GATE + "/api/stage/pull", H.gopts({ method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ page: "obs", report: true, status: statusNow() }), signal: H.timeout(15 * SEC) })).catch(() => {});
     }, 100);
+  }
+  // OBS closed or forgotten here: the laptop drops it now, so the other devices stop offering its buttons.
+  function sayGone() {
+    if (!bridging) return;
+    clearTimeout(reportTimer);
+    fetch(GATE + "/api/stage/pull", H.gopts({ method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page: "obs", gone: true }), signal: H.timeout(15 * SEC) })).catch(() => {});
   }
   async function bridge() {
     if (bridging) return;

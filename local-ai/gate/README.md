@@ -214,7 +214,8 @@ Rosin page on the PC that runs OBS connects to it from ⋯ → OBS; the OBS pass
 localStorage (`rosin.web.obs.pass`, not a synced key) and never goes to the gate. That page also long-polls
 `POST /api/stage/pull` as page `obs`, with the laptop key only (a stage pass is refused), reporting `{ scene, scenes,
 sources, off }`, and does the commands other devices queue with `POST /api/stage/do`: `{ page: "obs", action: "scene" |
-"source_on" | "source_off", value, scene }`. "all" never reaches it. It only uses GetSceneList, GetSceneItemList,
+"source_on" | "source_off", value, scene }`. "all" never reaches it. `{ report: true }` only updates the status and
+`{ gone: true }` drops OBS at once when it disconnects there. It only uses GetSceneList, GetSceneItemList,
 SetCurrentProgramScene and SetSceneItemEnabled.
 
 ## Discord

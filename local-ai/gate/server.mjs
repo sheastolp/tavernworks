@@ -2051,6 +2051,8 @@ async function stagePull(req, res, origin, byKey) {
   const page = String(b.page || "");
   if (!STAGE_PAGES[page]) throw fail(400, "Which page?");
   if (STAGE_PAGES[page].keyOnly && !byKey) throw fail(401, "That needs the laptop key.");
+  // OBS disconnected on that PC: it's gone at once, not after the usual wait.
+  if (b.gone === true) { if (stage.pages[page]) { delete stage.pages[page]; bump(); } return send(res, 200, { rev: stage.rev, cmds: [] }, origin); }
   const wasLive = stage.pages[page] && Date.now() - stage.pages[page].at < STAGE_LIVE_MS;
   stage.pages[page] = { at: Date.now(), status: stageStatus(b.status) };
   if (!wasLive) bump();   // the pages' devices hear that it's open now
