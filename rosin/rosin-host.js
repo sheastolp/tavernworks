@@ -196,7 +196,7 @@
   const openBtn = el("button", "", "Host"); openBtn.type = "button"; openBtn.id = "btn-host";
   openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "host");
   H.quick.append(openBtn);
-  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "twitch", "solo", "discord", "watch"];
+  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "twitch", "solo", "discord", "watch", "obsws"];
   function openPanel(open) {
     panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open)); chip.setAttribute("aria-expanded", String(open));
     if (open) for (const t of TRAYS) {
