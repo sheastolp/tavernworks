@@ -63,6 +63,7 @@ try {
   ok(JSON.stringify(p.allowed_mentions) === JSON.stringify({ parse: [], replied_user: false }), "the answer pings nobody");
   ok(!/\[laugh\]/.test(p.content) && !/<@\d+>/.test(p.content) && /@​everyone/.test(p.content), "face tag gone, no raw mentions, @everyone defused: " + JSON.stringify(p.content));
   ok(/the Wellhouse's hearth-orb/.test(q.messages[0].content) && /terrible plant puns/.test(q.messages[0].content), "the personality comes from the Orrery");
+  ok(/StonedSheamus, an Affiliate/.test(q.messages[0].content), "on Discord too, Rosin knows the channel is a Twitch Affiliate");
   ok(/Discord, #general in Tavern; earlier here: Ann: anyone seen the new patch\?/.test(q.messages.at(-1).content), "the note says where, and what was said before: " + q.messages.at(-1).content.split("\n")[0]);
   ok(/Ann: @Rosin how are you\?$/.test(q.messages.at(-1).content), "the mention reads as @Rosin");
   ok(typing.includes(GEN), "it shows as typing while it thinks");
