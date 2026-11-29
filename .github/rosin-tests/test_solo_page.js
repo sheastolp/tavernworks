@@ -157,6 +157,7 @@ async function fits(page, id) {
     ok(/hosting the stream on your own/.test(lastUser(hand)), "the solo note rides in the turn note", lastUser(hand).slice(0, 300));
     ok(/don't bring that up; only if someone asks for him/.test(lastUser(hand)) && !/muted or away/.test(lastUser(hand)), "the solo note tells Rosin not to keep mentioning he's away");
     ok(!/hosting the stream on your own/.test(hand.messages[0]?.content || ""), "the system prompt doesn't change (the laptop's cache stays warm)");
+    ok(/StonedSheamus, an Affiliate/.test(hand.messages[0]?.content || "") && /don't bring it up on your own in every reply/.test(hand.messages[0]?.content || ""), `${s.name}: Rosin knows the channel is a Twitch Affiliate, without bragging every reply`);
     if (first) {
       await wait(6000);
       const n = asks.length;
