@@ -59,6 +59,9 @@
   const hushed = () => Date.now() < I.hushUntil;
   // Hosting the stream alone (rosin-solo.js) carries on through quiet times; "hush" still means hush.
   const soloOn = () => { try { return !!H.solo?.on(); } catch { return false; } };
+  // Rosin leading the show (solo host, or main host with Sheamus here: rosin-host.js) starts topics and fills chat sooner.
+  const leads = () => soloOn() || (() => { try { return !!window.RosinBrain?.host?.lead?.(); } catch { return false; } })();
+  const hostMod = () => { try { return !!window.RosinBrain?.host?.modLive?.(); } catch { return false; } };
   const quietNow = () => hushed() || (inQuietTimes() && !soloOn());
   const away = () => R.LITE && document.hidden;   // a phone with the page in the background
   H.holds.push(quietNow);   // anything Rosin would say on its own (small talk, the mood compass, everything here)
@@ -159,12 +162,12 @@
     if (!hit) return;
     d.flagged = true;   // Rosin won't answer it
     if (hit.action === "ban") H.dropChat((p) => p.login === d.login);
-    flag({ kind: "mod", login: d.login, user: nameOf(d.user), text: d.text, ...hit });
+    flag({ kind: "mod", login: d.login, user: nameOf(d.user), text: d.text, id: d.id || "", badges: d.badges, ...hit });
   }
   window.addEventListener("rosin-twitch", (e) => { const d = e.detail || {}; if (d.kind === "chat") onChat(d); else if (d.kind === "notice") onNotice(d.tags || {}); });
   window.addEventListener("rosin-chat-flag", (e) => {
     const c = e.detail?.chat; if (!c || !I.mod) return;
-    flag({ kind: "mod", login: c.login, user: nameOf(c.user), text: c.text, why: "Rosin didn't answer it: " + clean(e.detail.reason, 100), action: "timeout", secs: 600 });
+    flag({ kind: "mod", login: c.login, user: nameOf(c.user), text: c.text, id: c.id || "", badges: c.badges || [], why: "Rosin didn't answer it: " + clean(e.detail.reason, 100), action: "timeout", secs: 600 });
   });
   window.addEventListener("rosin-chat-ask", (e) => {
     const c = e.detail?.chat; if (!c || !I.mod) return;
@@ -196,6 +199,13 @@
     flags.push({ ...f, text: clean(f.text, 300), at: Date.now() });
     if (flags.length > 20) flags.shift();
     ping(); drawCard();
+    // Main host with moderation On its own: Rosin does it itself (on that line's own author only), and the card says so.
+    const host = window.RosinBrain?.host;
+    if (f.kind === "mod" && hostMod() && host) {
+      const g = flags[flags.length - 1]; g.doing = true; drawCard();
+      host.autoMod(g).then((r) => { g.doing = false; if (r) { g.done = r.said; g.undo = r.undo; } drawCard(); })
+        .catch((e) => { g.doing = false; g.err = e.message; drawCard(); });
+    }
   }
   const cmdOf = (f) => f.action === "ban" ? `/ban ${f.login} ${f.why}` : `/timeout ${f.login} ${f.secs || 600} ${f.why}`;
   const actOf = (f) => f.action === "ban" ? "Ban" : f.secs <= 1 ? "Delete (1 s timeout)" : `Time out ${f.secs >= 60 ? Math.round(f.secs / 60) + " min" : f.secs + " s"}`;
@@ -205,12 +215,24 @@
     if (!f) { H.fit(); return; }
     const head = el("p", "m-head", f.kind === "ask" ? `Chat asks you · ${clock(f.at)}` : `Auto-Mod · ${clock(f.at)} · suggests: ${actOf(f)}`);
     const said = el("p", "m-said"); said.append(el("b", "", f.user + ": "), document.createTextNode(f.text));
+    if (f.kind === "mod" && (f.doing || f.done)) head.textContent = `Auto-Mod · ${clock(f.at)} · ${f.doing ? "Rosin is on it…" : "Rosin did it"}`;
     const parts = [head, said, el("p", "m-why", f.why)];
+    if (f.done) parts.push(el("p", "m-why", f.done));
+    if (f.err) parts.push(el("p", "m-why", "Rosin couldn't: " + f.err));
     if (f.kind === "ask" && f.answer) parts.push(el("p", "m-why", "Rosin told them: " + f.answer));
     const btns = el("div", "m-btns");
     const btn = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); btns.append(b); return b; };
     const done = () => { flags.splice(flags.indexOf(f), 1); drawCard(); };
-    if (f.kind === "mod") {
+    if (f.kind === "mod" && (f.doing || f.done)) {
+      if (f.undo) {
+        const lift = btn("Undo", "", async () => {
+          lift.disabled = true;
+          try { await window.RosinBrain.host.act("mod", { do: "unban", user: f.login, by: "sheamus", why: "Undo on the Auto-Mod card" }); done(); }
+          catch (e) { f.err = e.message; drawCard(); }
+        });
+      }
+      btn("Got it", "m-primary", done);
+    } else if (f.kind === "mod") {
       const ch = tw().channel;
       btn("Open their mod card", "m-primary", () => {
         window.open(`https://www.twitch.tv/popout/${encodeURIComponent(ch)}/viewercard/${encodeURIComponent(f.login)}`, "_blank", "noopener");
@@ -232,13 +254,15 @@
 
   // What Rosin is told, in the cached prompt (changes only when these settings do).
   H.extraPrompt.push(() => I.level > 0 ? "A [Quiet moment] message can also be the app telling you about something that just happened (a raid, a sub, new mail, a calendar change, a picture of the screen): say it the way the message asks, using only the facts it gives, and never add names, times or details it doesn't." : "");
-  H.extraPrompt.push(() => I.mod && tw().on && !I.modOnly ? "Auto-Mod: if a [Twitch chat] message is hateful, harassing, a threat, sexual, or spam (like selling followers), don't answer it: reply with only [mod: the reason in a few words], and the app shows it to Sheamus. If a viewer asks something only Sheamus can answer (his plans, his schedule, his life, a decision about the stream), or you're not sure, answer them briefly and kindly, say Sheamus will see it, and end your reply with [ask sheamus]." : "");
+  H.extraPrompt.push(() => I.mod && tw().on && !I.modOnly ? (hostMod()
+    ? "Auto-Mod: if a [Twitch chat] message is hateful, harassing, a threat, sexual, or spam (like selling followers), don't answer it: reply with only [mod: timeout, the reason in a few words] (or [mod: ban, reason] for hate, threats or spam bots, [mod: delete, reason] for one bad link), and the app does it to the viewer who wrote that line and tells Sheamus. Never for jokes, swearing or roasting you."
+    : "Auto-Mod: if a [Twitch chat] message is hateful, harassing, a threat, sexual, or spam (like selling followers), don't answer it: reply with only [mod: the reason in a few words], and the app shows it to Sheamus.") + " If a viewer asks something only Sheamus can answer (his plans, his schedule, his life, a decision about the stream), or you're not sure, answer them briefly and kindly, say Sheamus will see it, and end your reply with [ask sheamus]." : "");
 
   // Small talk on stream waits until chat has actually gone quiet, and stays off with "start a topic" unticked.
   // Hosting alone, Rosin fills a quiet chat sooner (40 s) and starts topics even with that box unticked.
-  H.chatterHolds.push(() => tw().on && (I.modOnly || (!I.topics && !soloOn()) || (tw().connected && Date.now() - lastChatAt < (soloOn() ? 40 : 90) * SEC)));
+  H.chatterHolds.push(() => tw().on && (I.modOnly || (!I.topics && !leads()) || (tw().connected && Date.now() - lastChatAt < (soloOn() ? 40 : leads() ? 60 : 90) * SEC)));
   H.chatterTopics.push(() => {
-    if (!onStream() || (!I.topics && !soloOn())) return [];
+    if (!onStream() || (!I.topics && !leads())) return [];
     const quiet = lastChatAt ? Math.round((Date.now() - lastChatAt) / MIN) : 0;
     return quiet >= 2 ? [`Twitch chat has gone quiet for about ${quiet} minutes, so start a fun topic the viewers can jump in on`, "ask chat a playful either-or question to get them talking", "start a fun topic the viewers can jump in on"] : [];
   });
@@ -411,7 +435,7 @@
   const openBtn = el("button", "", "Initiative"); openBtn.type = "button"; openBtn.id = "btn-initiative";
   openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "initiative");
   H.quick.append(openBtn);
-  const TRAYS = ["more", "changes", "compass", "faces", "log"];
+  const TRAYS = ["more", "changes", "compass", "faces", "log", "host"];
   openBtn.addEventListener("click", () => {
     const open = panel.hidden; panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open));
     if (open) for (const id of TRAYS) {   // one tray at a time keeps a phone screen usable

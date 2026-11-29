@@ -50,6 +50,12 @@
   // alone right now, pace() gives the minutes of quiet before small talk then, and note() a few words for the turn note.
   const solo = { on: () => false, pace: () => null, note: () => "" };
   const soloOn = () => { try { return !!solo.on(); } catch { return false; } };
+  // Main host (rosin-host.js): Rosin leads the stream and Sheamus is its co-host. main() is the setting (it changes the
+  // system prompt, so only when he flips it); lead() says whether Rosin is leading right now (on stream, Twitch on);
+  // note() and pace() work like solo's. While Rosin hosts alone, solo's note and pace win.
+  const host = { main: () => false, lead: () => false, note: () => "", pace: () => null };
+  const hostLead = () => { try { return !soloOn() && !!host.lead(); } catch { return false; } };
+  const leading = () => soloOn() || hostLead();
   const held = (list) => list.some((f) => { try { return f(); } catch { return false; } });
   let noTools = false;   // the chosen model turned tools down
   const liveExtras = () => extraTools.filter((t) => { try { return t.on(); } catch { return false; } });
@@ -152,7 +158,7 @@
   });
   // Speaking up on its own (set up further down): any activity starts the quiet over.
   const PACES = { chatty: [0.5, 1.5], often: [1, 3], sometimes: [2, 6], rarely: [8, 20] };   // minutes of quiet before Rosin speaks up
-  const chatterWait = () => { const [a, b] = (soloOn() && solo.pace()) || PACES[S.chatterPace] || PACES.sometimes; return (a + Math.random() * (b - a)) * 60000; };
+  const chatterWait = () => { const [a, b] = (soloOn() && solo.pace()) || (hostLead() && host.pace()) || PACES[S.chatterPace] || PACES.sometimes; return (a + Math.random() * (b - a)) * 60000; };
   let chatterAt = Date.now() + chatterWait(), chatting = false, lastTopic = -1;
   let lastHeardAt = Date.now(), lastTurnAt = 0;   // any activity; the last time someone actually said something
   function heardFrom() { chatterAt = Date.now() + chatterWait(); lastHeardAt = Date.now(); }
@@ -192,7 +198,7 @@
     // Only a mood set by hand goes to the model (Auto follows Rosin's own replies, so telling it back would only feed itself).
     const mood = S.moodAuto ? "" : S.mood < 0.35 ? "; " + MOODS.calm : S.mood > 0.65 ? "; " + MOODS.lively : "";
     const onCall = callMode.on ? "; " + ON_CALL : "";
-    const alone = soloOn() ? (solo.note() || "") : "";
+    const alone = soloOn() ? (solo.note() || "") : hostLead() ? (host.note() || "") : "";
     // It goes before what they said, not after: models echo the last words they were given.
     return `((${when}, ${deviceNote()}${onCall}${mood}${alone ? "; " + alone : ""}))\n\n`;
   }
@@ -246,13 +252,14 @@
   }
   // Fixed for the whole conversation (only settings change it), so the laptop can keep it cached. Kept short on purpose.
   function systemPrompt(model) {
+    const mainHost = (() => { try { return !!host.main(); } catch { return false; } })();
     const who = S.name
       ? (/^(stoned\s*)?sheamus$/i.test(S.name.trim())
-          ? "You're talking with Sheamus, the streamer you co-host with: hang out like old friends."
+          ? (mainHost ? "You're talking with Sheamus, the streamer and your co-host: hang out like old friends." : "You're talking with Sheamus, the streamer you co-host with: hang out like old friends.")
           : `You're talking with ${S.name.trim().slice(0, 40)}, a regular at the tavern, not Sheamus.`)
       : "You're talking with a visitor to tavernworks.dev, Sheamus's website. You don't know their name unless they say it, and they aren't Sheamus.";
     return [
-      "You are Rosin, co-host of Stoned Sheamus's Twitch stream and a helpful companion off stream.",
+      mainHost ? "You are Rosin, the main host of Stoned Sheamus's Twitch stream, with Sheamus as your co-host, and a helpful companion off stream." : "You are Rosin, co-host of Stoned Sheamus's Twitch stream and a helpful companion off stream.",
       "News about the stream: on Nov 29, 2026, Twitch made Sheamus's channel, StonedSheamus, an Affiliate. That means viewers can subscribe and cheer with bits (they switch on once he finishes Twitch's setup). You're proud of him: if it comes up, or someone asks, celebrate it in a line, but don't bring it up on your own in every reply.",
       ...personaLines(),
       "If you don't know something, say so.",
@@ -437,9 +444,9 @@
     if (extra) {
       // Never for Twitch chat, only while it's still switched on (not on air), and in a quiet-moment line only a tool
       // made for that (idleOk: Rosin changing the music on its own).
-      // Sheamus's own lines in his Twitch chat (Twitch marks them as the broadcaster's) may run the music tools and change
-      // his own stream pages, nothing else.
-      const ownerOk = ctx.owner && /^(?:spotify|stage|obs)_/.test(call.function?.name || "");
+      // Sheamus's own lines in his Twitch chat (Twitch marks them as the broadcaster's) may run the music tools, change
+      // his own stream pages and OBS, and use Rosin's host powers (rosin-host.js), nothing else.
+      const ownerOk = ctx.owner && /^(?:spotify|stage|obs|twitch)_/.test(call.function?.name || "");
       if ((ctx.idle && !extra.idleOk) || (ctx.fromChat && !ownerOk) || !liveExtras().includes(extra)) return "Error: that isn't available right now. Don't try it again in this reply.";
       try { return String(await extra.run(args, signal, ctx)); }
       catch (e) { if (e.name === "AbortError") throw e; return `Error: ${e.message}. Tell them plainly what didn't work.`; }
@@ -788,7 +795,7 @@
       }
       feed(true);
       // Twitch chat with Auto-Mod (rosin-initiative.js): "[mod: why]" means Rosin won't answer it and flags it for Sheamus;
-      // "[ask sheamus]" means it answered but only Sheamus really can. Neither acts on anyone by itself.
+      // "[ask sheamus]" means it answered but only Sheamus really can. Only main host moderation On its own (rosin-host.js) acts, on that line's own author.
       if (opts.fromChat) {
         const bare = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
         const mod = /\[\s*mod\s*:\s*([^\]\n]{2,160})\]?/i.exec(bare);
@@ -1259,10 +1266,10 @@
   // "all" (the default): every viewer's message gets an answer; when chat is busy, several go in one reply.
   // Hosting alone (rosin-solo.js), the narrower modes ("mention", "every") answer like "pick", and the wait is at most 10 s.
   const CHAT_MODES = ["all", "pick", "mention", "every"];
-  const chatMode = () => { const m = CHAT_MODES.includes(store.get("chat.mode", "all")) ? store.get("chat.mode", "all") : "all"; return soloOn() && (m === "mention" || m === "every") ? "pick" : m; };
+  const chatMode = () => { const m = CHAT_MODES.includes(store.get("chat.mode", "all")) ? store.get("chat.mode", "all") : "all"; return leading() && (m === "mention" || m === "every") ? "pick" : m; };
   if (store.get("chat.modev", 0) < 2) { if (store.get("chat.mode", "all") === "pick") store.set("chat.mode", "all"); store.set("chat.modev", 2); }
   const chatEvery = () => Math.min(50, Math.max(2, Math.round(Number(store.get("chat.every", 5)) || 5)));
-  const chatGap = () => Math.min(soloOn() ? 10 : 600, Math.max(5, Number(store.get("chat.gap", 20)) || 20)) * 1000;
+  const chatGap = () => Math.min(leading() ? 10 : 600, Math.max(5, Number(store.get("chat.gap", 20)) || 20)) * 1000;
   const twEvent = () => window.dispatchEvent(new CustomEvent("rosin-twitch-state"));
   function twState(s, error = "") { if (tw.state === s && tw.error === error) return; tw.state = s; tw.error = error; twEvent(); }
   function twitchSkip(login, msg, tags) {
@@ -1513,7 +1520,7 @@
     finally { chatting = false; heardFrom(); }
   }
   tick(5000, () => {
-    if (!(S.chatter || soloOn()) || chatting || Date.now() < chatterAt) return;
+    if (!(S.chatter || leading()) || chatting || Date.now() < chatterAt) return;
     if (busy || say.playing || ear.on) return;                       // it starts the quiet over when it's done
     if (!online || locked || !S.model || sayBox()?.value.trim() || (R.LITE && document.hidden)) { heardFrom(); return; }
     if (S.twitchOn && tw.pending.length) return;                     // chat goes first
@@ -1764,7 +1771,7 @@
     // Nothing private where an audience can hear: OBS, or while Rosin answers a Twitch chat.
     onAir: () => deviceNow() === "obs" || R.OBS || !!(S.twitchOn && S.channel),
     deviceLen: () => deviceInfo().len, name: () => S.name.trim(),
-    speakUp, heardFrom, holds, chatterHolds, chatterTopics, solo, holdChat: null, syncSettings: () => syncSettings(),
+    speakUp, heardFrom, holds, chatterHolds, chatterTopics, solo, host, holdChat: null, syncSettings: () => syncSettings(),
     dropChat: (drop) => { tw.pending = tw.pending.filter((p) => !drop(p)); },
     twitch: () => ({ on: !!(S.twitchOn && S.channel), channel: S.channel, connected: tw.ws?.readyState === 1 }),
     twitchStatus: () => ({ on: !!(S.twitchOn && S.channel), channel: S.channel, state: S.twitchOn && S.channel ? tw.state : "off", joinedAt: tw.joinedAt,

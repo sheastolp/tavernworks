@@ -211,7 +211,7 @@
   H.quick.append(openBtn);
   const chip = el("button", "watch-chip", "Watching"); chip.type = "button"; chip.hidden = true; chip.setAttribute("aria-controls", "watch");
   const status = document.getElementById("status"); status.parentNode.insertBefore(chip, status.nextSibling);
-  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "twitch", "solo"];
+  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "twitch", "solo", "host"];
   function openPanel(open) {
     panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open)); chip.setAttribute("aria-expanded", String(open));
     if (open) for (const t of TRAYS) {   // one tray at a time keeps a phone screen usable

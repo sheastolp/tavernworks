@@ -30,7 +30,7 @@
     "init.level", "init.quietOn", "init.quietFrom", "init.quietTo", "init.hushUntil", "init.stream", "init.topics", "init.nudges",
     "init.mod", "init.modOnly", "init.modWords", "google.on", "self.on", "self.repo", "spotify.clientId", "spotify.antennae",
     "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
-    "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce"]);
+    "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce", "host.main", "host.on", "host.powers"]);
   // A device voice's name only means something in the browser that has it; "" (automatic) and the laptop's voices go everywhere.
   const shareable = (k, v) => KEYS.has(k) && !(k === "voice" && typeof v === "string" && v && !v.startsWith("laptop:"));
   // The OBS overlay takes its settings from its link (?channel=…), so it follows along but never changes the others.
@@ -158,7 +158,7 @@
   const openBtn = el("button", "", "Twitch"); openBtn.type = "button"; openBtn.id = "btn-twitch";
   openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "twitch");
   H.quick.append(openBtn);
-  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "solo", "discord"];
+  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "solo", "discord", "host"];
   function openPanel(open) {
     panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open)); chip.setAttribute("aria-expanded", String(open));
     if (open) for (const t of TRAYS) {

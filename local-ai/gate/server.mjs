@@ -144,10 +144,13 @@ const GOOGLE_TOOL_NAMES = new Set(["gmail_search", "gmail_read", "email_write", 
 // Rosin's Spotify tools (rosin/rosin-spotify.js) run in the page, with the page's own Spotify sign-in; the gate only
 // passes their descriptions on, so the model can ask for them. (Before this they were dropped, and Rosin could only pretend.)
 // Rosin's stage tools (rosin/rosin-stage.js) run in the page too: they change Sheamus's own pages in OBS through /api/stage.
+// Rosin's host tools (rosin/rosin-host.js) run in the page too: they run Sheamus's channel through /api/twitch/host/do.
 const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_control", "spotify_search", "spotify_status", "spotify_my_call", "spotify_device",
-  "stage_pages", "stage_control", "stage_my_call", "obs_scenes", "obs_control"]);
+  "stage_pages", "stage_control", "stage_my_call", "obs_scenes", "obs_control",
+  "twitch_channel", "twitch_poll", "twitch_prediction", "twitch_raid", "twitch_ad", "twitch_mod"]);
 // Rosin's OBS tools (rosin/rosin-obs.js): scenes and sources through OBS WebSocket, run by the page on the PC with OBS.
-const PAGE_TOOLS = ["spotify", "stage", "obs"];   // told to the pages in /health, so they know these reach the model
+// Rosin's host powers (rosin/rosin-host.js): its Twitch tools, which the laptop carries out with his channel's link.
+const PAGE_TOOLS = ["spotify", "stage", "obs", "twitch"];   // told to the pages in /health, so they know these reach the model
 function pickTools(asked) {
   const names = asked.map((t) => String(t?.function?.name || ""));
   const out = WEB_TOOLS.filter((t) => names.includes(t.function.name));
@@ -1870,6 +1873,8 @@ async function googleSetup() {
 //   POST /api/twitch/here { id, label, want, status }  a device that reads Twitch chat: who answers it, and what it sees
 //   POST /api/twitch/say { text, channel }             post one line in Twitch chat as the account linked below
 //   POST /api/twitch/link { clientId } / link/check / unlink   link a Twitch account with Twitch's device code (twitch.tv/activate)
+//   POST /api/twitch/host/link { clientId } / check / unlink   link Sheamus's own channel account for Rosin's host powers
+//   POST /api/twitch/host/do { power, do, …, by, why }  one host action (title, poll, prediction, raid, ad, moderation)
 //   GET  /api/spotify/token   a fresh Spotify access token from the sign-in the laptop keeps (it refreshes it)
 //   POST /api/spotify/link { clientId, refresh, scope } / unlink   hand a device's Spotify sign-in to the laptop, or drop it
 //
@@ -1885,14 +1890,14 @@ const SYNC_KEYS = new Set(["name", "modelv", "model", "voice", "rate", "pitch", 
   "init.level", "init.quietOn", "init.quietFrom", "init.quietTo", "init.hushUntil", "init.stream", "init.topics", "init.nudges",
   "init.mod", "init.modOnly", "init.modWords", "google.on", "self.on", "self.repo", "spotify.clientId", "spotify.antennae",
   "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
-  "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce"]);
+  "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce", "host.main", "host.on", "host.powers"]);
 const SYNC_PER_IP = { n: 900, ms: 10 * 60 * 1000 };     // a few devices waiting and posting their Twitch status
 const TWITCH_SAY = { n: 40, ms: 10 * 60 * 1000 };       // lines posted in Twitch chat
 const sync = { rev: 1, values: {}, site: { rev: 0, at: 0 } };
-const links = { spotify: null, twitch: null, discord: null, stage: null };   // the secrets: refresh tokens, the Discord bot token and the stage pass, only on the laptop
+const links = { spotify: null, twitch: null, discord: null, stage: null, host: null };   // the secrets: refresh tokens, the Discord bot token and the stage pass, only on the laptop
 const persists = () => !!STATE_DIR;
 try { if (SYNC_FILE) { const j = JSON.parse(readFileSync(SYNC_FILE, "utf8")); if (j && typeof j.values === "object") { sync.values = j.values; sync.rev = (Number(j.rev) || 1) + 1; } } } catch {}
-try { if (SECRET_FILE) { const j = JSON.parse(readFileSync(SECRET_FILE, "utf8")); links.spotify = j.spotify || null; links.twitch = j.twitch || null; links.discord = j.discord || null; links.stage = j.stage || null; } } catch {}
+try { if (SECRET_FILE) { const j = JSON.parse(readFileSync(SECRET_FILE, "utf8")); links.spotify = j.spotify || null; links.twitch = j.twitch || null; links.discord = j.discord || null; links.stage = j.stage || null; links.host = j.host || null; } } catch {}
 function saveFile(file, data) {
   if (!file) return;
   try { writeFileSync(file + ".tmp", JSON.stringify(data), { mode: 0o600 }); renameSync(file + ".tmp", file); }
@@ -1916,6 +1921,7 @@ function twitchShared() {
     holder: live ? { id: h.id, label: h.label, kind: h.kind, at: h.at } : null,
     status: live ? twitchHere.status : null,
     poster: links.twitch ? { linked: true, login: links.twitch.login || "", name: links.twitch.name || "" } : { linked: false, pending: !!twitchLinkFlow },
+    host: hostShared(),
   };
 }
 function syncSnapshot() {
@@ -2096,7 +2102,8 @@ function stageDo(b) {
 // Linked once with Twitch's device code: the page shows a code, Sheamus enters it at twitch.tv/activate while signed in
 // to the account Rosin should post as (a bot account of its own, or his), and the laptop keeps that account's refresh
 // token. The Twitch app is a "Public" one, so there's no client secret anywhere.
-const TWITCH_ID = "https://id.twitch.tv/oauth2", HELIX = "https://api.twitch.tv/helix";
+const TWITCH_ID = String(process.env.GATE_TWITCH_ID_URL || "https://id.twitch.tv/oauth2").replace(/\/+$/, "");   // overridable for the tests only
+const HELIX = String(process.env.GATE_TWITCH_HELIX_URL || "https://api.twitch.tv/helix").replace(/\/+$/, "");
 let twitchLinkFlow = null;   // { clientId, device_code, user_code, uri, until, interval }
 async function twitchForm(path, params) {
   const r = await fetch(TWITCH_ID + path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params), signal: AbortSignal.timeout(15000) });
@@ -2104,9 +2111,10 @@ async function twitchForm(path, params) {
   if (!r.ok) throw Object.assign(fail(502, j.message || "Twitch answered " + r.status), { twitch: j.message || "" });
   return j;
 }
-async function twitchAccess() {
-  const t = links.twitch;
-  if (!t) throw fail(409, "No Twitch account is linked for Rosin to post as. Link one under ⋯ → Twitch.");
+// which: "twitch" is the account Rosin types in chat as; "host" is Sheamus's own channel account (Rosin running the stream).
+async function twitchAccess(which = "twitch") {
+  const t = links[which];
+  if (!t) throw fail(409, which === "host" ? "Rosin's host powers aren't linked to your channel yet. Link them under ⋯ → Host." : "No Twitch account is linked for Rosin to post as. Link one under ⋯ → Twitch.");
   if (t.access && Date.now() < t.exp) return t;
   try {
     const j = await twitchForm("/token", { client_id: t.clientId, grant_type: "refresh_token", refresh_token: t.refresh });
@@ -2114,17 +2122,20 @@ async function twitchAccess() {
     saveLinks();
     return t;
   } catch (e) {
-    if (/invalid refresh token|invalid_grant|400/i.test(e.twitch || e.message)) { links.twitch = null; saveLinks(); bump(); throw fail(409, "Twitch signed Rosin's chat account out. Link it again under ⋯ → Twitch."); }
+    if (/invalid refresh token|invalid_grant|400/i.test(e.twitch || e.message)) {
+      links[which] = null; saveLinks(); bump();
+      throw fail(409, which === "host" ? "Twitch signed out Rosin's host powers. Link your channel again under ⋯ → Host." : "Twitch signed Rosin's chat account out. Link it again under ⋯ → Twitch.");
+    }
     throw e;
   }
 }
 async function helix(path, opts = {}) {
-  const t = await twitchAccess();
+  const t = await twitchAccess(opts.as || "twitch");
   const r = await fetch(HELIX + path, { method: opts.method || "GET", headers: { "client-id": t.clientId, authorization: "Bearer " + t.access, ...(opts.body ? { "content-type": "application/json" } : {}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined, signal: AbortSignal.timeout(15000) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && !opts.retried) { t.exp = 0; return helix(path, { ...opts, retried: true }); }
-  if (!r.ok) throw fail(r.status === 429 ? 429 : 502, j.message ? "Twitch said: " + j.message : "Twitch answered " + r.status);
+  if (!r.ok) throw Object.assign(fail(r.status === 429 ? 429 : r.status === 403 || r.status === 401 ? 403 : 502, j.message ? "Twitch said: " + j.message : "Twitch answered " + r.status), { twitchStatus: r.status });
   return j;
 }
 const channelIds = new Map();
@@ -2176,6 +2187,253 @@ async function twitchLinkRoute(kind, b) {
     links.twitch = { clientId: f.clientId, access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 - 120000,
       userId: v.user_id, login: v.login, name: v.login, at: Date.now() };
     twitchLinkFlow = null; saveLinks(); bump();
+    return { linked: true, login: v.login };
+  }
+  throw fail(404, "Not here");
+}
+
+// ---------- Twitch: Rosin as the main host (title, category, polls, predictions, raids, ads, moderation) ----------
+// A second link, separate from the account Rosin types in chat as: Sheamus's own channel account, linked the same way
+// (Twitch's device code at twitch.tv/activate), with the scopes these need. The laptop keeps that sign-in and does every
+// action itself; pages only ask for one by name and get back what happened. Guardrails live here, not only in the page:
+//   - each power is Off, "When I ask" (only on Sheamus's word) or "On its own" (Rosin may decide), shared as host.powers;
+//     host.on false stops all of them at once;
+//   - waits between actions and caps per 10 minutes, so a confused model can't spam ads, raids or bans;
+//   - Rosin never moderates the channel itself, its own accounts, Sheamus's other bots, mods or VIPs;
+//   - ending a prediction (who wins, or refunding it) and lifting a ban are always Sheamus's call;
+//   - every action, done or refused, goes in a log every device shows (⋯ → Host).
+const HOST_SCOPES = "channel:manage:broadcast channel:manage:polls channel:manage:predictions channel:manage:raids channel:edit:commercial moderator:manage:banned_users moderator:manage:chat_messages";
+const HOST_POWERS = ["channel", "poll", "predict", "raid", "ad", "mod"];
+const HOST_DEFAULT = { channel: "own", poll: "own", predict: "own", raid: "ask", ad: "ask", mod: "own" };
+const HOST_WAIT = { channel: 60000, poll: 3 * 60000, predict: 3 * 60000, raid: 2 * 60000, ad: 8 * 60000 };       // between two of the same, anyone
+const HOST_WAIT_OWN = { channel: 5 * 60000, poll: 10 * 60000, predict: 15 * 60000, raid: 30 * 60000, ad: 20 * 60000 };   // when Rosin decides alone
+const HOST_CAPS = { ban: { n: 10, ms: 10 * 60000 }, timeout: { n: 30, ms: 10 * 60000 }, delete: { n: 60, ms: 10 * 60000 }, unban: { n: 30, ms: 10 * 60000 }, channel: { n: 10, ms: 60 * 60000 } };
+const HOST_LOG_FILE = STATE_DIR && join(STATE_DIR, "host-log.json");
+let hostLog = [];
+try { if (HOST_LOG_FILE) { const j = JSON.parse(readFileSync(HOST_LOG_FILE, "utf8")); if (Array.isArray(j)) hostLog = j.slice(-80); } } catch {}
+let hostLinkFlow = null;
+const hostLast = {};   // power -> time of the last one done
+function hostPowers() {
+  const v = syncVal("host.powers"), out = { ...HOST_DEFAULT };
+  if (v && typeof v === "object") for (const k of HOST_POWERS) if (["off", "ask", "own"].includes(v[k])) out[k] = v[k];
+  return out;
+}
+const syncVal = (k) => sync.values[k]?.v;
+const hostOn = () => syncVal("host.on") !== false;
+function hostShared() {
+  const h = links.host;
+  return { linked: !!h, login: h?.login || "", pending: !!hostLinkFlow, on: hostOn(), powers: hostPowers(), log: hostLog.slice(-25) };
+}
+function hostNote(entry) {
+  hostLog.push({ id: Math.random().toString(36).slice(2, 10), at: Date.now(), ...entry });
+  hostLog = hostLog.slice(-80);
+  saveFile(HOST_LOG_FILE, hostLog);
+  bump();
+}
+const hostText = (v, n) => String(v || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const loginOf = (v) => String(v || "").trim().replace(/^@/, "").toLowerCase();
+function hostBots() {
+  const own = String(syncVal("chat.bots") || "").split(/[\s,]+/).map(loginOf).filter(Boolean);
+  return new Set([...own, "nightbot", "streamelements", "streamlabs", "moobot", "fossabot", "wizebot", "botrixoficial", "sery_bot", "pokemoncommunitygame", "guildscribe", "soundalerts", "kofistreambot"]);
+}
+async function hostUser(login) {
+  const j = await helix("/users?login=" + encodeURIComponent(login), { as: "host" });
+  const u = j.data?.[0];
+  if (!u) throw fail(404, `There's no Twitch account called ${login}.`);
+  return u;
+}
+const qs = (o) => Object.entries(o).filter(([, v]) => v != null && v !== "").map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
+const minsOf = (ms) => { const m = Math.ceil(ms / 60000); return m <= 1 ? "a minute" : m + " minutes"; };
+// One action. b: { power, do, ...details, by: "sheamus" | "rosin", why, badges }. Returns { ok, said } or throws.
+async function hostDo(b) {
+  const power = String(b.power || ""), act = String(b.do || "").toLowerCase(), by = b.by === "sheamus" ? "sheamus" : "rosin";
+  const why = hostText(b.why, 120);
+  if (!HOST_POWERS.includes(power)) throw fail(400, "Which power?");
+  const h = await twitchAccess("host");
+  const me = h.userId;
+  const readOnly = act === "status";
+  const record = (ok, what, extra = {}) => hostNote({ power, do: act, by, ok, what: hostText(what, 200), why, ...extra });
+  const refuse = (status, msg) => { record(false, msg); throw Object.assign(fail(status, msg), { logged: true }); };
+  // Waits count between two "starts" of the same power (a title change, a new poll, a raid, an ad), not ending or locking one.
+  const starts = power === "channel" || act === "start";
+  if (!readOnly) {
+    const mode = hostPowers()[power];
+    if (!hostOn()) refuse(403, "Rosin's host powers are switched off under ⋯ → Host.");
+    if (mode === "off") refuse(403, "That power is switched off under ⋯ → Host.");
+    if (mode === "ask" && by !== "sheamus") refuse(403, "That one only happens when Sheamus asks for it.");
+    const wait = Math.max(HOST_WAIT[power] || 0, by === "rosin" ? HOST_WAIT_OWN[power] || 0 : 0);
+    const since = Date.now() - (hostLast[power] || 0);
+    if (starts && wait && since < wait) refuse(429, `Too soon after the last one. Try again in ${minsOf(wait - since)}.`);
+    const cap = HOST_CAPS[power === "mod" ? act : power];
+    if (cap && !allowed("host:" + (power === "mod" ? act : power), cap)) refuse(429, "That's a lot of those lately. Rosin waits a few minutes.");
+  }
+  const done = (what, extra) => { if (!readOnly) { if (starts) hostLast[power] = Date.now(); record(true, what, extra); } return { ok: true, said: what, ...(extra || {}) }; };
+  try {
+    if (power === "channel") {
+      const cur = (await helix("/channels?" + qs({ broadcaster_id: me }), { as: "host" })).data?.[0] || {};
+      if (readOnly) {
+        const out = { ok: true, said: `Title: “${cur.title || ""}”. Category: ${cur.game_name || "none"}.`, title: cur.title || "", category: cur.game_name || "" };
+        if (b.live) {   // the page asks once a minute whether the stream is on, to open the show when it goes live
+          const st = (await helix("/streams?" + qs({ user_id: me, first: 1 }), { as: "host" })).data?.[0];
+          out.live = !!st; out.startedAt = st ? Date.parse(st.started_at) || 0 : 0; out.viewers = st ? st.viewer_count || 0 : 0;
+        }
+        return out;
+      }
+      const body = {};
+      const title = hostText(b.title, 140);
+      if (title) body.title = title;
+      let catName = "";
+      if (b.category) {
+        const want = hostText(b.category, 80);
+        const found = (await helix("/search/categories?" + qs({ query: want, first: 8 }), { as: "host" })).data || [];
+        const hit = found.find((c) => c.name.toLowerCase() === want.toLowerCase()) || found[0];
+        if (!hit) refuse(404, `Twitch has no category called “${want}”.`);
+        body.game_id = hit.id; catName = hit.name;
+      }
+      if (!Object.keys(body).length) refuse(400, "Nothing to change: give a title or a category.");
+      await helix("/channels?" + qs({ broadcaster_id: me }), { as: "host", method: "PATCH", body });
+      return done([title ? `Title set to “${title}”` : "", catName ? `category set to ${catName}` : ""].filter(Boolean).join(", ") + ".", { before: { title: cur.title || "", category: cur.game_name || "" } });
+    }
+    if (power === "poll") {
+      const now = (await helix("/polls?" + qs({ broadcaster_id: me, first: 1 }), { as: "host" })).data?.[0];
+      const live = now && now.status === "ACTIVE" ? now : null;
+      const tally = (p) => p.choices.map((c) => `${c.title} ${c.votes || 0}`).join(", ");
+      if (readOnly) return { ok: true, said: !now ? "No polls yet." : `${live ? "Running" : "Last"} poll “${now.title}”: ${tally(now)}.` };
+      if (act === "end") {
+        if (!live) refuse(409, "There's no poll running.");
+        const j = await helix("/polls", { as: "host", method: "PATCH", body: { broadcaster_id: me, id: live.id, status: "TERMINATED" } });
+        return done(`Ended the poll “${live.title}”: ${tally(j.data?.[0] || live)}.`);
+      }
+      if (act !== "start") refuse(400, "A poll can start or end.");
+      if (live) refuse(409, `A poll is already running: “${live.title}”. End it first.`);
+      const title = hostText(b.title, 60);
+      const choices = (Array.isArray(b.choices) ? b.choices : []).map((c) => hostText(c, 25)).filter(Boolean).slice(0, 5);
+      if (!title || choices.length < 2) refuse(400, "A poll needs a question and 2 to 5 choices.");
+      const secs = Math.min(1800, Math.max(15, Math.round(Number(b.seconds) || 120)));
+      await helix("/polls", { as: "host", method: "POST", body: { broadcaster_id: me, title, choices: choices.map((t) => ({ title: t })), duration: secs } });
+      return done(`Started a ${secs >= 120 ? Math.round(secs / 60) + " minute" : secs + " second"} poll: “${title}” (${choices.join(", ")}).`);
+    }
+    if (power === "predict") {
+      const now = (await helix("/predictions?" + qs({ broadcaster_id: me, first: 1 }), { as: "host" })).data?.[0];
+      const open = now && (now.status === "ACTIVE" || now.status === "LOCKED") ? now : null;
+      const sides = (p) => p.outcomes.map((o) => `${o.title} (${o.users || 0} people, ${o.channel_points || 0} points)`).join(" vs ");
+      if (readOnly) return { ok: true, said: !now ? "No predictions yet." : `${open ? (open.status === "LOCKED" ? "Locked" : "Open") : "Last"} prediction “${now.title}”: ${sides(now)}.` };
+      if (act === "start") {
+        if (open) refuse(409, `A prediction is already going: “${open.title}”.`);
+        const title = hostText(b.title, 45);
+        const outcomes = (Array.isArray(b.outcomes) ? b.outcomes : []).map((c) => hostText(c, 25)).filter(Boolean).slice(0, 10);
+        if (!title || outcomes.length < 2) refuse(400, "A prediction needs a question and 2 or more outcomes.");
+        const secs = Math.min(1800, Math.max(30, Math.round(Number(b.seconds) || 120)));
+        await helix("/predictions", { as: "host", method: "POST", body: { broadcaster_id: me, title, outcomes: outcomes.map((t) => ({ title: t })), prediction_window: secs } });
+        return done(`Started a prediction: “${title}” (${outcomes.join(" or ")}), open for ${secs >= 120 ? Math.round(secs / 60) + " minutes" : secs + " seconds"}.`);
+      }
+      if (!open) refuse(409, "There's no prediction going.");
+      if (act === "lock") {
+        if (open.status === "LOCKED") return { ok: true, said: "It's already locked." };
+        await helix("/predictions", { as: "host", method: "PATCH", body: { broadcaster_id: me, id: open.id, status: "LOCKED" } });
+        return done(`Locked the prediction “${open.title}”.`);
+      }
+      // Paying out or refunding channel points is Sheamus's call, whatever the setting.
+      if (by !== "sheamus") refuse(403, "Only Sheamus can say who won a prediction or cancel it.");
+      if (act === "cancel") {
+        await helix("/predictions", { as: "host", method: "PATCH", body: { broadcaster_id: me, id: open.id, status: "CANCELED" } });
+        return done(`Cancelled the prediction “${open.title}” and refunded the points.`);
+      }
+      if (act === "resolve") {
+        const w = hostText(b.winner, 25).toLowerCase();
+        const out = open.outcomes.find((o) => o.title.toLowerCase() === w) || open.outcomes.find((o) => w && o.title.toLowerCase().includes(w));
+        if (!out) refuse(400, `Which side won? It's one of: ${open.outcomes.map((o) => o.title).join(", ")}.`);
+        await helix("/predictions", { as: "host", method: "PATCH", body: { broadcaster_id: me, id: open.id, status: "RESOLVED", winning_outcome_id: out.id } });
+        return done(`Ended the prediction “${open.title}”: ${out.title} won.`);
+      }
+      refuse(400, "A prediction can start, lock, resolve or cancel.");
+    }
+    if (power === "raid") {
+      if (act === "cancel") {
+        await helix("/raids?" + qs({ broadcaster_id: me }), { as: "host", method: "DELETE" });
+        return done("Called off the raid.");
+      }
+      if (act !== "start") refuse(400, "A raid can start or be called off.");
+      const to = loginOf(b.to);
+      if (!/^\w{3,25}$/.test(to)) refuse(400, "Raid which channel?");
+      if (to === h.login) refuse(400, "That's your own channel.");
+      const u = await hostUser(to);
+      await helix("/raids?" + qs({ from_broadcaster_id: me, to_broadcaster_id: u.id }), { as: "host", method: "POST" });
+      return done(`Started a raid to ${u.display_name || to}. Twitch counts down before it goes, and it can still be called off.`);
+    }
+    if (power === "ad") {
+      if (act !== "start") refuse(400, "An ad break can only start.");
+      const secs = [30, 60, 90, 120, 150, 180].reduce((a, c) => Math.abs(c - (Number(b.seconds) || 60)) < Math.abs(a - (Number(b.seconds) || 60)) ? c : a, 60);
+      const j = await helix("/channels/commercial", { as: "host", method: "POST", body: { broadcaster_id: me, length: secs } });
+      const d = j.data?.[0] || {};
+      return done(`Ran a ${d.length || secs} second ad break.`);
+    }
+    if (power === "mod") {
+      const user = loginOf(b.user);
+      if (!/^\w{2,25}$/.test(user)) refuse(400, "Which viewer?");
+      const channel = loginOf(syncVal("channel") || h.login);
+      const badges = String(b.badges || "");
+      const protectedName = user === h.login || user === channel || user === loginOf(links.twitch?.login) || hostBots().has(user);
+      if (act !== "unban" && protectedName) refuse(403, `Rosin doesn't moderate ${user}.`);
+      if (by !== "sheamus" && act !== "unban" && /broadcaster|moderator|vip/.test(badges)) refuse(403, `Rosin doesn't moderate mods or VIPs (${user}).`);
+      if (act === "unban" && by !== "sheamus") refuse(403, "Only Sheamus lifts a ban.");
+      if (act === "delete") {
+        const mid = String(b.message_id || "");
+        if (!/^[\w-]{8,64}$/.test(mid)) refuse(400, "Which message?");
+        await helix("/moderation/chat?" + qs({ broadcaster_id: me, moderator_id: me, message_id: mid }), { as: "host", method: "DELETE" });
+        return done(`Deleted a message from ${user}.`, { user });
+      }
+      const u = await hostUser(user);
+      if (act === "unban") {
+        await helix("/moderation/bans?" + qs({ broadcaster_id: me, moderator_id: me, user_id: u.id }), { as: "host", method: "DELETE" });
+        return done(`Lifted the timeout or ban on ${u.display_name || user}.`, { user });
+      }
+      if (act === "timeout" || act === "ban") {
+        const reason = hostText(b.reason || why, 200);
+        // Rosin on its own: a day at most. Sheamus: Twitch's own limit (two weeks).
+        const secs = act === "ban" ? 0 : Math.min(by === "sheamus" ? 1209600 : 86400, Math.max(1, Math.round(Number(b.seconds) || 600)));
+        await helix("/moderation/bans?" + qs({ broadcaster_id: me, moderator_id: me }), { as: "host", method: "POST", body: { data: { user_id: u.id, ...(secs ? { duration: secs } : {}), ...(reason ? { reason } : {}) } } });
+        const len = secs >= 3600 ? Math.round(secs / 3600) + " hour" + (secs >= 7200 ? "s" : "") : secs >= 60 ? Math.round(secs / 60) + " minute" + (secs >= 120 ? "s" : "") : secs + " second" + (secs === 1 ? "" : "s");
+        return done(act === "ban" ? `Banned ${u.display_name || user}.` : `Timed out ${u.display_name || user} for ${len}.`, { user, undo: true });
+      }
+      refuse(400, "Moderation can time out, ban, unban or delete a message.");
+    }
+  } catch (e) {
+    if (!readOnly && !e.logged) record(false, e.message || "Twitch didn't take it.");
+    throw e;
+  }
+  throw fail(400, "Not something Rosin can do.");
+}
+async function hostLinkRoute(kind, b) {
+  if (kind === "unlink") { links.host = null; hostLinkFlow = null; saveLinks(); bump(); return { ok: true }; }
+  if (kind === "do") return hostDo(b);
+  if (!persists()) throw fail(409, "The laptop's gate needs its state folder first, so the link survives a restart. See tavernworks.dev/local-ai/#sync.");
+  if (kind === "link") {
+    const clientId = String(b.clientId || links.twitch?.clientId || "").trim();
+    if (!/^[a-z0-9]{20,40}$/i.test(clientId)) throw fail(400, "That doesn't look like a Twitch Client ID. Copy it from your app at dev.twitch.tv/console.");
+    const j = await twitchForm("/device", { client_id: clientId, scopes: HOST_SCOPES });
+    hostLinkFlow = { clientId, device_code: j.device_code, user_code: j.user_code, uri: j.verification_uri, until: Date.now() + (j.expires_in || 1800) * 1000 };
+    bump();
+    return { code: j.user_code, uri: j.verification_uri, until: hostLinkFlow.until };
+  }
+  if (kind === "check") {
+    const f = hostLinkFlow;
+    if (links.host && !f) return { linked: true, login: links.host.login };
+    if (!f || Date.now() > f.until) { hostLinkFlow = null; return { linked: false, expired: true }; }
+    let j;
+    try { j = await twitchForm("/token", { client_id: f.clientId, scopes: HOST_SCOPES, device_code: f.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }); }
+    catch (e) { if (/authorization_pending|slow_down/i.test(e.twitch || "")) return { linked: false, waiting: true, code: f.user_code, uri: f.uri }; hostLinkFlow = null; bump(); throw e; }
+    const v = await fetch(TWITCH_ID + "/validate", { headers: { authorization: "OAuth " + j.access_token }, signal: AbortSignal.timeout(15000) }).then((r) => r.json()).catch(() => ({}));
+    hostLinkFlow = null;
+    if (!v.user_id) { bump(); throw fail(502, "Twitch didn't say which account that was. Try again."); }
+    // Host powers act on the channel itself, so this has to be the channel's own account, not Rosin's chat account.
+    const channel = loginOf(syncVal("channel"));
+    if (channel && loginOf(v.login) !== channel) { bump(); throw fail(409, `That signed in as @${v.login}, but the channel is #${channel}. Sign in at twitch.tv/activate as ${channel} and link again.`); }
+    const missing = HOST_SCOPES.split(" ").filter((x) => !(v.scopes || []).includes(x));
+    if (missing.length) { bump(); throw fail(409, "Twitch didn't grant everything Rosin needs (" + missing.join(", ") + "). Link again and accept all of it."); }
+    links.host = { clientId: f.clientId, access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 - 120000,
+      userId: v.user_id, login: v.login, at: Date.now() };
+    saveLinks(); bump();
     return { linked: true, login: v.login };
   }
   throw fail(404, "Not here");
@@ -3038,6 +3296,11 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { pass, persist: persists() }, origin);
     }
     if (req.method === "POST" && url.pathname === "/api/twitch/say") return send(res, 200, await twitchSay(await readJson(req)), origin);
+    const hostKind = /^\/api\/twitch\/host\/(link|check|unlink|do)$/.exec(url.pathname)?.[1];
+    if (hostKind && req.method === "POST") {
+      if (!allowed("twhost:" + clientIp(req), { n: 120, ms: 10 * 60 * 1000 })) return send(res, 429, { error: "Too many host actions. Wait a few minutes." }, origin);
+      return send(res, 200, await hostLinkRoute(hostKind, await readJson(req)), origin);
+    }
     const twKind = /^\/api\/twitch\/(link|check|unlink)$/.exec(url.pathname)?.[1];
     if (twKind && req.method === "POST") {
       if (!allowed("twlink:" + clientIp(req), SELF_ACTIONS)) return send(res, 429, { error: "Too many taps. Wait a few minutes." }, origin);

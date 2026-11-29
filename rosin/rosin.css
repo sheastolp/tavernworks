@@ -572,6 +572,35 @@ body.mirror.mirror-green #embers { display: none; }
 @media (max-height: 500px) { #solo { width: 100%; } #solo-card { max-height: calc(100vh - 170px); } }
 body.obs #solo, body.obs #solo-card, body.obs .solo-chip, html.buddy #solo, html.buddy #btn-solo, html.buddy #solo-card, html.buddy .solo-chip { display: none !important; }
 
+/* Main host (rosin-host.js): ⋯ → Host turns Rosin into the main host and holds its Twitch powers and what it did. */
+#host { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+        background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+        max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+        -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#host > * { min-width: 0; flex-shrink: 0; }
+#host[hidden], #host [hidden] { display: none !important; }
+#host p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#host .h-h { font-weight: 600; color: #e8c877; margin-top: 4px; }
+#host .h-now { font-weight: 600; color: #b9f0bb; }
+#host .h-now.on { color: #ffb36b; }
+#host .h-dim { opacity: 0.8; font-size: 14px; }
+#host .field { flex: 0 0 auto; }
+#host input[type="text"] { min-height: 44px; font-size: 16px; box-sizing: border-box; width: 100%; }
+#host select { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid #6b3b1f; box-sizing: border-box;
+  background: rgba(20, 14, 8, 0.95); color: inherit; font: inherit; font-size: 16px; width: 100%; color-scheme: dark; }
+#host button { min-height: 44px; }
+#host .h-primary { min-height: 52px; font-weight: 700; background: #5a2a0e; border-color: #e0884a; }
+#host .h-powers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
+#host .h-code { border: 1px solid #e0884a; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+#host .h-code a { color: #ffcf9a; }
+#host .h-big { font-size: 28px !important; font-weight: 700; letter-spacing: 0.15em; text-align: center; user-select: all; }
+#host .h-log { display: flex; flex-direction: column; gap: 6px; }
+#host .h-row { border-top: 1px solid #3b2414; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+#host .h-row.no b { color: #f0b46c; }
+#host .h-row button { align-self: flex-start; min-width: 120px; }
+@media (max-height: 500px) { #host { width: 100%; } }
+body.obs #host, body.obs .host-chip, html.buddy #host, html.buddy #btn-host, html.buddy .host-chip { display: none !important; }
+
 /* Discord (rosin-discord.js): ⋯ → Discord sets up Rosin's own bot, which lives on the AI laptop. */
 #discord { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
            background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;

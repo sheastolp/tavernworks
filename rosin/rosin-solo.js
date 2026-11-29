@@ -36,6 +36,8 @@
   // The device that answers chat is the one that decides by itself (the others follow "Take over now" only).
   const answering = () => tw().on && (!H.answerHere || H.answerHere()) && !H.holdChat?.();
   const watching = () => S.auto && !OBSVIEW && answering();
+  // The mic level also runs while Rosin is the main host (rosin-host.js), so it waits while he talks.
+  const metering = () => watching() || (!OBSVIEW && answering() && !!B.host?.lead?.());
   const det = { lastVoice: Date.now(), loud: [], mic: null, micStarting: false, micErr: "", micId: null, obsMuted: null, obsMutedAt: 0, obsIgnore: false, obsInputs: null, obsTried: 0, dbg: { ticks: 0, suspended: 0, busy: 0, ignored: 0, loud: 0, hits: 0, rms: 0, rmsMax: 0, floor: 0, ctx: "" } };
   let hosting = false, since = 0, why = "";
 
@@ -57,7 +59,7 @@
       draw(); return;
     }
     det.micStarting = false;
-    if (!watching()) { stream.getTracks().forEach((t) => t.stop()); return; }
+    if (!metering()) { stream.getTracks().forEach((t) => t.stop()); return; }
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     const an = ctx.createAnalyser(); an.fftSize = 2048;
     const mute = ctx.createGain(); mute.gain.value = 0;
@@ -133,7 +135,7 @@
   H.tick(250, listen);
   H.tick(5 * SEC, checkObs);
   H.tick(SEC, () => {
-    if (watching() && tapped) { if (!det.mic && !det.micErr) startMic(); else if (det.mic && det.micId !== store.get("mic.device", "")) { stopMic(); startMic(); } }
+    if (metering() && tapped) { if (!det.mic && !det.micErr) startMic(); else if (det.mic && det.micId !== store.get("mic.device", "")) { stopMic(); startMic(); } }
     else if (det.mic) stopMic();
     const [on, w] = decide();
     if (on !== hosting) switchTo(on, w); else if (on && w !== why) { why = w; draw(); }
@@ -270,7 +272,7 @@
   const openBtn = el("button", "", "Solo host"); openBtn.type = "button"; openBtn.id = "btn-solo";
   openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "solo");
   H.quick.append(openBtn);
-  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "twitch", "discord"];
+  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "twitch", "discord", "host"];
   function openPanel(open) {
     panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open)); chip.setAttribute("aria-expanded", String(open));
     if (open) for (const t of TRAYS) {   // one tray at a time keeps a phone screen usable

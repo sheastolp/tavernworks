@@ -52,6 +52,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_solo_page.js
+      - name: Main host powers in the gate
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_host_gate.js
+      - name: Main host in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_host_page.js
       - name: Song changes have no time holds
         if: always()
         working-directory: .github/rosin-tests
