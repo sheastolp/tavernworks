@@ -47,7 +47,7 @@
   // ---------- reading the game (the PC that runs OBS) ----------
   // G: what the game shows, as read here or as that PC told the laptop. at: when it was read (0: nothing yet).
   const G = { letters: "", slots: [], found: [], level: 0, game: false, at: 0, err: "" };
-  const RD = { busy: false, thumb: null, lastThumb: null, still: 0, lastFull: 0, pending: "", want: false, wantT: null };
+  const RD = { busy: false, thumb: null, lastThumb: null, still: 0, lastFull: 0, wasOn: false, pending: "", want: false, wantT: null };
   const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
   async function thumbOf(b64) {
     const blob = await (await fetch("data:image/jpeg;base64," + b64)).blob();
@@ -88,7 +88,8 @@
   const readsHere = () => B.obs.connected() && onScene() && !!gameSource() && H.eyes() && (S.play || !panel.hidden || RD.want);
   async function readTick() {
     if (RD.busy) return;
-    if (!readsHere()) { if (B.obs.connected() && !onScene() && G.game) { G.game = false; tell(); } return; }
+    if (!readsHere()) { if (B.obs.connected() && !onScene() && G.game) { G.game = false; tell(); } RD.wasOn = false; return; }
+    if (!RD.wasOn) { RD.wasOn = true; RD.lastFull = 0; }   // the game's scene just came on: read it straight away
     RD.busy = true;
     try {
       const src = gameSource();

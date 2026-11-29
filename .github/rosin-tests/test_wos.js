@@ -214,7 +214,7 @@ const openTray = (pg, id, btn) => pg.evaluate(([id, btn]) => { if (document.getE
   ok(/^[a-z]{4,6}$/.test(g) && fitsLetters(g, LETTERS) && g !== "cart", "the guess is a word from the tiles, not found yet, not the longest", g);
   ok(legSaid[0]?.channel === "stonedsheamus", "in his channel");
   ok(await until(async () => (await gate("GET", "/api/stage")).pages.obs.status.wl === "ARCTRTO" || null, 6000), "the laptop knows what the Legion read");
-  const flagged = await leg.pg.evaluate(() => { const d = { kind: "chat", text: "trot" }; window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: d })); const n = { kind: "chat", text: "hello there" }; window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: n })); return [d.flagged, !!n.flagged]; });
+  const flagged = await leg.pg.evaluate(() => { const d = { kind: "chat", login: "viewer1", user: "viewer1", text: "trot", tags: {}, badges: [] }; window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: d })); const n = { kind: "chat", login: "viewer1", user: "viewer1", text: "hello there", tags: {}, badges: [] }; window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: n })); return [d.flagged, !!n.flagged]; });
   ok(flagged[0] === true && flagged[1] === false, "a viewer's guess isn't answered, normal chat is", flagged);
   const prompt = await leg.pg.evaluate(() => RosinBrain._hooks.extraPrompt.map((f) => f()).join(" "));
   ok(/Never give out its words/.test(prompt), "Rosin is told never to give words away while the game is on");
