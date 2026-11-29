@@ -182,10 +182,10 @@
 
   // ---------- ⋯ → Pages ----------
   const controls = document.getElementById("controls");
-  const panel = el("div", "tray"); panel.id = "stage"; panel.hidden = true; panel.setAttribute("aria-label", "Your pages in OBS");
+  const panel = el("div", "tray"); panel.id = "obs-pages"; panel.hidden = true; panel.setAttribute("aria-label", "Your pages in OBS");
   controls.insertBefore(panel, document.getElementById("say"));
   const openBtn = el("button", "", "Pages"); openBtn.type = "button"; openBtn.id = "btn-stage";
-  openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "stage");
+  openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "obs-pages");
   H.quick.append(openBtn);
   function openPanel(open) {
     panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open));
@@ -199,7 +199,7 @@
   openBtn.addEventListener("click", () => openPanel(panel.hidden));
   document.addEventListener("click", (e) => {   // opening another tray closes this one
     const b = e.target.closest?.("[aria-controls]");
-    if (b && b !== openBtn && !panel.hidden && b.getAttribute("aria-controls") !== "more" && b.getAttribute("aria-controls") !== "stage") openPanel(false);
+    if (b && b !== openBtn && !panel.hidden && b.getAttribute("aria-controls") !== "more" && b.getAttribute("aria-controls") !== "obs-pages") openPanel(false);
   }, true);
 
   const head = el("p", "st-h", "Your own pages in OBS. Rosin can change them while you stream: tap here, ask it, or say \"new sudoku\", \"flash the screen\" or \"show the link\".");
