@@ -196,6 +196,8 @@ const fits = (page, id) => page.evaluate((id) => {
     const n2 = await until(async () => { const t = await keyNote(); return /Saved|wrong/.test(t) ? t : null; }, 10000);
     ok(/^Saved\. The laptop took (it|the key)/.test(n2 || "") && (await saved()) === KEY && (await pg.evaluate(() => document.querySelector("#more .field input[type=password]").value)) === "", `${s.name}: Enter with the right key saves it, checks it and clears the box`, n2);
     if (SHOTS) await pg.screenshot({ path: `${SHOTS}/key-${s.name}.png` });
+    await pg.evaluate(() => { document.getElementById("btn-stage").click(); document.getElementById("obs-pages").scrollIntoView({ block: "start" }); });   // back to Pages for the checks below
+    await pg.waitForTimeout(300);
     if (s.name === "pc" || s.name === "phone") {
       // Tap Flash on the link badge card; the OBS page glows.
       await link.evaluate(() => document.querySelectorAll(".ts-flash").forEach((n) => n.remove()));
