@@ -109,6 +109,8 @@
     window.dispatchEvent(new CustomEvent("tavern-stage", { detail: c }));
   }
   async function loop() {
+    // The page sets up its own actions and status as it finishes loading, so the first check waits for that.
+    if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));
     for (;;) {
       const h = auth();
       if (!h) return;
