@@ -194,6 +194,19 @@ printf '[Service]\nStateDirectory=local-ai-gate\n' > /etc/systemd/system/local-a
 then `systemctl daemon-reload` and `systemctl restart local-ai-gate`. Without it the gate keeps them in memory only and
 they're gone after a restart.
 
+## Your pages in OBS (stage)
+
+Sheamus's own tavernworks pages, running as OBS browser sources, load `/stage.js` (the sudoku, `overlays/link.html`,
+`overlays/project.html`). Each page long-polls `POST /api/stage/pull` with its name, and Rosin queues commands with
+`POST /api/stage/do` (`{ page, action, value, seconds }`; `page` "all" reaches every open page). Only the actions on the
+gate's list go through: every page flash, show, hide, reload; the sudoku new, pause, resume, hint, clearnotes, level,
+variant; the project card project. A command for a page that isn't open is refused with "isn't open", so Rosin can say so.
+`GET /api/stage` and the sync snapshot carry which pages are open and a few words of their status.
+
+OBS pages don't carry the laptop key. They use a stage pass (`POST /api/stage/pass`, `{ renew: true }` makes a new one and
+drops the old), sent as `X-Stage-Pass`, which can only pull commands and report status. It's kept in `links.json` in the
+state folder. No OBS WebSocket.
+
 ## Discord
 
 Rosin can be a member of Sheamus's Discord servers. The bot runs inside the gate, so it's there whenever the laptop is

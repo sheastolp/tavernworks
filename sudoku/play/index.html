@@ -260,5 +260,10 @@
   <script src="js/sudoku.js"></script>
   <script src="js/twitch.js"></script>
   <script src="js/game.js"></script>
+  <script>
+    // On tavernworks.dev, Rosin (Sheamus's AI co-host) can drive this page in OBS: a new puzzle, pause, a hint, a flash.
+    // /stage.js does nothing unless this OBS holds Rosin's stage pass, so it changes nothing for anyone else.
+    if (/^(?:tavernworks\.dev|127\.0\.0\.1|localhost)$/.test(location.hostname)) { const s = document.createElement('script'); s.src = '/stage.js'; s.dataset.page = 'sudoku'; document.body.append(s); }
+  </script>
 </body>
 </html>

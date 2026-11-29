@@ -36,6 +36,7 @@
 //   POST /api/video/make    { prompt, seconds?, width?, height? }  ->  the finished video, from the video backend that
 //                           GATE_VIDEO_URL names (meant for the AI Pool split; off until it's set)
 //   GET  /api/sync, POST /api/sync, /api/twitch/…, /api/spotify/…   sharing between Sheamus's devices (see "Sync" below)
+//   /api/stage/…   Rosin changing his own pages in OBS (see "Stage" below)
 //   POST /api/discord/link, /unlink, /settings, /voice   Rosin's own Discord bot, which the gate keeps connected (see "Discord" below)
 //   GET  /api/reply?id=…&from=N   the rest of a reply the browser lost hold of
 //   POST /api/stop?id=…           stop that reply
@@ -52,7 +53,7 @@
 // 22.12). See README.md for the full setup.
 
 import http from "node:http";
-import { createHash, timingSafeEqual, randomUUID } from "node:crypto";
+import { createHash, timingSafeEqual, randomUUID, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -142,8 +143,10 @@ const WEB_TOOLS = [
 const GOOGLE_TOOL_NAMES = new Set(["gmail_search", "gmail_read", "email_write", "email_change", "calendar_list", "calendar_add", "drive_search", "drive_read"]);
 // Rosin's Spotify tools (rosin/rosin-spotify.js) run in the page, with the page's own Spotify sign-in; the gate only
 // passes their descriptions on, so the model can ask for them. (Before this they were dropped, and Rosin could only pretend.)
-const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_control", "spotify_search", "spotify_status", "spotify_my_call", "spotify_device"]);
-const PAGE_TOOLS = ["spotify"];   // told to the pages in /health, so they know these reach the model
+// Rosin's stage tools (rosin/rosin-stage.js) run in the page too: they change Sheamus's own pages in OBS through /api/stage.
+const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_control", "spotify_search", "spotify_status", "spotify_my_call", "spotify_device",
+  "stage_pages", "stage_control", "stage_my_call"]);
+const PAGE_TOOLS = ["spotify", "stage"];   // told to the pages in /health, so they know these reach the model
 function pickTools(asked) {
   const names = asked.map((t) => String(t?.function?.name || ""));
   const out = WEB_TOOLS.filter((t) => names.includes(t.function.name));
@@ -173,7 +176,7 @@ function clientIp(req) {
   return fwd || req.socket.remoteAddress || "?";
 }
 function cors(origin) {
-  return origin ? { "access-control-allow-origin": origin, "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, x-gate-key, x-reply-id", "access-control-max-age": "600" } : {};
+  return origin ? { "access-control-allow-origin": origin, "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, x-gate-key, x-reply-id, x-stage-pass", "access-control-max-age": "600" } : {};
 }
 function send(res, status, body, origin) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", vary: "Origin", ...cors(origin) });
@@ -1874,10 +1877,10 @@ const SYNC_KEYS = new Set(["name", "modelv", "model", "voice", "rate", "pitch", 
 const SYNC_PER_IP = { n: 900, ms: 10 * 60 * 1000 };     // a few devices waiting and posting their Twitch status
 const TWITCH_SAY = { n: 40, ms: 10 * 60 * 1000 };       // lines posted in Twitch chat
 const sync = { rev: 1, values: {}, site: { rev: 0, at: 0 } };
-const links = { spotify: null, twitch: null, discord: null };   // the secrets: refresh tokens and the Discord bot token, only on the laptop
+const links = { spotify: null, twitch: null, discord: null, stage: null };   // the secrets: refresh tokens, the Discord bot token and the stage pass, only on the laptop
 const persists = () => !!STATE_DIR;
 try { if (SYNC_FILE) { const j = JSON.parse(readFileSync(SYNC_FILE, "utf8")); if (j && typeof j.values === "object") { sync.values = j.values; sync.rev = (Number(j.rev) || 1) + 1; } } } catch {}
-try { if (SECRET_FILE) { const j = JSON.parse(readFileSync(SECRET_FILE, "utf8")); links.spotify = j.spotify || null; links.twitch = j.twitch || null; links.discord = j.discord || null; } } catch {}
+try { if (SECRET_FILE) { const j = JSON.parse(readFileSync(SECRET_FILE, "utf8")); links.spotify = j.spotify || null; links.twitch = j.twitch || null; links.discord = j.discord || null; links.stage = j.stage || null; } } catch {}
 function saveFile(file, data) {
   if (!file) return;
   try { writeFileSync(file + ".tmp", JSON.stringify(data), { mode: 0o600 }); renameSync(file + ".tmp", file); }
@@ -1906,7 +1909,7 @@ function twitchShared() {
 function syncSnapshot() {
   return { rev: sync.rev, persist: persists(), values: sync.values, site: sync.site, twitch: twitchShared(),
     spotify: links.spotify ? { linked: true, clientId: links.spotify.clientId, by: links.spotify.by || "", at: links.spotify.at || 0 } : { linked: false },
-    discord: discordShared() };
+    discord: discordShared(), stage: stageShared() };
 }
 const cleanKey = (k) => String(k || "").slice(0, 40);
 function syncValue(v) {
@@ -1974,6 +1977,98 @@ async function twitchHereRoute(req, res, origin) {
     else if (old !== JSON.stringify(next) && (now - twitchBumpAt > 4000 || oldState !== next.state)) { twitchBumpAt = now; bump(); }
   }
   return send(res, 200, { you: mine, ...twitchShared() }, origin);
+}
+
+// ---------- Stage: Rosin changing Sheamus's own pages in OBS ----------
+// His own tavernworks pages that run as OBS browser sources (the sudoku, the link badge, the project card) load /stage.js.
+// It waits here for Rosin's commands (POST /api/stage/pull, a long poll that also says the page is open and what it
+// shows), and Rosin, on any of his devices, sends them (POST /api/stage/do). No OBS WebSocket: the pages listen for
+// themselves. OBS holds a "stage pass", not the laptop key: the pass only lets a page hear its commands and say how it's
+// doing, nothing else. Rosin's ⋯ → Pages shows it masked, to copy into the OBS links, and can make a new one.
+//
+//   POST /api/stage/pull { page, since, first, wait, status }   (stage pass or key) commands for that page, at once or as they come
+//   GET  /api/stage                                       (key) which pages are open in OBS, and what they show
+//   POST /api/stage/do { page, action, value, seconds }   (key) one command for a page (or "all"), from the lists below
+//   POST /api/stage/pass { renew }                        (key) the stage pass, or a new one (the old links stop working)
+const STAGE_COMMON = ["flash", "show", "hide", "reload"];
+const STAGE_PAGES = {
+  sudoku: { label: "Sudoku", actions: [...STAGE_COMMON, "new", "pause", "resume", "hint", "clearnotes", "level", "variant"] },
+  link: { label: "Link badge", actions: STAGE_COMMON },
+  project: { label: "Project card", actions: [...STAGE_COMMON, "project"] },
+};
+const STAGE_LIVE_MS = 45000;
+const STAGE_PER_IP = { n: 900, ms: 10 * 60 * 1000 };
+const STAGE_DO = { n: 120, ms: 10 * 60 * 1000 };
+const stage = { rev: 0, cmds: [], pages: {}, waiters: new Set() };
+function stagePass() {
+  if (!links.stage?.pass) { links.stage = { pass: randomBytes(18).toString("base64url"), at: Date.now() }; saveLinks(); }
+  return links.stage.pass;
+}
+function stagePassOk(req) {
+  const given = String(req.headers["x-stage-pass"] || "").trim(), have = links.stage?.pass;
+  if (!given || !have) return false;
+  return timingSafeEqual(createHash("sha256").update(given).digest(), createHash("sha256").update(have).digest());
+}
+// What a page says it shows: a small, plain object (a few words and numbers), nothing else.
+function stageStatus(v) {
+  const out = {};
+  if (!v || typeof v !== "object") return out;
+  for (const [k0, x] of Object.entries(v).slice(0, 16)) {
+    const k = String(k0).replace(/[^\w]/g, "").slice(0, 20);
+    if (!k) continue;
+    if (typeof x === "number" && Number.isFinite(x)) out[k] = x;
+    else if (typeof x === "boolean") out[k] = x;
+    else if (typeof x === "string") out[k] = x.replace(/[\u0000-\u001f]/g, " ").slice(0, 80);
+  }
+  return out;
+}
+function stageShared() {
+  const now = Date.now(), pages = {};
+  for (const [name, d] of Object.entries(STAGE_PAGES)) {
+    const p = stage.pages[name];
+    pages[name] = { label: d.label, actions: d.actions, live: !!p && now - p.at < STAGE_LIVE_MS, at: p?.at || 0, status: p?.status || {} };
+  }
+  return { pages, hasPass: !!links.stage?.pass, persist: persists() };
+}
+async function stagePull(req, res, origin) {
+  const b = await readJson(req);
+  const page = String(b.page || "");
+  if (!STAGE_PAGES[page]) throw fail(400, "Which page?");
+  const wasLive = stage.pages[page] && Date.now() - stage.pages[page].at < STAGE_LIVE_MS;
+  stage.pages[page] = { at: Date.now(), status: stageStatus(b.status) };
+  if (!wasLive) bump();   // the pages' devices hear that it's open now
+  const since = Math.floor(Number(b.since) || 0), wait = Math.min(25, Math.max(0, Number(b.wait) || 0));
+  const mine = () => stage.cmds.filter((c) => c.id > since && (c.page === page || c.page === "all") && Date.now() - c.at < 30000);
+  // A page that's just opened starts from now: it never replays commands sent before it was there.
+  if (b.first === true) return send(res, 200, { rev: stage.rev, cmds: [] }, origin);
+  if (!mine().length && wait) {
+    await new Promise((done) => {
+      const t = setTimeout(() => { stage.waiters.delete(w); done(); }, wait * 1000);
+      const w = () => { clearTimeout(t); done(); };
+      stage.waiters.add(w);
+      req.on("close", () => { clearTimeout(t); stage.waiters.delete(w); done(); });
+    });
+    if (res.destroyed) return;
+    // A new pass while this waited clears the open pages: the page asks again and shows up only if it may.
+    if (!stage.pages[page]) return send(res, 200, { rev: stage.rev, cmds: [] }, origin);
+    stage.pages[page].at = Date.now();
+  }
+  return send(res, 200, { rev: stage.rev, cmds: mine().map(({ id, page: p, action, value, seconds }) => ({ id, page: p, action, value, seconds })) }, origin);
+}
+function stageDo(b) {
+  const page = String(b.page || ""), action = String(b.action || "");
+  const names = page === "all" ? Object.keys(STAGE_PAGES) : [page];
+  if (page !== "all" && !STAGE_PAGES[page]) throw fail(400, "There's no page called " + page.slice(0, 30) + ".");
+  if (page === "all" ? !STAGE_COMMON.includes(action) : !STAGE_PAGES[page].actions.includes(action)) throw fail(400, `The ${STAGE_PAGES[page]?.label || "pages"} can't do "${action.slice(0, 30)}".`);
+  const now = Date.now(), live = names.filter((n) => stage.pages[n] && now - stage.pages[n].at < STAGE_LIVE_MS);
+  if (!live.length) return { ok: false, live: [], error: page === "all" ? "None of your pages is open in OBS right now." : `The ${STAGE_PAGES[page].label} isn't open in OBS right now.` };
+  const value = b.value == null ? "" : String(b.value).replace(/[\u0000-\u001f]/g, " ").slice(0, 40);
+  const seconds = Math.min(600, Math.max(0, Number(b.seconds) || 0));
+  const cmd = { id: ++stage.rev, page, action, value, seconds, at: now, by: String(b.by || "").slice(0, 40) };
+  stage.cmds.push(cmd);
+  stage.cmds = stage.cmds.filter((c) => now - c.at < 60000).slice(-40);
+  for (const w of stage.waiters) { stage.waiters.delete(w); try { w(); } catch {} }
+  return { ok: true, id: cmd.id, live };
 }
 
 // ---------- Twitch: posting Rosin's answers in chat ----------
@@ -2837,6 +2932,15 @@ const server = http.createServer(async (req, res) => {
       const voices = await ttsReady();
       return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
+    // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
+    if (req.method === "POST" && url.pathname === "/api/stage/pull") {
+      if (!allowed("stage:" + clientIp(req), STAGE_PER_IP)) return send(res, 429, { error: "Too many page checks. Wait a few minutes." }, origin);
+      if (!stagePassOk(req) && !(KEY_HASH && keyOk(req))) {
+        if (req.headers["x-stage-pass"]) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
+        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → Pages.", locked: true }, origin);
+      }
+      return await stagePull(req, res, origin);
+    }
     // Everything past here needs the key.
     if (!KEY_HASH) return send(res, 503, { error: "The laptop's gate has no key set up yet, so it's closed. See the gate's README to add one.", locked: true }, origin);
     const badKey = "badkey:" + clientIp(req);
@@ -2898,6 +3002,19 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/twitch/here") {
       if (!allowed("sync:" + clientIp(req), SYNC_PER_IP)) return send(res, 429, { error: "Too many Twitch updates. Wait a few minutes." }, origin);
       return await twitchHereRoute(req, res, origin);
+    }
+    if (req.method === "GET" && url.pathname === "/api/stage") return send(res, 200, stageShared(), origin);
+    if (req.method === "POST" && url.pathname === "/api/stage/do") {
+      if (!allowed("stagedo:" + clientIp(req), STAGE_DO)) return send(res, 429, { error: "That's a lot of page changes. Wait a few minutes." }, origin);
+      return send(res, 200, stageDo(await readJson(req)), origin);
+    }
+    if (req.method === "POST" && url.pathname === "/api/stage/pass") {
+      if (!allowed("twlink:" + clientIp(req), SELF_ACTIONS)) return send(res, 429, { error: "Too many taps. Wait a few minutes." }, origin);
+      const b = await readJson(req);
+      if (b.renew === true) { links.stage = null; }
+      const pass = stagePass();
+      if (b.renew === true) { stage.pages = {}; bump(); }
+      return send(res, 200, { pass, persist: persists() }, origin);
     }
     if (req.method === "POST" && url.pathname === "/api/twitch/say") return send(res, 200, await twitchSay(await readJson(req)), origin);
     const twKind = /^\/api\/twitch\/(link|check|unlink)$/.exec(url.pathname)?.[1];

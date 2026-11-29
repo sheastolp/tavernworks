@@ -43,12 +43,13 @@
 //   &scale=1         0.5-3, size of the card
 //   &text=...        the small line above the name (default "Now using")
 //   &link=0          hide the link line
+//   &hide=1          start hidden, so Rosin can bring it up now and then (see /stage.js)
 (function () {
   const q = new URLSearchParams(location.search);
   const data = window.TAVERN_PROJECTS || { projects: [], changes: [] };
   const last = data.changes[data.changes.length - 1];
-  const key = (q.get("project") || (last && last[0]) || "home").toLowerCase();
-  const p = data.projects.find((x) => x.key === key) || data.projects.find((x) => x.key === "home");
+  const pick = (key) => data.projects.find((x) => x.key === key) || data.projects.find((x) => x.key === "home");
+  let p = pick((q.get("project") || (last && last[0]) || "home").toLowerCase());
   if (!p) return;
 
   // "/hushwave/" -> "tavernworks.dev/hushwave", "https://burn.tavernworks.dev/" -> "burn.tavernworks.dev"
@@ -63,14 +64,31 @@
   const $ = (id) => document.getElementById(id);
   $("badge").classList.add(pos);
   $("badge").style.setProperty("--scale", scale);
-  $("icon").textContent = p.icon;
-  $("top").textContent = q.get("text") ?? "Now using";
-  $("top").hidden = !$("top").textContent;
-  $("name").textContent = p.name;
-  $("url").textContent = link(p.href);
-  $("url").hidden = q.get("link") === "0";
-  $("badge").hidden = false;
+  function draw() {
+    $("icon").textContent = p.icon;
+    $("top").textContent = q.get("text") ?? "Now using";
+    $("top").hidden = !$("top").textContent;
+    $("name").textContent = p.name;
+    $("url").textContent = link(p.href);
+    $("url").hidden = q.get("link") === "0";
+    $("badge").hidden = false;
+  }
+  draw();
+  // Rosin can switch the card to another project (stage.js), and asks what it shows.
+  window.addEventListener("load", () => {
+    const S = window.TavernStage;
+    if (!S) return;
+    S.status = () => ({ project: p.key, name: p.name });
+    S.on("project", (c) => {
+      const v = String(c.value || "").trim().toLowerCase();
+      const n = data.projects.find((x) => x.key === v) || data.projects.find((x) => x.name.toLowerCase() === v);
+      if (!n || n === p) return;
+      p = n;
+      const b = $("badge"); b.style.animation = "none"; void b.offsetWidth; b.style.animation = ""; draw();
+    });
+  });
 })();
 </script>
+<script src="../stage.js" data-page="project"></script>
 </body>
 </html>

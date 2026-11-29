@@ -6,7 +6,7 @@ name: Rosin page tests
 on:
   push:
     branches: ["**"]
-    paths: ["rosin/**", "local-ai/gate/**", "sudoku/play/**", ".github/rosin-tests/**", ".github/workflows/rosin-page-tests.yml"]
+    paths: ["rosin/**", "local-ai/gate/**", "sudoku/play/**", "stage.js", "overlays/**", ".github/rosin-tests/**", ".github/workflows/rosin-page-tests.yml"]
   workflow_dispatch:
 
 permissions:
@@ -80,6 +80,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_watch_page.js
+      - name: Rosin runs your pages in OBS
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_stage.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

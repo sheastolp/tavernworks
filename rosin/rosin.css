@@ -642,3 +642,26 @@ body.obs #discord, body.obs #btn-discord, html.buddy #discord, html.buddy #btn-d
 #watch .w-primary:disabled { opacity: 0.5; }
 @media (max-height: 500px) { #watch { width: 100%; } #watch .w-prev canvas { max-height: 40vh; width: auto; } }
 body.obs #watch, body.obs .watch-chip, html.buddy #watch, html.buddy #btn-watch, html.buddy .watch-chip { display: none !important; }
+/* ⋯ → Pages (rosin-stage.js): Rosin changing Sheamus's own pages in OBS */
+#stage { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+         background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+         max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+         -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#stage > * { min-width: 0; flex-shrink: 0; }
+#stage[hidden], #stage [hidden] { display: none !important; }
+#stage p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#stage .st-h { font-weight: 600; color: #e8c877; }
+#stage .st-dim { opacity: 0.8; font-size: 14px; }
+#stage .st-list { display: flex; flex-direction: column; gap: 8px; }
+#stage .st-page { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid #3b2414; border-radius: 12px; }
+#stage .st-page[data-live="1"] { border-color: #4e7a4f; }
+#stage .st-name { font-weight: 600; color: #e8d9bf; }
+#stage .st-page[data-live="1"] .st-name { color: #b9f0bb; }
+#stage .st-row { display: flex; gap: 8px; flex-wrap: wrap; }
+#stage .st-row button { flex: 1 1 auto; }
+#stage button { min-height: 44px; }
+#stage button:disabled { opacity: 0.5; }
+#stage .st-primary { min-height: 48px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
+#stage .chk { justify-content: flex-start; text-align: left; height: auto; }
+@media (max-height: 500px) { #stage { width: 100%; } #stage button { min-height: 40px; } }
+body.obs #stage, html.buddy #stage, html.buddy #btn-stage { display: none !important; }

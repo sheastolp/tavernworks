@@ -1,0 +1,157 @@
+// Rosin changes Sheamus's own pages in OBS (stage.js + /api/stage on the gate), against the real gate on this machine.
+// An "OBS" browser holds the sudoku, the link badge and the project card with the stage pass in their links; Rosin's
+// page sends them commands from ⋯ → Pages, its tools and quick words, at phone, Legion Go 2, PC and Windows app sizes.
+// Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_stage.js
+let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
+const { chromium } = PW;
+const SHOTS = process.env.SHOTS;
+const SITE = "http://127.0.0.1:8099", GATE = "http://127.0.0.1:18900", KEY = "testkey1234567890";
+const TAILNET = "https://sheamus-tuf-gaming-fx705dt-fx705dt.tail2c8da4.ts.net:10000";
+let pass = 0, fail = 0;
+const ok = (c, n, x = "") => { c ? (pass++, console.log("PASS", n)) : (fail++, console.log("FAIL", n, typeof x === "string" ? x : JSON.stringify(x))); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const PHONE = "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+const LEGION = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0";
+const WINAPP = LEGION + " RosinApp/Windows Rosin/1.0.16";
+const OBSUA = LEGION + " OBS/31.0.0";
+const gate = async (method, path, body) => (await fetch(GATE + path, { method, headers: { "x-gate-key": KEY, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined })).json();
+async function until(f, ms = 6000) { const t = Date.now(); for (;;) { const v = await f().catch(() => null); if (v || Date.now() - t > ms) return v; await wait(200); } }
+
+// The laptop's gate, for pages on this machine. Counts what each context sends it.
+async function toGate(ctx, seen) {
+  await ctx.route(TAILNET + "/**", async (r) => {
+    const u = new URL(r.request().url());
+    seen?.push(u.pathname);
+    if (u.pathname === "/api/chat" || u.pathname.startsWith("/api/models") || u.pathname === "/api/voices") return r.fulfill({ status: 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": SITE }, body: '{"error":"no model here"}' });
+    try { return r.fulfill({ response: await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 }) }); } catch { return r.abort(); }
+  });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
+}
+const fits = (page, id) => page.evaluate((id) => {
+  const m = document.getElementById(id), r = m.getBoundingClientRect(), bad = [];
+  for (const b of m.querySelectorAll("button, select, input")) {
+    if (!b.offsetParent) continue;
+    const x = b.getBoundingClientRect();
+    if (x.right > innerWidth + 1 || x.left < -1) bad.push((b.textContent || b.tagName) + " off screen");
+    if (b.tagName === "BUTTON" && x.height < (innerHeight <= 500 ? 40 : 44)) bad.push((b.textContent || b.tagName).slice(0, 30) + " short " + x.height);
+  }
+  return { bad, hscroll: document.documentElement.scrollWidth > innerWidth, inView: r.top >= -1 && r.bottom <= innerHeight + 1, h: Math.round(r.height) };
+}, id);
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
+  const { pass: P } = await gate("POST", "/api/stage/pass", {});
+  ok(/^[\w-]{20,}$/.test(P || ""), "the laptop makes a stage pass");
+
+  // 1. Someone else opening the pages: no pass, no key, nothing reaches the laptop.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 800, height: 600 } }); const seen = [];
+    await toGate(ctx, seen);
+    const pg = await ctx.newPage();
+    await pg.goto(SITE + "/overlays/link.html?hide=1");
+    await pg.waitForTimeout(2500);
+    ok(seen.length === 0, "without a pass the page never calls the laptop", seen);
+    ok(await pg.evaluate(() => document.documentElement.classList.contains("ts-hidden")), "?hide=1 starts the page hidden");
+    await ctx.close();
+  }
+
+  // 2. OBS: the three pages with the pass in their links (OBS shares storage between its browser sources).
+  const obs = await browser.newContext({ viewport: { width: 1920, height: 1080 }, userAgent: OBSUA }); const obsSeen = [];
+  await toGate(obs, obsSeen);
+  const sud = await obs.newPage(); const link = await obs.newPage(); const proj = await obs.newPage();
+  for (const p of [sud, link, proj]) p.on("pageerror", (e) => console.log("OBS PAGE ERROR", e.message));
+  await sud.goto(SITE + "/sudoku/play/?channel=stonedsheamus#stage=" + P);
+  await link.goto(SITE + "/overlays/link.html?hide=1#stage=" + P);
+  await proj.goto(SITE + "/overlays/project.html?project=guildscribe#stage=" + P);
+  ok(!/stage=/.test(link.url()) && !/stage=/.test(sud.url()), "the pass leaves the address once it's kept", link.url());
+  ok(await link.evaluate(() => localStorage.getItem("tavernworks.stagePass")) === P, "the pass is kept in OBS's browser");
+  const st = await until(async () => { const j = await gate("GET", "/api/stage"); return j.pages?.sudoku?.live && j.pages?.link?.live && j.pages?.project?.live && j.pages.sudoku.status?.level ? j : null; }, 15000);
+  ok(!!st, "the laptop sees all three pages open", st);
+  ok(st?.pages.link.status.hidden === true && st?.pages.project.status.project === "guildscribe", "they tell the laptop how they look", st?.pages);
+  ok(st?.pages.sudoku.status.paused === false, "the sudoku says it's playing", st?.pages.sudoku.status);
+
+  const cls = (p) => p.evaluate(() => ({ hidden: document.documentElement.classList.contains("ts-hidden"), flash: !!document.querySelector(".ts-flash") }));
+  await gate("POST", "/api/stage/do", { page: "link", action: "show" });
+  ok(await until(async () => !(await cls(link)).hidden || null), "show brings the link badge up");
+  await gate("POST", "/api/stage/do", { page: "link", action: "hide", seconds: 2 });
+  ok(await until(async () => (await cls(link)).hidden || null), "hide for 2 s hides it");
+  ok(await until(async () => !(await cls(link)).hidden || null, 5000), "and it comes back by itself");
+  await gate("POST", "/api/stage/do", { page: "all", action: "flash" });
+  ok(await until(async () => ((await cls(sud)).flash && (await cls(link)).flash && (await cls(proj)).flash) || null), "flash glows on every open page");
+  if (SHOTS) await sud.screenshot({ path: SHOTS + "/stage-obs-sudoku-flash.png" });
+  ok(await until(async () => !(await cls(sud)).flash || null, 5000), "the glow goes away");
+  await gate("POST", "/api/stage/do", { page: "project", action: "project", value: "hush" });
+  ok(await until(() => proj.evaluate(() => /hush/i.test(document.getElementById("name").textContent) || null)), "the project card switches project", await proj.evaluate(() => document.getElementById("name").textContent));
+  const round0 = await sud.evaluate(() => JSON.parse(localStorage.getItem("numbersonstream.current")).round);
+  await gate("POST", "/api/stage/do", { page: "sudoku", action: "new" });
+  ok(await until(() => sud.evaluate((r) => JSON.parse(localStorage.getItem("numbersonstream.current")).round > r || null, round0)), "new starts the next sudoku");
+  await gate("POST", "/api/stage/do", { page: "sudoku", action: "pause" });
+  ok(await until(() => sud.evaluate(() => document.body.classList.contains("paused") || null)), "pause pauses the sudoku");
+  await gate("POST", "/api/stage/do", { page: "sudoku", action: "resume" });
+  ok(await until(() => sud.evaluate(() => !document.body.classList.contains("paused") || null)), "resume starts it again");
+  await gate("POST", "/api/stage/do", { page: "sudoku", action: "level", value: "7" });
+  ok(await until(() => sud.evaluate(() => { const s = JSON.parse(localStorage.getItem("numbersonstream.settings") || "{}"); return (s.level === 7 && s.mode === "fixed") || null; })), "level 7 sets the next sudokus");
+  ok(!obsSeen.some((p) => p !== "/api/stage/pull"), "OBS pages only ever pull commands", [...new Set(obsSeen)]);
+
+  // 3. Rosin's ⋯ → Pages at every size, and its tools and quick words.
+  const sizes = [
+    { name: "phone", w: 360, h: 740, mob: true, ua: PHONE },
+    { name: "phone-landscape", w: 740, h: 360, mob: true, ua: PHONE },
+    { name: "legion", w: 1280, h: 800, ua: LEGION },
+    { name: "pc", w: 1920, h: 1080 },
+    { name: "windows-app", w: 1280, h: 800, ua: WINAPP },
+  ];
+  for (const s of sizes) {
+    const ctx = await browser.newContext({ viewport: { width: s.w, height: s.h }, isMobile: !!s.mob, hasTouch: !!s.mob || /Edg/.test(s.ua || ""), userAgent: s.ua });
+    await toGate(ctx);
+    await ctx.addInitScript((KEY) => { if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1"); localStorage.setItem("tavernworks.gateKey", KEY); localStorage.setItem("rosin.web.voiceOn", "false"); }, KEY);
+    const pg = await ctx.newPage();
+    pg.on("pageerror", (e) => console.log("PAGE ERROR", s.name, e.message));
+    await pg.goto(SITE + "/rosin/");
+    await pg.evaluate(() => document.getElementById("wake")?.click());
+    await pg.waitForTimeout(800);
+    ok(await pg.evaluate(() => !!window.RosinBrain?.stage && !!document.getElementById("btn-stage")), `${s.name}: Rosin has Pages`);
+    await pg.evaluate(() => { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-stage").click(); });
+    await until(() => pg.evaluate(() => document.querySelectorAll('#stage .st-page[data-live="1"]').length === 3 || null), 8000);
+    ok(await pg.evaluate(() => document.querySelectorAll('#stage .st-page[data-live="1"]').length) === 3, `${s.name}: ⋯ → Pages shows the three open pages`);
+    await pg.evaluate(() => document.getElementById("stage").scrollIntoView({ block: "start" }));
+    await pg.waitForTimeout(300);
+    const f = await fits(pg, "stage");
+    ok(!f.bad.length && !f.hscroll, `${s.name}: Pages fits, buttons big enough`, f);
+    const txt = await pg.evaluate(() => document.getElementById("stage").textContent);
+    ok(!txt.includes(P) && /••••/.test(txt), `${s.name}: the pass shows only masked`);
+    ok(await pg.evaluate(() => !document.querySelector("#stage .st-primary").disabled), `${s.name}: the copy button is ready`);
+    if (SHOTS) await pg.screenshot({ path: `${SHOTS}/stage-${s.name}.png` });
+    if (s.name === "pc" || s.name === "phone") {
+      // Tap Flash on the link badge card; the OBS page glows.
+      await link.evaluate(() => document.querySelectorAll(".ts-flash").forEach((n) => n.remove()));
+      await pg.click('#stage .st-page[data-page="link"] button[data-action="flash"]');
+      ok(await until(async () => (await cls(link)).flash || null), `${s.name}: tapping Flash makes the link badge glow in OBS`);
+    }
+    if (s.name === "pc") {
+      const r = await pg.evaluate(() => window.RosinBrain.stage.control({ page: "project", action: "project", value: "GuildScribe" }, "test"));
+      ok(/GuildScribe/.test(r), "the tool puts GuildScribe on the card", r);
+      ok(await until(() => proj.evaluate(() => /GuildScribe/.test(document.getElementById("name").textContent) || null)), "the card shows GuildScribe");
+      const bad = await pg.evaluate(() => window.RosinBrain.stage.control({ page: "sudoku", action: "level", value: "99" }, "test"));
+      ok(/^Error/.test(bad), "a wrong level is refused before it reaches OBS", bad);
+      const words = await pg.evaluate(() => ["Rosin, new sudoku", "flash the screen", "show the link badge", "pause the sudoku", "hide the project card", "what's a sudoku", "new song"].map((t) => window.RosinBrain.stage.parse(t)));
+      ok(JSON.stringify(words) === JSON.stringify([["sudoku", "new"], ["all", "flash"], ["link", "show"], ["sudoku", "pause"], ["project", "hide"], null, null]), "quick words map to the right page", words);
+      const own = await pg.evaluate(async () => { window.RosinBrain.stageOwn.reset(); await window.RosinBrain.stage.refresh(); return window.RosinBrain.stageOwn.call({ action: "flash", page: "sudoku" }); });
+      ok(/Flashed/.test(own), "Rosin's own call can flash a page", own);
+      const again = await pg.evaluate(() => window.RosinBrain.stageOwn.call({ action: "flash", page: "sudoku" }));
+      ok(/^Error/.test(again), "but not twice in a row", again);
+    }
+    await ctx.close();
+  }
+
+  // 4. A new pass: the old links stop hearing Rosin.
+  const { pass: P2 } = await gate("POST", "/api/stage/pass", { renew: true });
+  ok(P2 && P2 !== P, "a new pass replaces the old one");
+  await wait(1500);
+  const after = await gate("GET", "/api/stage");
+  ok(!after.pages.link.live, "pages with the old pass drop off", after.pages.link);
+
+  await obs.close(); await browser.close();
+  console.log(`${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log("FAIL crashed", e.stack); process.exit(1); });

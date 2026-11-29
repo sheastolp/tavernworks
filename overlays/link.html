@@ -38,6 +38,7 @@
 //   &scale=1         0.5-3, size of the badge
 //   &text=...        the small line above the link (default "Find it all at")
 //   &url=...         the link shown (default tavernworks.dev)
+//   &hide=1          start hidden, so Rosin can bring it up now and then (see /stage.js)
 (function () {
   const q = new URLSearchParams(location.search);
   const pos = ["tl", "tr", "bl", "br"].includes(q.get("pos")) ? q.get("pos") : "br";
@@ -50,5 +51,6 @@
   document.getElementById("url").textContent = q.get("url") || "tavernworks.dev";
 })();
 </script>
+<script src="../stage.js" data-page="link"></script>
 </body>
 </html>
