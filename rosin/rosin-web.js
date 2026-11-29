@@ -1575,8 +1575,9 @@
     if (code === 401) keyNote.textContent = "The laptop says that key is wrong, so the saved one stays. Check you copied all of it.";
     else {
       window.GateKey?.set(k); keyIn.value = "";
+      // Past the key check the gate only answers 401 for a wrong key, so any other answer (even its model being down) means the key is right.
       keyNote.textContent = code && code < 400 ? "Saved. The laptop took it." : code === 429 ? "Saved. The laptop is pausing key checks after a few wrong tries, so give it a minute."
-        : "Saved, but the laptop didn't answer to check it. Rosin tries again when it's back.";
+        : code && code !== 503 ? "Saved. The laptop took the key, though its AI isn't answering yet." : "Saved, but the laptop didn't answer to check it. Rosin tries again when it's back.";
     }
     keyBusy = false; keySave.disabled = false; keyHint(); R.fit();
   }

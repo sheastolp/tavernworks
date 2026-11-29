@@ -162,6 +162,7 @@ const fits = (page, id) => page.evaluate((id) => {
     await pg.evaluate(() => document.getElementById("btn-stage").click());
     const reopened = await pg.evaluate(() => ({ shown: !document.querySelector("#obs-pages .st-text").hidden, filled: [...document.querySelectorAll("#obs-pages .st-text textarea")].some((t) => t.value) }));
     ok(!reopened.shown && !reopened.filled, `${s.name}: closing Pages hides the links again`, reopened);
+    await pg.evaluate(() => { if (!document.getElementById("obs-pages").hidden) document.getElementById("btn-stage").click(); });
 
     // The Auto-Mod card's command, as plain text beside its copy button.
     await pg.evaluate(() => window.RosinBrain.initiative._flag({ kind: "mod", user: "SpamBot99", login: "spambot99", text: "buy followers here", why: "selling followers", action: "timeout", secs: 600 }));
@@ -174,9 +175,9 @@ const fits = (page, id) => page.evaluate((id) => {
     await pg.evaluate(() => [...document.querySelectorAll("#mod-card button")].find((b) => b.textContent === "Ignore")?.click());
 
     // ⋯ → Laptop key: the box starts empty, and Save checks a new key with the laptop before keeping it.
-    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); });
+    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); m.scrollTop = 0; });
     const keyBox = await pg.evaluate(() => { const i = document.querySelector("#more .field input[type=password]"), b = document.querySelector("#more .key-save");
-      b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(), ir = i.getBoundingClientRect();
+      b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(), ir = i.getBoundingClientRect();
       return { empty: i.value === "", hint: i.placeholder, btn: b.textContent, h: Math.round(r.height), fits: r.right <= innerWidth + 1 && ir.right <= innerWidth + 1, hscroll: document.documentElement.scrollWidth > innerWidth }; });
     ok(keyBox.empty && /^Saved \(ends …/.test(keyBox.hint) && keyBox.btn === "Save key" && keyBox.h >= (s.h <= 500 ? 40 : 44) && keyBox.fits && !keyBox.hscroll, `${s.name}: Laptop key has an empty box and a Save key button that fits`, keyBox);
     const keyNote = () => pg.evaluate(() => document.querySelector("#more .key-note").textContent);
@@ -193,7 +194,7 @@ const fits = (page, id) => page.evaluate((id) => {
     await pg.fill("#more .field input[type=password]", "  " + KEY + "\n");
     await pg.press("#more .field input[type=password]", "Enter");
     const n2 = await until(async () => { const t = await keyNote(); return /Saved|wrong/.test(t) ? t : null; }, 10000);
-    ok(n2 === "Saved. The laptop took it." && (await saved()) === KEY && (await pg.evaluate(() => document.querySelector("#more .field input[type=password]").value)) === "", `${s.name}: Enter with the right key saves it, checks it and clears the box`, n2);
+    ok(/^Saved\. The laptop took (it|the key)/.test(n2 || "") && (await saved()) === KEY && (await pg.evaluate(() => document.querySelector("#more .field input[type=password]").value)) === "", `${s.name}: Enter with the right key saves it, checks it and clears the box`, n2);
     if (SHOTS) await pg.screenshot({ path: `${SHOTS}/key-${s.name}.png` });
     if (s.name === "pc" || s.name === "phone") {
       // Tap Flash on the link badge card; the OBS page glows.
