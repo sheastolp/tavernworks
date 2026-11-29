@@ -607,9 +607,20 @@ function noEmoji(t) {
     .replace(/[ \t]{2,}/g, " ").replace(/(\S) +([,.!?;:])(?=\s|$)/g, "$1$2");
 }
 
+// How the voice says words it gets wrong. Only the spoken copy changes: the subtitles and chat show what Rosin wrote.
+// Pokemon is "pokey mon" (Sheamus's call), in any spelling and inside names like PokemonCommunityGame.
+function sayAs(t) {
+  return String(t).normalize("NFC").replace(/pok[e\u00e9]mon/gi, (m, at, all) => {
+    const before = at > 0 && /[A-Za-z0-9]/.test(all[at - 1]) ? " " : "";
+    const next = all[at + m.length] || "";
+    const after = /[A-Za-z0-9]/.test(next) && next !== "s" ? " " : "";
+    return before + (m[0] === "P" ? "Pokey mon" : "pokey mon") + after;
+  });
+}
+
 async function speak(req, res, origin) {
   const b = await readJson(req);
-  const text = noEmoji(String(b.text || "")).replace(/\s+/g, " ").trim().slice(0, MAX_SPEAK_CHARS);
+  const text = sayAs(noEmoji(String(b.text || ""))).replace(/\s+/g, " ").trim().slice(0, MAX_SPEAK_CHARS);
   if (!text) throw fail(400, "Nothing to say.");
   const voice = TTS_VOICES.includes(b.voice) ? b.voice : TTS_VOICES[0];
   const speed = Math.min(2, Math.max(0.5, Number(b.speed) || 1));
@@ -2833,7 +2844,7 @@ async function vcSpeak(text) {
   const voice = typeof s.voice === "string" && s.voice.startsWith("laptop:") && TTS_VOICES.includes(s.voice.slice(7)) ? s.voice.slice(7) : TTS_VOICES[0];
   const speed = Math.min(1.5, Math.max(0.75, Number(s.rate) || 1));
   const r = await fetch(TTS + "/v1/audio/speech", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(60000),
-    body: JSON.stringify({ model: TTS_MODEL, voice, input: text.slice(0, MAX_SPEAK_CHARS), response_format: "wav", speed }) }).catch(() => null);
+    body: JSON.stringify({ model: TTS_MODEL, voice, input: sayAs(text).slice(0, MAX_SPEAK_CHARS), response_format: "wav", speed }) }).catch(() => null);
   if (!r || !r.ok) throw fail(502, "The laptop's voice server isn't answering, so Rosin can't talk in voice. Its setup is on tavernworks.dev/local-ai/#voices.");
   const pcm = vcTo48k(Buffer.from(await r.arrayBuffer()));
   if (!pcm || !pcm.length) throw fail(502, "The laptop's voice server sent audio Rosin can't play.");

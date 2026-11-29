@@ -570,9 +570,19 @@
       .replace(/(^|\]\s*|\n\s*)(?:rosin|name)\s*:\s*/gi, "$1")
       .replace(/\[([^\]\n]{0,30})\]/g, (m, w) => KNOWN.includes(w.trim().toLowerCase()) ? `[${w.trim().toLowerCase()}]` : "");
   }
+  // How the voice says words it gets wrong. Only the spoken copy changes: the subtitles and chat show what Rosin wrote.
+  // Pokemon is "pokey mon" (Sheamus's call), in any spelling and inside names like PokemonCommunityGame.
+  function sayAs(t) {
+    return String(t).normalize("NFC").replace(/pok[e\u00e9]mon/gi, (m, at, all) => {
+      const before = at > 0 && /[A-Za-z0-9]/.test(all[at - 1]) ? " " : "";
+      const next = all[at + m.length] || "";
+      const after = /[A-Za-z0-9]/.test(next) && next !== "s" ? " " : "";
+      return before + (m[0] === "P" ? "Pokey mon" : "pokey mon") + after;
+    });
+  }
   function forSpeech(text) {
-    return noEmoji(text.replace(/\[[^\]]*\]/g, " ").replace(/<[^>]+>/g, " ").replace(/https?:\/\/\S+/g, "a link"))
-      .replace(/[*_#`~>|]+/g, "").replace(/\s+/g, " ").trim();
+    return sayAs(noEmoji(text.replace(/\[[^\]]*\]/g, " ").replace(/<[^>]+>/g, " ").replace(/https?:\/\/\S+/g, "a link"))
+      .replace(/[*_#`~>|]+/g, "").replace(/\s+/g, " ")).replace(/\s+/g, " ").trim();
   }
   const say = { queue: [], playing: false, streamDone: true, onIdle: null, gen: 0, src: null };
   // Each reply's label: how long Rosin took to start answering, then the clock time, e.g. "12 s · 12:31 AM".
