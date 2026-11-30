@@ -112,6 +112,22 @@ try {
   ok(await until(() => posted.length === 6), "and Sheamus's DM still does");
   await api("/api/discord/settings", { dms: "all" });
 
+  console.log("Viewers Rosin leaves alone");
+  r = await api("/api/sync", { set: { "chat.quiet": ["ben"] }, from: "test" });
+  ok(r.status === 200 && r.j.changed === 1, "the leave-alone list syncs through the laptop");
+  say(BEN, "rosin, you there?", { channel: CORNER });
+  await sleep(3500);
+  ok(posted.length === 6, "someone on the list isn't answered in Discord, even naming Rosin");
+  say(BEN, "psst", { channel: DMCH, guild: false });
+  await sleep(3500);
+  ok(posted.length === 6, "nor in a DM");
+  say(ANN, "rosin, who's around?", { channel: CORNER });
+  ok(await until(() => posted.length === 7), "everyone else still is");
+  ok(!/you there\?|psst"/.test(JSON.stringify(asked.at(-1).messages)), "and what they said isn't kept for Rosin to bring up");
+  await api("/api/sync", { set: { "chat.quiet": [] }, from: "test" });
+  say(BEN, "rosin, back again", { channel: CORNER });
+  ok(await until(() => posted.length === 8), "off the list, they're answered again");
+
   console.log("Staying connected");
   const before = gw.idents.length;
   gw.sock.send({ op: 7, d: null });

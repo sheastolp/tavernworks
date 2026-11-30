@@ -1894,7 +1894,7 @@ const SECRET_FILE = STATE_DIR && join(STATE_DIR, "links.json");
 // Only these settings sync. Everything that belongs to one device (its name, its chat history, its microphone, its OBS
 // password, voices only that browser has, Spotify playing inside that device) stays on that device.
 const SYNC_KEYS = new Set(["name", "modelv", "model", "voice", "rate", "pitch", "moodAuto", "callBarge", "web", "channel", "twitchOn",
-  "awake", "stt", "pause", "chatter", "chatterPace", "chat.mode", "chat.every", "chat.gap", "chat.post", "chat.pick", "chat.bots",
+  "awake", "stt", "pause", "chatter", "chatterPace", "chat.mode", "chat.every", "chat.gap", "chat.post", "chat.pick", "chat.bots", "chat.quiet",
   "init.level", "init.quietOn", "init.quietFrom", "init.quietTo", "init.hushUntil", "init.stream", "init.topics", "init.nudges",
   "init.mod", "init.modOnly", "init.modWords", "google.on", "self.on", "self.repo", "spotify.clientId", "spotify.antennae",
   "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
@@ -2670,8 +2670,17 @@ function dcText(m) {
     .replace(/<@&\d+>/g, "@role").replace(/<a?:(\w+):\d+>/g, ":$1:")
     .replace(/\s+/g, " ").trim().slice(0, 1500);
 }
+// The viewers Rosin leaves alone (⋯ → Twitch on Rosin's page, synced as chat.quiet): someone in Discord whose name is
+// on that list isn't answered or kept in what Rosin hears, in text or in voice.
+function dcQuiet(...names) {
+  const v = sync.values["chat.quiet"]?.v, list = Array.isArray(v) ? v : [];
+  if (!list.length) return false;
+  const q = new Set(list.map((x) => String(x).toLowerCase()));
+  return names.some((n) => { const x = String(n || "").toLowerCase().replace(/[^a-z0-9_]/g, ""); return x.length >= 2 && q.has(x); });
+}
 function dcMessage(m) {
   if (!m || !m.author || m.author.bot || m.webhook_id || !dc.me || m.author.id === dc.me.id) return;
+  if (m.author.id !== links.discord?.ownerId && dcQuiet(m.author.username, m.author.global_name, m.member?.nick)) return;
   if (m.type !== 0 && m.type !== 19) return;   // plain messages and replies, not joins, pins and the like
   if (dcSettings.on === false) return;
   const dm = !m.guild_id;
@@ -2906,7 +2915,7 @@ function voiceLib() {
   return vlib;
 }
 const vc = { conn: null, player: null, guild: "", channel: "", state: "off", error: "", listening: new Set(), queue: [], working: false,
-  adapters: new Map(), voices: new Map(), names: new Map(), bots: new Set(), aloneSince: 0 };
+  adapters: new Map(), voices: new Map(), names: new Map(), handles: new Map(), bots: new Set(), aloneSince: 0 };
 if (!dcSettings.voice || typeof dcSettings.voice !== "object") dcSettings.voice = { mode: "all", stay: null };
 
 // Who is in which voice channel, from Discord's voice states.
@@ -2920,6 +2929,7 @@ function vcMember(mem) {
   const u = mem?.user; if (!u?.id) return;
   if (u.bot) vc.bots.add(u.id);
   vc.names.set(u.id, String(mem.nick || u.global_name || u.username || "someone").replace(/[\r\n]+/g, " ").slice(0, 40));
+  vc.handles.set(u.id, [u.username, u.global_name, mem.nick]);
 }
 const vcPeople = () => [...(vc.voices.get(vc.guild) || [])].filter(([u, c]) => c === vc.channel && u !== dc.me?.id && !vc.bots.has(u)).map(([u]) => u);
 async function vcName(uid) {
@@ -3065,6 +3075,7 @@ async function vcHeard(uid, pcm) {
   text = text.replace(/\s+/g, " ").trim().slice(0, 600);
   if (!text || VC_JUNK.test(text) || !/[a-z]{2}/i.test(text) || !vc.conn) return;
   const name = await vcName(uid), owner = uid === links.discord?.ownerId;
+  if (!owner && dcQuiet(...(vc.handles.get(uid) || []))) return;
   dc.seen++;
   const named = VC_NAMED.test(text);
   if (VC_HUSH.test(text)) { try { vc.player?.stop(true); } catch {} vc.queue = []; return; }

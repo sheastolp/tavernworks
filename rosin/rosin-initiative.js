@@ -111,16 +111,23 @@
     batch[kind].push(item);
     if (!batch.timer) batch.timer = H.later(12 * SEC, flushBatch);   // a gift bomb or a few subs together get one thank-you
   }
+  // Viewers on the leave-alone list (rosin-web.js, chat.quiet) are never thanked or welcomed by name.
+  const quiet = (login) => !!H.quiet?.has(login);
   function onNotice(t) {
     if (!I.stream || I.level === 0 || !onStream()) return;
     const id = t["msg-id"], who = nameOf(t["display-name"] || t.login);
     if (id === "raid") {
       const from = nameOf(t["msg-param-displayName"] || t["display-name"]), n = Number(t["msg-param-viewerCount"]) || 0;
+      const hush = quiet(t["msg-param-login"] || t.login);
       queueLine({ prio: 5, until: Date.now() + 5 * MIN,
-        cue: `This isn't from anyone in chat: the app is telling you ${from} just raided the stream${n ? ` with ${n} viewer${n === 1 ? "" : "s"}` : ""}. Welcome ${from} and the raiders warmly and with a bit of fun. One or two short sentences, starting with a face tag.` });
-    } else if (id === "submysterygift") addToBatch("gifts", { who, n: Number(t["msg-param-mass-gift-count"]) || 1 });
+        cue: hush ? `This isn't from anyone in chat: the app is telling you a raid just came in${n ? ` with ${n} viewer${n === 1 ? "" : "s"}` : ""}. Welcome the raiders warmly and with a bit of fun, without naming who raided. One or two short sentences, starting with a face tag.`
+          : `This isn't from anyone in chat: the app is telling you ${from} just raided the stream${n ? ` with ${n} viewer${n === 1 ? "" : "s"}` : ""}. Welcome ${from} and the raiders warmly and with a bit of fun. One or two short sentences, starting with a face tag.` });
+      return;
+    }
+    if (quiet(t.login)) return;
+    if (id === "submysterygift") addToBatch("gifts", { who, n: Number(t["msg-param-mass-gift-count"]) || 1 });
     else if (I.level < 2) return;
-    else if (id === "subgift" && !t["msg-param-community-gift-id"]) addToBatch("gifts", { who, n: 1, to: nameOf(t["msg-param-recipient-display-name"]) });
+    else if (id === "subgift" && !t["msg-param-community-gift-id"]) addToBatch("gifts", { who, n: 1, to: quiet(t["msg-param-recipient-user-name"]) ? "" : nameOf(t["msg-param-recipient-display-name"]) });
     else if (id === "sub" || id === "resub") addToBatch("subs", { who, months: Number(t["msg-param-cumulative-months"]) || 1 });
   }
   const NOT_NAMES = new Set(["the", "you", "for", "and", "following", "follow", "follows", "welcome", "thanks", "thank", "new", "our", "stream", "channel"]);
@@ -151,11 +158,11 @@
   function onChat(d) {
     lastChatAt = Date.now();
     if (d.bot) {
-      if (I.stream && I.level >= 2 && onStream() && /\bfollow/i.test(d.text)) { const n = followName(d.text); if (n) addToBatch("follows", nameOf(n)); }
+      if (I.stream && I.level >= 2 && onStream() && /\bfollow/i.test(d.text)) { const n = followName(d.text); if (n && !quiet(n)) addToBatch("follows", nameOf(n)); }
       return;
     }
     const bits = Number(d.tags.bits) || 0;
-    if (bits && I.stream && onStream() && (I.level >= 3 || (I.level >= 2 && bits >= 100))) addToBatch("cheers", { who: nameOf(d.user), n: bits });
+    if (bits && !d.quiet && I.stream && onStream() && (I.level >= 3 || (I.level >= 2 && bits >= 100))) addToBatch("cheers", { who: nameOf(d.user), n: bits });
     if (!I.mod || !tw().on) return;
     if (d.badges.includes("broadcaster") || d.badges.includes("moderator") || d.badges.includes("vip")) return;
     const hit = ruleCheck(d);

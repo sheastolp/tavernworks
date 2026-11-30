@@ -152,6 +152,7 @@
     if (d.kind === "chat") { if (!d.bot) recap.lines++; return; }
     if (d.kind !== "notice") return;
     const t = d.tags || {}, id = t["msg-id"], who = nameOf(t["display-name"] || t.login);
+    if (H.quiet?.has(id === "raid" ? t["msg-param-login"] || t.login : t.login)) return;   // left alone: not in what Rosin may mention
     const ev = id === "raid" ? `${nameOf(t["msg-param-displayName"]) || who} raided${Number(t["msg-param-viewerCount"]) ? " with " + Number(t["msg-param-viewerCount"]) : ""}`
       : id === "submysterygift" ? `${who} gifted ${Number(t["msg-param-mass-gift-count"]) || 1} subs`
       : id === "subgift" && !t["msg-param-community-gift-id"] ? `${who} gifted a sub`

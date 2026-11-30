@@ -165,6 +165,23 @@ for (let i = 0; i < 30; i++) { busyG.gameLine(L("V" + (i % 7), "a" + ((i % 9) + 
 const busyS = busyG.gameSummary();
 ok(busyS && !busyS.wait && /7 viewers played 30 sudoku moves/.test(busyS.text), "a nonstop game still gets summed up within a minute", JSON.stringify(busyS));
 
+// A viewer who asks to be left alone: forget() drops their conversation, their lines in recent chat and their game answers.
+{
+  const q = P.create({ rosinLogins: bots, now: clock });
+  T += 600000;
+  const a = L("Quinn", "rosin how are you"); q.heard(a); q.answered(a, "[happy] Grand, friend.");
+  q.heard(L("Ola", "@quinn nice one"));
+  q.gameLine(L("Quinn", "a1 5")); q.gameLine(L("Ola", "b2 3"));
+  ok(q.inConvo("quinn"), "before: Rosin is talking with Quinn");
+  q.forget("Quinn");
+  ok(!q.inConvo("quinn") && !q.talking().includes("Quinn"), "after forget(): the conversation is gone");
+  const ctx = q.context(L("Ola", "rosin what do you think"), []);
+  ok(!/Quinn: /.test(ctx), "Quinn's lines aren't in the chat context any more", ctx);
+  T += 60000;
+  const g = q.gameSummary();
+  ok(g && !g.wait && !/Quinn/.test(g.text) && g.players.every((x) => x.login !== "quinn") && /Ola/.test(g.text), "and Quinn isn't in the game summary", JSON.stringify(g));
+}
+
 // Nicknames: short and natural, the same every time.
 for (const [h, n] of [["ChristopherPlays_TV", "Chris"], ["christopherplays", "Chris"], ["Mike_420", "Mike"], ["Jo", "Jo"], ["Kaito", "Kaito"], ["KaitoTV", "Kaito"],
   ["Ryu", "Ryu"], ["TTV_Ryu", "Ryu"], ["DragonFire_99", "Dragon"], ["MaxPower", "Max"], ["ShadowHunter", "Shadow"], ["Sam_the_Brave", "Sam"], ["theodore", "Theodore"], ["DrDisrespect", "Dis"], ["ttvdragon", "Dragon"],

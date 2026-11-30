@@ -265,6 +265,12 @@
     // Who Rosin is talking with right now, newest first (for ⋯ → Twitch).
     function talking(t = now()) { prune(t); return [...convos.values()].filter((c) => c.until > t).sort((a, b) => b.lastAnswerAt - a.lastAnswerAt).map((c) => c.user); }
     function reset() { convos.clear(); log.length = 0; game.lines.length = 0; game.votes.length = 0; game.voteOn = 0; }
+    // A viewer who asked to be left alone: their conversation, their lines in recent chat and their game answers go.
+    function forget(login) {
+      login = String(login || "").toLowerCase(); if (!login) return;
+      convos.delete(login);
+      for (const arr of [log, game.lines, game.votes]) for (let i = arr.length - 1; i >= 0; i--) if (arr[i].login === login) arr.splice(i, 1);
+    }
 
     // ---------- game answers: tally them, then one summary ----------
     const game = { lines: [], votes: [], voteOn: 0 };
@@ -326,7 +332,7 @@
     }
     const gameWaiting = () => game.lines.length;
 
-    return { heard, score, choose, batch, gather, context, answered, talking, reset, inConvo, gameLine, gameSummary, gameWaiting };
+    return { heard, score, choose, batch, gather, context, answered, talking, reset, forget, inConvo, gameLine, gameSummary, gameWaiting };
   }
 
   const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };

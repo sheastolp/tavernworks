@@ -1275,6 +1275,121 @@
       .filter(([u, n]) => n && n.toLowerCase() !== u.toLowerCase());
     return pairs.length ? `(Call ${pairs.map(([u, n]) => `${u} “${n}”`).join(", ")}: the same name every time.)` : "";
   };
+  // ---------- viewers Rosin leaves alone (chat.quiet, shared between his devices) ----------
+  // A viewer on this list is never answered, addressed, nicknamed, thanked by name or counted in a game summary, on
+  // Twitch or in Discord (the laptop checks the same list there). It's separate from the bot list above.
+  // Who can change it: Sheamus (⋯ → Twitch, or in his own chat), his mods, Rosin's own chat account (RosinHost) by
+  // !rosinignore, and Rosin itself, when a viewer asks it to leave them alone (or to talk to them again).
+  const QUIET_MAX = 300;
+  const quietLogin = (v) => { const x = String(v || "").trim().replace(/^@/, "").toLowerCase(); return /^[a-z0-9_]{2,25}$/.test(x) ? x : ""; };
+  const quietList = () => { const v = store.get("chat.quiet", []); return (Array.isArray(v) ? v : botList(v)).map(quietLogin).filter(Boolean).slice(0, QUIET_MAX); };
+  let quietRaw = null, quietSet = new Set();
+  const isQuiet = (login) => {
+    const raw = JSON.stringify(store.get("chat.quiet", []));
+    if (raw !== quietRaw) { quietRaw = raw; quietSet = new Set(quietList()); }
+    const l = quietLogin(login);
+    return !!l && quietSet.has(l);
+  };
+  const shownAs = new Map();   // login -> the display name last seen, so history and the panel can use it
+  // Never Sheamus, his own channel or Rosin's own account: those can't be left alone.
+  const quietRefuse = (l) => !l || l === String(S.channel || "").toLowerCase() || extraBots.has(l) || l === "rosinhost";
+  function quietChange(login, on, by = "sheamus") {
+    const l = quietLogin(login);
+    if (!l) return { ok: false, why: "that isn't a Twitch name" };
+    if (on && quietRefuse(l)) return { ok: false, why: "that one can't go on the list" };
+    const list = quietList(), had = list.includes(l);
+    if (on === had) return { ok: true, changed: false, login: l, count: list.length };
+    const next = on ? [l, ...list].slice(0, QUIET_MAX) : list.filter((x) => x !== l);
+    store.set("chat.quiet", next);
+    if (on) forgetViewer(l);
+    window.dispatchEvent(new CustomEvent("rosin-quiet", { detail: { login: l, on, by } }));
+    return { ok: true, changed: true, login: l, count: next.length };
+  }
+  // Going on the list: what they said that's still waiting goes, and so do their turns in Rosin's memory.
+  function forgetViewer(l) {
+    tw.pending = tw.pending.filter((p) => p.login !== l);
+    tw.lastUser.delete(l);
+    pick.forget?.(l);
+    delete nicks[l]; store.set("chat.nicks", nicks);
+    const who = (shownAs.get(l) || l) + " (Twitch)";
+    let cut = false;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const m = history[i];
+      if (m.role !== "user" || String(m.who || "").toLowerCase() !== who.toLowerCase()) continue;
+      history.splice(i, history[i + 1]?.role === "assistant" ? 2 : 1); cut = true;
+    }
+    if (cut) { saveHistory(); drawLog(); }
+  }
+  // A viewer asking Rosin, in their own words, to leave them alone (or to talk to them again).
+  const LEAVE_ME = /\b(?:leave me alone|leave me be|stop talking to me|(?:do not|don'?t|dont) (?:talk|speak|reply|respond) to me|stop (?:replying|responding|answering) (?:to )?me|ignore me|(?:do not|don'?t|dont) (?:@|mention|tag|call) me|stop (?:@ing|mentioning|tagging|roasting) me)\b/i;
+  const TALK_AGAIN = /\b(?:(?:you can|please|pls) (?:talk|speak|reply|respond) to me(?: again)?|talk to me again|stop ignoring me|(?:un-?ignore|unmute) me|you can (?:answer|reply to) me again)\b/i;
+  const ROSIN_NAMED = /(^|\W)[!@]?rosin\b/i;
+  // !rosinignore name (or add / remove / list), !rosinunignore name. Viewers may only use it on themselves (or "me").
+  const QUIET_CMD = /^!rosin(un)?ignore\b\s*(?:(add|remove|del|delete|off|on|list|me)\b)?\s*@?(\w{2,25})?/i;
+  function quietFromChat(login, user, msg, badges) {
+    const editor = badges.includes("broadcaster") || badges.includes("moderator") || login === String(S.channel || "").toLowerCase() || extraBots.has(login) || login === "rosinhost";
+    const c = QUIET_CMD.exec(msg.trim());
+    if (c) {
+      const verb = (c[2] || "").toLowerCase();
+      if (verb === "list") {
+        if (editor) chatPost(quietList().length ? `Rosin leaves ${quietList().length} viewer${quietList().length === 1 ? "" : "s"} alone: ${quietList().slice(0, 20).join(", ")}${quietList().length > 20 ? ", and more" : ""}.` : "Rosin's leave-alone list is empty.");
+        return true;
+      }
+      const off = !!c[1] || /^(?:remove|del|delete|off)$/.test(verb);
+      let target = c[3] && !/^me$/i.test(c[3]) && verb !== "me" ? c[3] : login;
+      if (!editor && quietLogin(target) !== login) return true;   // a viewer can only put themselves on it (or take themselves off)
+      const self = quietLogin(target) === login;
+      const by = self ? "themselves" : extraBots.has(login) || login === "rosinhost" ? "rosinhost" : badges.includes("broadcaster") || login === String(S.channel || "").toLowerCase() ? "sheamus" : "a mod";
+      const r = quietChange(target, !off, by);
+      if (editor && r.ok && !self) chatPost(r.changed ? (off ? `Done, Rosin will talk to them again.` : `Done, Rosin will leave them alone. ${r.count} on the list.`) : (off ? "They weren't on Rosin's leave-alone list." : "They're already on Rosin's leave-alone list."));
+      if (r.ok && r.changed) R.status(off ? `Rosin talks to ${user} again.` : `Rosin leaves ${user} alone now (asked in chat).`);
+      return true;
+    }
+    if (editor) return false;
+    if (isQuiet(login)) {
+      if (ROSIN_NAMED.test(msg) && TALK_AGAIN.test(msg)) { quietChange(login, false, "themselves"); R.status(`${user} asked Rosin to talk to them again.`); return true; }
+      return false;
+    }
+    if ((ROSIN_NAMED.test(msg) || pick.inConvo?.(login)) && LEAVE_ME.test(msg)) {
+      const r = quietChange(login, true, "themselves");
+      if (r.ok && r.changed) R.status(`${user} asked Rosin to leave them alone, so it will.`);
+      return true;
+    }
+    return false;
+  }
+  // Added on another of his devices: let go of them here too.
+  let quietKnown = new Set(quietList());
+  window.addEventListener("rosin-synced", (e) => {
+    if (e.detail?.k !== "chat.quiet") return;
+    const now = new Set(quietList());
+    for (const l of now) if (!quietKnown.has(l)) forgetViewer(l);
+    quietKnown = now;
+  });
+  window.addEventListener("rosin-quiet", () => { quietKnown = new Set(quietList()); });
+  // Sheamus asking Rosin (here or in his own chat lines): "Rosin, leave Bo alone", "talk to Bo again", "who are you ignoring?".
+  // Viewers never get tools, so only he can put someone else on the list this way.
+  extraTools.push({ on: () => true,
+    def: { type: "function", function: { name: "twitch_leave_alone", description: "The list of Twitch viewers you leave alone (never answer, name or nickname them). Add a viewer when Sheamus asks you to leave them alone or ignore them, remove one when he says you can talk to them again, or list who's on it.",
+      parameters: { type: "object", properties: { action: { type: "string", enum: ["add", "remove", "list"] }, viewer: { type: "string", description: "Their Twitch name" } }, required: ["action"] } } },
+    run: async (a) => {
+      if (a.action === "list") { const l = quietList(); return l.length ? `On the list (${l.length}): ${l.slice(0, 40).join(", ")}.` : "The list is empty."; }
+      const r = quietChange(a.viewer, a.action !== "remove", "sheamus");
+      if (!r.ok) return `Error: ${r.why}.`;
+      return a.action === "remove" ? (r.changed ? `${r.login} is off the list: you can talk to them again.` : `${r.login} wasn't on the list.`)
+        : (r.changed ? `${r.login} is on the list now: you leave them alone from here on.` : `${r.login} was already on the list.`);
+    } });
+  // A short line from Rosin's own account in chat (only when it's linked and typing in chat is on: rosin-sync.js).
+  const chatPost = (text) => window.dispatchEvent(new CustomEvent("rosin-chat-post", { detail: { text } }));
+  // The names on the list that a line names or replies to, so the answer leaves them out.
+  const quietNamed = (text, replyTo) => {
+    const out = new Set(); if (replyTo && isQuiet(replyTo)) out.add(shownAs.get(replyTo) || replyTo);
+    for (const m of String(text || "").matchAll(/@?(\w{2,25})/g)) { const l = m[1].toLowerCase(); if (isQuiet(l)) out.add(shownAs.get(l) || m[1]); }
+    return [...out];
+  };
+  const quietNote = (lines) => {
+    const names = [...new Set(lines.flatMap((l) => quietNamed(l.text, l.replyTo)))];
+    return names.length ? `(${names.join(", ")} asked not to be talked to: leave ${names.length === 1 ? "them" : "those viewers"} out of your answer entirely, no name, no reply, no nickname.)` : "";
+  };
   const unIrc = (v) => String(v || "").replace(/\\(s|:|\\|r|n)/g, (m, c) => (c === "s" ? " " : c === ":" ? ";" : c === "\\" ? "\\" : " "));
   const MENTION = /(^!rosin\b|@?\brosin\b)/i;
   // How Rosin picks what to answer (⋯ → Twitch, shared between devices): "pick" the best line it hasn't answered,
@@ -1348,9 +1463,15 @@
           const badges = (tags.badges || "").split(",").map((b) => b.split("/")[0]);
           // Every line goes to rosin-initiative.js first (Auto-Mod, cheers, a bot thanking a follower), skipped or not.
           // A line Auto-Mod flags (detail.flagged) goes to Sheamus as a card and isn't answered.
-          const seen = { kind: "chat", id: tags.id, login, user: tags["display-name"] || login, text: msg, tags, badges, bot: isBot(login), flagged: false };
+          shownAs.set(login, tags["display-name"] || login); if (shownAs.size > 600) shownAs.delete(shownAs.keys().next().value);
+          // The leave-alone list: a command or a viewer's "Rosin, leave me alone" changes it; a line from someone on it
+          // goes no further than Auto-Mod (which still watches everyone) and the other listeners, marked quiet.
+          const listCmd = !isBot(login) && quietFromChat(login, tags["display-name"] || login, msg, badges);
+          const quiet = isQuiet(login);
+          const seen = { kind: "chat", id: tags.id, login, user: tags["display-name"] || login, text: msg, tags, badges, bot: isBot(login), flagged: false, quiet };
           window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: seen }));
           tw.seen++; tw.lastMsg = { user: seen.user, text: msg.slice(0, 200), at: Date.now() }; twEvent();
+          if (listCmd || quiet) continue;
           // Sheamus's own line (Twitch marks the broadcaster) that's a music command ("rosin next song", "skip this song",
           // "play Song by Artist") is done at once, as if he'd said it to Rosin here. Never a viewer's, never Rosin's own posts.
           const owner = (badges.includes("broadcaster") || login === String(S.channel || "").toLowerCase()) && !extraBots.has(login);
@@ -1384,7 +1505,7 @@
           if (clean.length < (chatMode() === "all" ? 1 : 2)) continue;
           const cl = { id: tags.id, login, user: tags["display-name"] || login, text: clean, t: Date.now(), at: Date.now(), badges, owner,
             bits: tags.bits, firstMsg: tags["first-msg"] === "1", replyTo,
-            replyUser: unIrc(tags["reply-parent-display-name"]) || replyTo, replyBody: replyTo ? unIrc(tags["reply-parent-msg-body"]).slice(0, 200) : "" };
+            replyUser: unIrc(tags["reply-parent-display-name"]) || replyTo, replyBody: replyTo && !isQuiet(replyTo) ? unIrc(tags["reply-parent-msg-body"]).slice(0, 200) : "" };
           // Scored against the original words (so "@rosin" and "!rosin" still count), kept in the cleaned form.
           const judged = pick.score({ ...cl, text: msg }, chatMode());
           pick.heard(cl);
@@ -1431,7 +1552,7 @@
     const now = Date.now();
     if (now - tw.lastSent < chatGap()) return;
     // Answering everyone keeps lines waiting up to five minutes; the other modes let a line go after a minute.
-    tw.pending = tw.pending.filter((p) => now - p.t < (chatMode() === "all" ? 300000 : 60000));
+    tw.pending = tw.pending.filter((p) => now - p.t < (chatMode() === "all" ? 300000 : 60000) && !isQuiet(p.login));
     // Viewers playing a game in chat: one short summary now and then, never each move read out.
     const game = chatMode() === "mention" ? null : pick.gameSummary(now);
     const gameReady = game && !game.wait ? game : null;
@@ -1458,6 +1579,7 @@
       const inView = (u) => history.slice(-8).some((m) => m.role === "user" && String(m.who || "").replace(/ \(Twitch\)$/, "").split(", ").includes(u));
       const notes = groups.map((g) => pick.context(g.line, g.earlier, { seen: inView(g.line.user), t: now })).filter(Boolean);
       const nn = nickNote(groups.map((g) => g.line)); if (nn) notes.push(nn);
+      const qn = quietNote(groups.map((g) => g.line)); if (qn) notes.push(qn);
       if (groups.length > 1) notes.push(`(${groups.length} viewers at once: answer each of them by name, a short line each, in one reply.)`);
       if (gameReady) { notes.push(gameNote); const gn = nickNote(gameReady.players || []); if (gn) notes.push(gn); }
       const text = groups.map((g) => `[Twitch chat] ${g.line.user}: ${g.line.text}`).join("\n") + (gameReady ? `\n[Twitch chat game] ${gameReady.text}` : "");
@@ -1479,7 +1601,7 @@
     // Recent lines of this conversation go along as a note for the model only, unless they're still in what it sees.
     const seen = history.slice(-8).some((m) => m.role === "user" && m.who === line.user + " (Twitch)");
     const chat = { ...line, earlier };
-    const ctx = [pick.context(line, earlier, { seen, t: now }), nickNote([line])].filter(Boolean).join("\n");
+    const ctx = [pick.context(line, earlier, { seen, t: now }), nickNote([line]), quietNote([line, ...earlier])].filter(Boolean).join("\n");
     // Sheamus's own line gets the music tools (only those); a viewer's never does, and Rosin is told so when it's about music.
     const owner = !!line.owner;
     const musicNote = !owner && /\b(spotify|song|songs|track|music|playlist|album|queue|skip|play)\b/i.test(line.text) ? "[App: Twitch viewers can't change the music. Never say you played, skipped, paused or queued anything for them.]" : "";
@@ -1815,6 +1937,7 @@
     twitchStatus: () => ({ on: !!(S.twitchOn && S.channel), channel: S.channel, state: S.twitchOn && S.channel ? tw.state : "off", joinedAt: tw.joinedAt,
       seen: tw.seen, answered: tw.answered, lastMsg: tw.lastMsg, lastAnswer: tw.lastAnswer, mode: chatMode(), error: tw.error, waiting: tw.pending.length, talking: pick.talking() }),
     twitchConnect: () => twitchConnect(), extraBots, botList, answerHere: null, applySynced,
+    quiet: { has: isQuiet, list: quietList, change: quietChange, login: quietLogin, shownAs: (l) => shownAs.get(l) || l },
     device: () => deviceNow(),
     videoSpec: null, tap: null,
     extraTools, extraPrompt, extraContext, instant, instantTest, answerGuards, noTools: () => noTools, history: () => history,

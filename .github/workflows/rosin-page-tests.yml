@@ -48,6 +48,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_chatpick_page.js
+      - name: Viewers Rosin leaves alone
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_quiet_page.js
       - name: Solo host in the page
         if: always()
         working-directory: .github/rosin-tests
