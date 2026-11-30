@@ -138,9 +138,19 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await shot(p, s.name.replace(/\s+/g, "-") + "-list");
       // Play it, tall then wide.
       await p.locator("#clips .cl-peek").first().click();
-      ok(await until(() => p.evaluate(() => { const v = document.querySelector("#clips video"); return v && v.readyState >= 1 && v.videoHeight === 1920; })), `${s.name}: the tall clip plays (1080x1920)`);
+      // Playwright's own Chromium has no H.264 (real Chrome, Edge, Electron and Android do), so there it checks the clip
+      // is wired to the right file and the laptop serves it, instead of decoding it.
+      const h264 = await p.evaluate(() => !!document.createElement("video").canPlayType('video/mp4; codecs="avc1.42E01E"'));
+      const plays = (shape, w, hgt) => until(() => p.evaluate(async ([shape, w, hgt, h264]) => {
+        const v = document.querySelector("#clips video");
+        if (!v || !new RegExp(`shape=${shape}&`).test(v.src)) return false;
+        if (h264) return v.readyState >= 1 && v.videoWidth === w && v.videoHeight === hgt;
+        const r = await fetch(v.src, { headers: { range: "bytes=0-1023" } });
+        return r.status === 206 && (await r.arrayBuffer()).byteLength === 1024;
+      }, [shape, w, hgt, h264]));
+      ok(await plays("tall", 1080, 1920), `${s.name}: the tall clip plays (1080x1920)${h264 ? "" : " (file checked; no H.264 in this browser)"}`);
       await p.locator("#clips .cl-shape", { hasText: "Wide" }).click();
-      ok(await until(() => p.evaluate(() => { const v = document.querySelector("#clips video"); return v && v.readyState >= 1 && v.videoWidth === 1280; })), `${s.name}: the wide one plays`);
+      ok(await plays("wide", 1280, 720), `${s.name}: the wide one plays`);
       const f2 = await fits(p);
       ok(!f2.bad.length && !f2.hscroll, `${s.name}: still fits while playing`, JSON.stringify(f2));
       await shot(p, s.name.replace(/\s+/g, "-") + "-wide");
