@@ -48,6 +48,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: node test_sudoku_words.js
+      - name: Watch keeps playing hard sudokus
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_watch_solve.js
       - name: Chat picking in the page
         if: always()
         working-directory: .github/rosin-tests

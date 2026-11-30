@@ -321,31 +321,83 @@
   }
   // Cells the classic rules settle right now: only one number fits (naked single), or a number fits only there in a row,
   // column or box (hidden single). Those are right whatever the board's extra rules, so Rosin only ever plays these.
-  function sureMoves(grid, unsure = []) {
+  // The stream sudoku's variants add "1 to 9 once" regions (sudoku/play/js/sudoku.js). Rosin plays by them only when it
+  // knows which one is on screen (the sudoku in OBS says); otherwise it plays by the plain rows, columns and boxes.
+  const rc = (r, c) => r * 9 + c;
+  const windowAt = (r0, c0) => [...Array(9).keys()].map((k) => rc(r0 + ((k / 3) | 0), c0 + (k % 3)));
+  const EXTRA = {
+    diagonal: [[...Array(9).keys()].map((k) => rc(k, k)), [...Array(9).keys()].map((k) => rc(k, 8 - k))],
+    windoku: [[1, 1], [1, 5], [5, 1], [5, 5]].map(([r, c]) => windowAt(r, c)),
+    centerdot: [[1, 4, 7].flatMap((r) => [1, 4, 7].map((c) => rc(r, c)))],
+    asterisk: [[[1, 4], [2, 2], [2, 6], [4, 1], [4, 4], [4, 7], [6, 2], [6, 6], [7, 4]].map(([r, c]) => rc(r, c))],
+  };
+  const geoCache = {};
+  function geometry(variant) {
+    const key = EXTRA[String(variant || "").toLowerCase()] ? String(variant).toLowerCase() : "classic";
+    if (geoCache[key]) return geoCache[key];
+    const units = [...UNITS, ...(EXTRA[key] || [])];
+    const peers = peersOf.map((p, i) => { const set = new Set(p); for (const u of units) if (u.includes(i)) for (const j of u) if (j !== i) set.add(j); return [...set]; });
+    return (geoCache[key] = { units, peers });
+  }
+  // The board's one solution by the variant's rules, or null when it has none or more than one (a misread, or the
+  // variant isn't known) or takes too long. Only then is a cell's answer certain without a simple rule finding it.
+  const solveCache = new Map();
+  function solve(grid, variant) {
+    const key = (variant || "classic") + "|" + grid.join("");
+    if (solveCache.has(key)) return solveCache.get(key);
+    const { units, peers } = geometry(variant);
+    const val = grid.slice();
+    let found = null, count = 0, steps = 0;
+    const candOf = (i) => { let m = 0x3fe; for (const j of peers[i]) if (val[j]) m &= ~(1 << val[j]); return m; };
+    const bits = (m) => { let n = 0; while (m) { m &= m - 1; n++; } return n; };
+    (function go() {
+      if (count > 1 || ++steps > 200000) return;
+      let best = -1, bestM = 0, bestN = 10;
+      for (let i = 0; i < 81; i++) if (!val[i]) { const m = candOf(i), n = bits(m); if (n < bestN) { best = i; bestM = m; bestN = n; if (n <= 1) break; } }
+      if (best < 0) { count++; if (!found) found = val.slice(); return; }
+      if (!bestN) return;
+      for (let v = 1; v <= 9; v++) if (bestM & (1 << v)) { val[best] = v; go(); val[best] = 0; if (count > 1) return; }
+    })();
+    const out = count === 1 && steps <= 200000 && units.every((u) => new Set(u.map((i) => found[i])).size === 9) ? found : null;
+    if (solveCache.size > 50) solveCache.clear();
+    solveCache.set(key, out);
+    return out;
+  }
+  // The cells Rosin can be sure of. First the ones a simple rule settles (one number left in a cell, or one place left
+  // for a number). On harder boards those run out, so then any empty cell of the board's one solution.
+  function sureMoves(grid, unsure = [], variant = "") {
     const skip = new Set(unsure);
+    const { units, peers } = geometry(variant);
     const cand = grid.map((v, i) => {
       if (v) return 0;
       let m = 0x3fe;
-      for (const j of peersOf[i]) if (grid[j]) m &= ~(1 << grid[j]);
+      for (const j of peers[i]) if (grid[j]) m &= ~(1 << grid[j]);
       return m;
     });
+    // A cell with no number left at all means the board was misread: play nothing.
+    if (cand.some((m, i) => !grid[i] && !m)) return [];
     const out = new Map();
     for (let i = 0; i < 81; i++) {
       const m = cand[i];
       if (!grid[i] && !skip.has(i) && m && !(m & (m - 1))) out.set(i, { cell: i, value: 31 - Math.clz32(m), why: "only" });
     }
-    for (const u of UNITS) for (let v = 1; v <= 9; v++) {
+    for (const u of units) for (let v = 1; v <= 9; v++) {
       if (u.some((i) => grid[i] === v)) continue;
       const spots = u.filter((i) => !grid[i] && cand[i] & (1 << v));
       if (spots.length === 1 && !out.has(spots[0]) && !skip.has(spots[0])) out.set(spots[0], { cell: spots[0], value: v, why: "hidden" });
     }
-    // A cell with no number left at all means the board was misread: play nothing.
-    if (cand.some((m, i) => !grid[i] && !m)) return [];
-    return [...out.values()];
+    if (out.size) return [...out.values()];
+    // Unsure digits on a shared screen may be misread: the solver only runs on a board read with nothing in doubt.
+    if (skip.size) return [];
+    const sol = solve(grid, variant);
+    if (!sol) return [];
+    const res = [];
+    for (let i = 0; i < 81; i++) if (!grid[i]) res.push({ cell: i, value: sol[i], why: "solved" });
+    return res;
   }
   const label = (i) => ROWS[(i / 9) | 0] + ((i % 9) + 1);
 
-  const api = { loadFonts, findBoard, readBoard, learn, forget, settled, clashes, sureMoves, label, makeTemplates, _cellGlyph: cellGlyph, _classify: classify };
+  const api = { loadFonts, findBoard, readBoard, learn, forget, settled, clashes, sureMoves, solve, label, makeTemplates, _cellGlyph: cellGlyph, _classify: classify };
   if (typeof window !== "undefined") window.RosinSudokuReader = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

@@ -180,7 +180,7 @@
   const poster = () => B.sync?.state?.().poster || { linked: false };
   // What Rosin plays from: the shared window, else the sudoku in OBS.
   const cur = () => W.stream ? { board: W.board && Date.now() - W.readAt <= 5 * SEC ? W.board : null, unsure: W.unsure, from: "share" }
-    : { board: O.board && !O.paused && Date.now() - O.seenAt <= 10 * SEC ? O.board : null, unsure: [], from: "obs" };
+    : { board: O.board && !O.paused && Date.now() - O.seenAt <= 10 * SEC ? O.board : null, unsure: [], variant: O.variant, from: "obs" };
   // Sheamus's rule: answers go in chat only while the live OBS scene's name says sudoku. null: OBS isn't connected.
   const sceneNow = () => { const v = B.obs?.view?.(); return v && v.live ? String(v.scene || "") : null; };
   const onSudokuScene = () => /sudoku/i.test(sceneNow() || "");
@@ -205,7 +205,7 @@
     const now = Date.now();
     if (now - P.lastAt < P.nextGap) return;
     const c = cur();
-    const moves = RD.sureMoves(c.board, c.unsure).filter((m) => !P.posted.has(m.cell));
+    const moves = RD.sureMoves(c.board, c.unsure, c.variant).filter((m) => !P.posted.has(m.cell));
     if (!moves.length) return;
     // Like a viewer: easy finds first now and then, otherwise anywhere on the board.
     const pick = moves[Math.floor(Math.random() * moves.length)];
@@ -243,7 +243,7 @@
   H.extraContext.push((text) => {
     if ((!W.stream && !obsOn()) || !S.look) return "";
     const g = W.stream ? W.board : O.board, fresh = g && (W.stream ? Date.now() - W.readAt < 15 * SEC : true);
-    const moves = fresh ? RD.sureMoves(g, W.stream ? W.unsure : []) : [];
+    const moves = fresh ? RD.sureMoves(g, W.stream ? W.unsure : [], W.stream ? "" : O.variant) : [];
     const mine = P.log.filter((l) => !l.kind).slice(-3).map((l) => l.text);
     return (W.stream ? "[App: Sheamus is sharing a window with you (" + String(W.label || "a window").slice(0, 60).replace(/[\[\]]/g, "") + "). "
       : "[App: You can see the sudoku on Sheamus's stream (in OBS). ")
@@ -391,7 +391,7 @@
     if (!O.live) return "The sudoku in OBS isn't connected yet. Copy the ending from ⋯ → Pages and add it to the end of the sudoku's URL in OBS. Nothing to share then.";
     if (O.old) return "The sudoku is open in OBS but can't tell Rosin the board yet. In OBS, right-click the sudoku source and pick Refresh.";
     if (!O.board) return "The sudoku is open in OBS. Waiting for its board…";
-    return `Sudoku in OBS${O.paused ? " (paused)" : ""}: Rosin sees the board, ${O.board.filter(Boolean).length} of 81 filled, ${RD.sureMoves(O.board, []).length} it's sure of. Nothing to share.`;
+    return `Sudoku in OBS${O.paused ? " (paused)" : ""}: Rosin sees the board, ${O.board.filter(Boolean).length} of 81 filled, ${RD.sureMoves(O.board, [], O.variant).length} it's sure of. Nothing to share.`;
   }
   function drawState() {
     const chipOn = !!W.stream || (obsOn() && S.play && answersChat());
