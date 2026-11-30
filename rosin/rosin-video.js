@@ -321,7 +321,7 @@
     recorder.start(500);
     clipBtn.textContent = "⏹ Stop clip"; clipBtn.setAttribute("aria-pressed", "true");
     R.status(opts.note || ("Recording a clip of Rosin. Ask it something: it stops after Rosin answers, or tap ⏹."
-      + (r0.voiceNote ? " Only a laptop voice is recorded, so pick one under ⋯ for sound." : "")));
+      + (r0.voiceNote ? " Only a laptop voice is recorded, so pick one under ⋯ → Settings → Voice for sound." : "")));
     return true;
   }
   function stopClip() {
@@ -367,7 +367,7 @@
     try {
       const r = await fetch(H.GATE + "/api/video/status", H.gopts({ signal: H.timeout(8000) }));
       if (r.status === 404) return { ready: false, why: NEEDS_SPLIT };   // a gate from before the slot
-      if (r.status === 401) return { ready: false, why: "The laptop key is missing or wrong. Check it under ⋯." };
+      if (r.status === 401) return { ready: false, why: "The laptop key is missing or wrong. Check it under ⋯ → Settings." };
       const j = await r.json().catch(() => ({}));
       return j.ready ? { ready: true } : { ready: false, why: j.connected ? (j.why || "The video backend isn't answering.") : NEEDS_SPLIT };
     } catch { return { ready: false, why: "Can't reach the AI laptop right now." }; }

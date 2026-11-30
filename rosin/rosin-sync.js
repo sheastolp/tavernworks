@@ -272,7 +272,7 @@
     if (document.activeElement !== botsIn) botsIn.value = String(store.get("chat.bots", ""));
     const gap = String(store.get("chat.gap", 20)); gapSel.value = [...gapSel.options].some((o) => o.value === gap) ? gap : "20";
     if (!st.on) {
-      nowP.textContent = "Off. Set the Twitch channel and tick “Answer this Twitch chat” under ⋯.";
+      nowP.textContent = "Off. Set the Twitch channel and tick “Answer this Twitch chat” below.";
       nowP.dataset.state = "off"; lastP.textContent = whoP.textContent = ""; takeBtn.hidden = true;
     } else {
       nowP.dataset.state = st.state;

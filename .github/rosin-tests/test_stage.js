@@ -175,7 +175,7 @@ const fits = (page, id) => page.evaluate((id) => {
     await pg.evaluate(() => [...document.querySelectorAll("#mod-card button")].find((b) => b.textContent === "Ignore")?.click());
 
     // ⋯ → Laptop key: the box starts empty, and Save checks a new key with the laptop before keeping it.
-    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); m.scrollTop = 0; });
+    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); window.RosinBrain.menu?.open("settings"); window.RosinBrain.menu?.tab("you"); m.scrollTop = 0; });
     const keyBox = await pg.evaluate(() => { const i = document.querySelector("#more .field input[type=password]"), b = document.querySelector("#more .key-save");
       b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(), ir = i.getBoundingClientRect();
       return { empty: i.value === "", hint: i.placeholder, btn: b.textContent, h: Math.round(r.height), fits: r.right <= innerWidth + 1 && ir.right <= innerWidth + 1, hscroll: document.documentElement.scrollWidth > innerWidth }; });

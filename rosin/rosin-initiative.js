@@ -505,7 +505,7 @@
     streamBox.checked = I.stream; topicBox.checked = I.topics; modBox.checked = I.mod; onlyBox.checked = I.modOnly;
     wordsField.hidden = onlyChk.hidden = !I.mod;
     const t = tw();
-    streamNote.textContent = !t.on ? "These start once Twitch chat is on under ⋯ (Twitch channel and Answer this Twitch chat)."
+    streamNote.textContent = !t.on ? "These start once Twitch chat is on under ⋯ → Stream → Twitch (Twitch channel and Answer this Twitch chat)."
       : "Rosin reads chat without signing in, so it never times out or bans anyone: a flagged line shows up here as a card, and you tap to open that viewer's Twitch card or copy the command. Follows only show up when your chat bot thanks the follower in chat."
         + (R.OBS || H.device() === "obs" ? " Cards don't show inside OBS: tick “Only flag chat” on your phone or another screen to see them there." : "");
     obsBox.hidden = I.screen !== "obs"; shareBtn.hidden = I.screen !== "share";
@@ -519,7 +519,7 @@
     nudgeBox.checked = I.nudges;
     nudgeNote.textContent = !I.nudges ? "Off." : lv === 0 ? "Starts once How chatty isn't Off."
       : H.onAir() ? "Off while OBS or Twitch chat is on, so nothing private goes out."
-      : !g?.can?.("calendar") && !g?.can?.("gmail") ? (st.ready ? "Google is switched off under ⋯ or this name isn't Sheamus's." : "Needs your Google set up on the laptop (⋯ → Rosin can use my Google).")
+      : !g?.can?.("calendar") && !g?.can?.("gmail") ? (st.ready ? "Google is switched off under ⋯ → Settings or this name isn't Sheamus's." : "Needs your Google set up on the laptop (⋯ → Settings → Rosin can use my Google).")
       : `Checks every 5 minutes: calendar${lv >= 2 ? ` and ${lv >= 3 ? "all" : "important"} unread mail` : ""}. Rosin only mentions what it just fetched.` + (lastLook ? " " + lastLook : "");
     lookBtn.hidden = !I.nudges || lv === 0 || !(g?.can?.("calendar") || g?.can?.("gmail"));
   }

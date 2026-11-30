@@ -40,6 +40,10 @@ jobs:
       - name: Test
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_sync.js
+      - name: The ⋯ menu groups
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_menu_page.js
       - name: Chat picking rules
         if: always()
         working-directory: .github/rosin-tests

@@ -183,7 +183,7 @@
     if (ok) return true;
     try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
   }
-  const LOCKED_MSG = "Rosin only talks on Sheamus's devices. Enter the laptop key under ⋯.";
+  const LOCKED_MSG = "Rosin only talks on Sheamus's devices. Enter the laptop key under ⋯ → Settings.";
   const timeout = (ms) => { if (AbortSignal.timeout) return AbortSignal.timeout(ms); const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
   let history = store.get("history", []);
   const saveHistory = () => { history = history.slice(-200); store.set("history", history); };
@@ -364,7 +364,7 @@
       if (locked) {
         online = false; models = []; fillModels();
         const j = await r.json().catch(() => ({}));
-        if (!busy) R.status(r.status === 401 ? (window.GateKey?.get() ? "That laptop key is wrong. Check it under ⋯." : LOCKED_MSG) : (j.error || "The laptop's gate is closed."));
+        if (!busy) R.status(r.status === 401 ? (window.GateKey?.get() ? "That laptop key is wrong. Check it under ⋯ → Settings." : LOCKED_MSG) : (j.error || "The laptop's gate is closed."));
         return;
       }
       if (!r.ok) throw new Error("HTTP " + r.status);
@@ -733,7 +733,7 @@
       if (!opts.fromChat) { lastTurnAt = Date.now(); window.dispatchEvent(new CustomEvent("rosin-turn", { detail: { text } })); }   // the mood compass listens
     }
     if (!online) await checkLaptop();
-    if (locked) { R.status(window.GateKey?.get() ? "That laptop key is wrong. Check it under ⋯." : LOCKED_MSG); return false; }
+    if (locked) { R.status(window.GateKey?.get() ? "That laptop key is wrong. Check it under ⋯ → Settings." : LOCKED_MSG); return false; }
     if (!online || !S.model) { R.status("Can't reach the AI laptop right now. It may be asleep."); return false; }
     hush();
     const ctl = new AbortController(); busy = ctl;
@@ -846,7 +846,7 @@
         window.dispatchEvent(new CustomEvent("rosin-chat-answered", { detail: { chat: opts.chat || null, answer } }));
       }
       if (!answer) {
-        const other = " Try again, or pick another model under ⋯.";
+        const other = " Try again, or pick another model under ⋯ → Settings.";
         throw new Error(last?.thought ? "The model spent its whole turn thinking and never answered." + other
           : last && !last.done ? "The reply stopped before Rosin said anything." + other
           : last?.reason === "length" ? "The model ran out of room before answering." + other
@@ -982,7 +982,7 @@
   }
   async function earBegin() {
     const mode = earMode();
-    if (!mode) { R.status(S.stt === "laptop" ? "This browser can't record for the laptop. Type instead." : "This browser can't turn speech into text. Pick Laptop under ⋯ → Speech to text, or type instead."); return; }
+    if (!mode) { R.status(S.stt === "laptop" ? "This browser can't record for the laptop. Type instead." : "This browser can't turn speech into text. Pick Laptop under ⋯ → Settings → Listening → Speech to text, or type instead."); return; }
     stop();
     ear.on = true; ear.mode = mode; ear.heard = ""; ear.error = ""; ear.finishing = false; ear.restarts = 0; ear.lastWord = 0;
     R.micLive(true);
@@ -1151,7 +1151,7 @@
   }
   function startCall() {
     if (callMode.on) return;
-    if (!earMode()) { R.status("This browser can't hear you, so a call won't work here. Pick Laptop under ⋯ → Speech to text, or type instead."); return; }
+    if (!earMode()) { R.status("This browser can't hear you, so a call won't work here. Pick Laptop under ⋯ → Settings → Listening → Speech to text, or type instead."); return; }
     unlock(); stop(); heardFrom();
     callMode.on = true; callMode.fastFails = 0; callMode.wait = 0;
     document.body.classList.add("in-call"); callPill.hidden = false;
@@ -1192,7 +1192,7 @@
       endCall(why); return;
     }
     callMode.fastFails = Date.now() - callMode.lastListen < 1500 ? callMode.fastFails + 1 : 0;
-    if (callMode.fastFails >= 4) { endCall("The mic keeps stopping straight away, so I hung up. Try 🎙 Talk, or pick Laptop under ⋯ → Speech to text."); return; }
+    if (callMode.fastFails >= 4) { endCall("The mic keeps stopping straight away, so I hung up. Try 🎙 Talk, or pick Laptop under ⋯ → Settings → Listening → Speech to text."); return; }
     callMode.wait = Date.now() + (callMode.fastFails ? 800 * callMode.fastFails : 250);
   }
   // Watches the call: listens again once Rosin is done, and runs the talk-over meter while Rosin talks.

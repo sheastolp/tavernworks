@@ -803,3 +803,23 @@ body.obs #obsws, html.buddy #obsws, html.buddy #btn-obsws { display: none !impor
 #wos button { min-height: 44px; }
 @media (max-height: 500px) { #wos { width: 100%; } #wos button, #wos select, #wos .chk { min-height: 40px; } }
 body.obs #wos, html.buddy #wos, html.buddy #btn-wos { display: none !important; }
+
+/* ⋯ sorted into groups (rosin-menu.js): a top row of stream buttons, then Stream, Video, Rosin and Settings, one open at a
+   time. Same button look as before; the open group's button is lit like any open tray's. */
+#more .menu-groups { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; }
+#more .menu-groups button { flex: 1 0 auto; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+#more .menu-group::after { content: "›"; font-size: 20px; line-height: 1; opacity: 0.7; transition: transform 0.15s; }
+#more .menu-group[aria-expanded="true"]::after { transform: rotate(90deg); }
+#more .menu-sub { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; box-sizing: border-box;
+  padding: 8px; border: 1px solid #3b2414; border-radius: 12px; background: rgba(12, 10, 6, 0.6); }
+#more .menu-sub > button { flex: 1 0 auto; max-width: 100%; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+#more .menu-back { background: #1f4a22 !important; border-color: #6fbf73 !important; color: #d8f5d9; font-weight: 600; }
+#more .menu-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; min-width: 0; }
+#more .menu-tabs .menu-tab { flex: 1 0 auto; white-space: nowrap; min-height: 40px; padding: 6px 10px; font-size: 15px; }
+#more .menu-tabs .menu-tab[aria-selected="true"] { background: #7a2a10; border-color: #d0602a; }
+#more .menu-pane { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; justify-content: center; }
+#more .menu-pane > * { min-width: 0; }
+#faces .faces-blink { border-style: dashed; }
+@media (max-height: 500px) {
+  #more .menu-tabs .menu-tab { min-height: 36px; }
+}

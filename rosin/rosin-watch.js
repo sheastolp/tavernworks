@@ -5,7 +5,7 @@
  *   - "Share the game window" asks the browser (or the Windows app) for one window or screen. Only that window is seen,
  *     only on this device: Rosin reads the board from it here (rosin-watch-read.js) and no picture leaves the device,
  *     except a still Sheamus asks about ("what's on screen?") when the laptop's model can see.
- *   - "Play along in chat" types moves like "B7 4" in Twitch chat from the chat account linked under ⋯ → Twitch
+ *   - "Play along in chat" types moves like "B7 4" in Twitch chat from the chat account linked under ⋯ → Stream → Twitch
  *     (Rosin's own bot account), at a viewer's pace. It only plays cells the classic rules settle right now (a number
  *     that's the only one left in a cell, or the only place for a number in a row, column or box): those are right on
  *     every board the game deals, variants too. Before playing it reads the board twice a moment apart and they must
@@ -188,11 +188,11 @@
     if (!S.play) return "Play along is off.";
     if (!W.stream && !O.live) return "Open the sudoku in OBS with the ⋯ → Pages link, or share a game window.";
     if (!W.stream && O.old) return "Refresh the sudoku's browser source in OBS once, so it can tell Rosin the board.";
-    if (!tw().on) return "Turn on Twitch chat under ⋯ → Twitch first.";
-    if (!poster().linked) return "Link Rosin's own chat account under ⋯ → Twitch first.";
+    if (!tw().on) return "Turn on Twitch chat under ⋯ → Stream → Twitch first.";
+    if (!poster().linked) return "Link Rosin's own chat account under ⋯ → Stream → Twitch first.";
     if (!W.stream && !answersChat()) return "Another of your devices answers Twitch chat, so Rosin plays from that one. Tick Play along there.";
     const sc = sceneNow();
-    if (sc === null) return "Connect OBS under ⋯ → OBS, so Rosin can check the sudoku scene is live before it plays.";
+    if (sc === null) return "Connect OBS under ⋯ → Stream → OBS, so Rosin can check the sudoku scene is live before it plays.";
     if (!/sudoku/i.test(sc)) return `OBS is on ${sc || "a scene with no name"}. Rosin only plays while the scene's name says sudoku.`;
     if (!W.stream && O.paused) return "The sudoku is paused.";
     if (!cur().board) return "Waiting for a clear look at the board.";
@@ -419,7 +419,7 @@
     const p = poster();
     const why = S.play ? canPlay() : "";
     asP.textContent = !S.play || !canWatch ? "" : P.err ? P.err
-      : !p.linked ? "Rosin plays from its own chat account. Link one under ⋯ → Twitch (a separate account, so its moves aren't yours)."
+      : !p.linked ? "Rosin plays from its own chat account. Link one under ⋯ → Stream → Twitch (a separate account, so its moves aren't yours)."
       : why && why !== "Waiting for a clear look at the board." ? why
       : `Plays as @${p.login}. It only plays cells the rules settle, never the same cell twice in a puzzle.`;
     asP.hidden = !asP.textContent;

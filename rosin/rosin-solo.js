@@ -294,9 +294,9 @@
     autoBox.checked = S.auto; afterSel.value = String(S.after); afterField.hidden = !S.auto; annBox.checked = S.announce;
     const ini = B.initiative, obsOk = !!ini?.obs?.().ok;
     watchP.textContent = !S.auto ? "Rosin hosts alone only when you tap I'm stepping away or say so."
-      : !tw().on ? "It takes over by itself once Twitch chat is on (⋯ → Twitch)."
+      : !tw().on ? "It takes over by itself once Twitch chat is on (⋯ → Stream → Twitch)."
       : !watching() ? "The device that answers Twitch chat watches for you to go quiet."
-      : (det.mic ? "Listening to how loud your mic is (the one picked under ⋯ → Microphone). Nothing is recorded or sent."
+      : (det.mic ? "Listening to how loud your mic is (the one picked under ⋯ → Settings → Listening). Nothing is recorded or sent."
         : det.micErr || (tapped ? "Starting the mic…" : "Tap anywhere on the page so Rosin can open the mic."))
         + (obsOk ? (det.obsMuted === null ? " OBS is connected." : ` OBS says your mic is ${det.obsMuted ? "muted" : "on"}.`)
           : " To also notice when you mute in OBS, connect OBS under Initiative (Rosin looks at: OBS on this PC).");
