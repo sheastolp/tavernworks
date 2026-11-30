@@ -165,13 +165,31 @@ for (let i = 0; i < 30; i++) { busyG.gameLine(L("V" + (i % 7), "a" + ((i % 9) + 
 const busyS = busyG.gameSummary();
 ok(busyS && !busyS.wait && /7 viewers played 30 sudoku moves/.test(busyS.text), "a nonstop game still gets summed up within a minute", JSON.stringify(busyS));
 
-// Nicknames: short and natural, the same every time.
-for (const [h, n] of [["ChristopherPlays_TV", "Chris"], ["christopherplays", "Chris"], ["Mike_420", "Mike"], ["Jo", "Jo"], ["Kaito", "Kaito"], ["KaitoTV", "Kaito"],
-  ["Ryu", "Ryu"], ["TTV_Ryu", "Ryu"], ["DragonFire_99", "Dragon"], ["MaxPower", "Max"], ["ShadowHunter", "Shadow"], ["Sam_the_Brave", "Sam"], ["theodore", "Theodore"], ["DrDisrespect", "Dis"], ["ttvdragon", "Dragon"],
-  ["xXDarkSlayerXx", "Dark"], ["christopher_92", "Chris"], ["Alexander", "Alex"], ["TTV_Bluefire", "Blue"], ["ItsMeMario", "Mario"],
-  ["the_real_jenny", "Jenny"], ["TimTheTatman", "Tim"], ["xQc", "xQc"], ["summit1g", "Summit"], ["LuckyCharms777", "Lucky"],
-  ["k1ng_Arthur", "Arthur"], ["Bob123", "Bob"], ["Ninja", "Ninja"], ["AngelOfDarkness_x", "Angel"]])
+// Names: shorter only where the handle shows a clean cut (tags, filler, numbers, decorations, "the"/"of"),
+// never cut inside a word or made up; anything else is the full name as written.
+for (const [h, n] of [
+  // clean cuts
+  ["ChristopherPlays_TV", "Christopher"], ["christopher_92", "Christopher"], ["Mike_420", "Mike"], ["Bob123", "Bob"], ["KaitoTV", "Kaito"],
+  ["TTV_Ryu", "Ryu"], ["ttvdragon", "Dragon"], ["TTV_Bluefire", "Bluefire"], ["ItsMeMario", "Mario"], ["the_real_jenny", "Jenny"],
+  ["Sam_the_Brave", "Sam"], ["TimTheTatman", "Tim"], ["AngelOfDarkness_x", "Angel"], ["xX_Sniper_Xx", "Sniper"], ["Xx_Ghost", "Ghost"],
+  ["Nova__", "Nova"], ["Max_x", "Max"], ["sir_reginald_iii", "Sir Reginald"], ["BigBossGamingTV", "Big Boss"], ["MrBeast6000", "Mr Beast"],
+  // the whole name, just spaced so it's said right
+  ["DragonFire_99", "Dragon Fire"], ["MaxPower", "Max Power"], ["ShadowHunter", "Shadow Hunter"], ["xXDarkSlayerXx", "Dark Slayer"],
+  ["LuckyCharms777", "Lucky Charms"], ["DrDisrespect", "Dr Disrespect"], ["Rad_Dad", "Rad Dad"], ["the_dude", "The Dude"], ["Dex-Terra", "Dex Terra"],
+  ["DNA_Hunter", "DNA Hunter"], ["NoobMaster69", "Noob Master"],
+  // no clean cut: as written
+  ["christopherplays", "christopherplays"], ["Alexander", "Alexander"], ["theodore", "theodore"], ["radrabbit", "radrabbit"], ["strac", "strac"],
+  ["pokimane", "pokimane"], ["summit1g", "summit1g"], ["k1ng_Arthur", "k1ng_Arthur"], ["l33tH4x0r", "l33tH4x0r"], ["xQc", "xQc"], ["Jo", "Jo"],
+  ["Ryu", "Ryu"], ["Ninja", "Ninja"], ["Kaito", "Kaito"], ["Xavier", "Xavier"], ["Xander", "Xander"], ["Maxx", "Maxx"], ["MILKWAY", "MILKWAY"],
+  ["itsjustme", "itsjustme"], ["ThePlays", "ThePlays"], ["OfTheNight", "OfTheNight"], ["TwitchPlaysPokemon", "TwitchPlaysPokemon"],
+  ["x_x", "x_x"], ["42069", "42069"], ["GG", "GG"], ["JoséRivera", "JoséRivera"], ["はるか", "はるか"]])
   ok(P.nickname(h) === n, `"${h}" is called "${n}"`, P.nickname(h));
+// Whatever comes out, every letter of it is in the handle, in order: nothing invented.
+for (const h of ["ChristopherPlays_TV", "xXDarkSlayerXx", "Sam_the_Brave", "BigBossGamingTV", "MrBeast6000", "LuckyCharms777", "the_real_jenny"]) {
+  const n = P.nickname(h).replace(/\s+/g, "").toLowerCase(), src = h.toLowerCase();
+  let i = 0; for (const c of src) if (c === n[i]) i++;
+  ok(i === n.length && src.includes(n.slice(0, 3)), `"${h}" → "${P.nickname(h)}" uses only the handle's own letters`);
+}
 ok(P.nickname("ChristopherPlays_TV") === P.nickname("ChristopherPlays_TV"), "the same handle always gets the same nickname");
 
 console.log(`\n${pass} passed, ${fail} failed`);
