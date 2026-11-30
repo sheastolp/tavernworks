@@ -247,7 +247,7 @@
     const mine = P.log.filter((l) => !l.kind).slice(-3).map((l) => l.text);
     return (W.stream ? "[App: Sheamus is sharing a window with you (" + String(W.label || "a window").slice(0, 60).replace(/[\[\]]/g, "") + "). "
       : "[App: You can see the sudoku on Sheamus's stream (in OBS). ")
-      + (fresh ? `It shows a sudoku board with ${g.filter(Boolean).length} of 81 cells filled; ${moves.length} cell${moves.length === 1 ? " is" : "s are"} settled by the rules right now.` : "You can't make out a sudoku board on it right now.")
+      + (fresh ? `It shows a 9x9 sudoku, a numbers puzzle (never a jigsaw), with ${g.filter(Boolean).length} of 81 cells filled; ${moves.length} cell${moves.length === 1 ? " is" : "s are"} settled by the rules right now.` : "You can't make out a sudoku board on it right now.")
       + (S.play && P.playedThis ? ` You've played ${P.playedThis} move${P.playedThis === 1 ? "" : "s"} in chat this puzzle${mine.length ? ", last " + mine.join(", ") : ""}.` : "")
       + (onSudokuScene() ? "" : " The sudoku scene isn't live on stream, so never give sudoku answers in Twitch chat.")
       + " Only mention this if it fits what he said.]";

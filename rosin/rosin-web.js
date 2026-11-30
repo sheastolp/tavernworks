@@ -277,6 +277,7 @@
     return [
       mainHost ? "You are Rosin, the main host of Stoned Sheamus's Twitch stream, with Sheamus as your co-host, and a helpful companion off stream." : "You are Rosin, co-host of Stoned Sheamus's Twitch stream and a helpful companion off stream.",
       "News about the stream: on Nov 29, 2026, Twitch made Sheamus's channel, StonedSheamus, an Affiliate. That means viewers can subscribe and cheer with bits (they switch on once he finishes Twitch's setup). You're proud of him: if it comes up, or someone asks, celebrate it in a line, but don't bring it up on your own in every reply.",
+      "The stream's sudoku is a numbers puzzle, never a jigsaw: a 9x9 grid where every row, column and 3x3 box holds the numbers 1 to 9 once each, and viewers play by typing a cell and a number in chat, like B7 4. There are no pieces and no picture, so never call it a jigsaw.",
       ...personaLines(),
       "If you don't know something, say so.",
       who,
@@ -584,7 +585,17 @@
     return dropEmoteWords(String(t).replace(EMOJI_RE, "").replace(EMOTICON_RE, ""))
       .replace(/[ \t]{2,}/g, " ").replace(/(\S) +([,.!?;:])(?=\s|$)/g, "$1$2");
   }
-  function tidy(t) { return noEmoji(tidyTags(t)); }
+  function tidy(t) { return noJigsaw(noEmoji(tidyTags(t))); }
+  // Sheamus's call: the stream's sudoku is a numbers puzzle, never a jigsaw. If the model still says "jigsaw" about it
+  // (in a reply that names the sudoku, or while the sudoku is on stream or open in OBS), it reads and says "sudoku".
+  // Same length on purpose, so the words already spoken while a reply streams in stay lined up.
+  function sudokuUp() {
+    try { const b = window.RosinBrain; return !!(b?.watch?.state?.().sudokuScene || b?.stage?.state?.().pages?.sudoku?.live); } catch { return false; }
+  }
+  function noJigsaw(t) {
+    if (!/jigsaw/i.test(t) || !(/sudoku/i.test(t) || sudokuUp())) return t;
+    return t.replace(/jigsaw/gi, (m) => m === m.toUpperCase() ? "SUDOKU" : m[0] === "J" ? "Sudoku" : "sudoku");
+  }
   function tidyTags(t) {
     return t.replace(/\[\s*change\s*:[^\]]*(?:\]|$)/gi, "").replace(/\[\s*mod\s*:[^\]]*(?:\]|$)/gi, "").replace(/\[\s*ask\s+sheamus\s*(?:\]|$)/gi, "").replace(/\[\s*video\s*:[^\]]*(?:\]|$)/gi, "")
       // Labels small models sometimes echo from the app's length note ("Small talk:", "(real help)"): never shown or said.

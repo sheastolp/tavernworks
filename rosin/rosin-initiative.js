@@ -343,7 +343,11 @@
   let screenAt = Date.now() + nextGap();
   function screenCue() {
     const air = H.onAir();
-    return `This isn't from anyone: here's a picture of what's on Sheamus's screen right now${air ? ", which the viewers can see too" : ""}. Make one short, fun comment about it, like a co-host watching along${air ? " with the viewers" : ""}. Don't describe the whole picture, and never read out names, messages, numbers or other private text you can see. One or two short sentences, starting with a face tag. If you can't make out the picture, just make a little joke about squinting at it.`;
+    return `This isn't from anyone: here's a picture of what's on Sheamus's screen right now${air ? ", which the viewers can see too" : ""}. Make one short, fun comment about it, like a co-host watching along${air ? " with the viewers" : ""}. Don't describe the whole picture, and never read out names, messages, numbers or other private text you can see. One or two short sentences, starting with a face tag. If you can't make out the picture, just make a little joke about squinting at it.${sudokuNow() ? " It's Sheamus's stream sudoku: a 9x9 numbers puzzle the viewers fill in from chat, not a jigsaw." : ""}`;
+  }
+  // The stream's sudoku is on screen: the sudoku scene is live, or the sudoku page is open in OBS. Colored cells can pass for jigsaw pieces in a picture.
+  function sudokuNow() {
+    try { return !!(B.watch?.state?.().sudokuScene || B.stage?.state?.().pages?.sudoku?.live); } catch { return false; }
   }
   async function lookAtScreen(force) {
     if (!force) {

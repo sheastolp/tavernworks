@@ -44,6 +44,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: node test_chatpick.js
+      - name: Sudoku is a numbers puzzle
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_sudoku_words.js
       - name: Chat picking in the page
         if: always()
         working-directory: .github/rosin-tests
