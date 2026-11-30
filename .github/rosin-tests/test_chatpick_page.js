@@ -67,6 +67,7 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     { name: "phone", w: 412, h: 915, mob: true, ua: PHONE },
     { name: "Legion Go 2", w: 1920, h: 1200, ua: LEGION },
     { name: "PC", w: 1366, h: 768 },
+    { name: "Windows app", w: 1280, h: 800, ua: LEGION + " RosinApp/Windows Rosin/1.0.17" },
   ];
   let first = true;
   for (const s of sizes) {
@@ -163,7 +164,8 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
   // while normal chat still gets answered. A bot's moves don't count.
   for (const s of sizes) {
     const tw = fakeTwitch(), asks = [];
-    const d = await device(browser, { ...s, twitch: tw, asks, seed: {} });
+    // A cut-down nickname saved by the old version ("Chris") is dropped, not reused.
+    const d = await device(browser, { ...s, twitch: tw, asks, seed: { "chat.nicks": { christopherplays_tv: "Chris" } } });
     await until(() => d.page.evaluate(() => window.RosinBrain._hooks.twitchStatus().state === "watching"));
     // A bot of his own, added in ⋯ → Twitch, is ignored like the common ones.
     await d.page.evaluate(() => { if (document.getElementById("twitch").hidden) { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-twitch").click(); } });
@@ -200,20 +202,27 @@ const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Da
     ok(asks.filter((b) => /\[Twitch chat game\]/.test(lastUser(b))).length === 1, `${s.name}: just one summary for the round`);
     const shown = await d.page.evaluate(() => window.RosinBrain._hooks.history().filter((m) => m.role === "user").map((m) => m.content).join(" "));
     ok(!/sum it up/.test(shown), `${s.name}: the note for the model isn't shown in the chat history`);
-    // Nicknames: a long handle gets a short name, and keeps it.
+    // Names: a clean cut only ("ChristopherPlays_TV" → "Christopher"), the exact name in the note, kept for next time.
     await wait(6000);
     let n0 = asks.length;
     tw.say("ChristopherPlays_TV", "what are you drinking tonight?");
     ok(await until(() => asks.length > n0, 20000), `${s.name}: a long handle's line is answered`);
     const r1 = lastUser(asks[asks.length - 1]);
-    ok(/Call ChristopherPlays_TV “Chris”/.test(r1) && /never their full handle/.test(asks[asks.length - 1].messages[0].content), `${s.name}: Rosin is told the short name to use`, r1);
+    ok(/Call ChristopherPlays_TV “Christopher”: exactly that, letter for letter/.test(r1) && /never shorten it, cut it up, change its spelling or make up a nickname/.test(asks[asks.length - 1].messages[0].content), `${s.name}: Rosin is told the exact name to use`, r1);
     await wait(6500);
     n0 = asks.length;
     tw.say("ChristopherPlays_TV", "and what snacks go with it?");
     ok(await until(() => asks.length > n0, 20000), `${s.name}: their next line is answered`);
-    ok(/ChristopherPlays_TV “Chris”/.test(lastUser(asks[asks.length - 1])), `${s.name}: the nickname stays the same`, lastUser(asks[asks.length - 1]));
-    const kept = await d.page.evaluate(() => JSON.parse(localStorage.getItem("rosin.web.chat.nicks") || "{}").christopherplays_tv);
-    ok(kept === "Chris", `${s.name}: the nickname is saved for next time`, String(kept));
+    ok(/ChristopherPlays_TV “Christopher”/.test(lastUser(asks[asks.length - 1])), `${s.name}: the name stays the same`, lastUser(asks[asks.length - 1]));
+    const kept = await d.page.evaluate(() => JSON.parse(localStorage.getItem("rosin.web.chat.names") || "{}").christopherplays_tv);
+    ok(kept === "Christopher", `${s.name}: the name is saved for next time`, String(kept));
+    ok(await d.page.evaluate(() => localStorage.getItem("rosin.web.chat.nicks") === null), `${s.name}: the old cut-down nicknames are gone`);
+    // A handle with no clean cut is named in full, as written, and Rosin is still told so.
+    await wait(6500);
+    n0 = asks.length;
+    tw.say("radrabbit", "evening rosin");
+    ok(await until(() => asks.length > n0, 20000), `${s.name}: a run-together handle's line is answered`);
+    ok(/Call radrabbit “radrabbit”/.test(lastUser(asks[asks.length - 1])), `${s.name}: a name with no clean cut is used in full`, lastUser(asks[asks.length - 1]));
     const hist = await d.page.evaluate(() => window.RosinBrain._hooks.history().filter((m) => m.role === "user").map((m) => m.content).join(" "));
     ok(!/Call ChristopherPlays_TV/.test(hist), `${s.name}: the nickname note isn't shown in the chat history`);
     if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/chatgame-${s.name.replace(/\W+/g, "-")}.png` });

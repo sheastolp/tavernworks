@@ -105,7 +105,7 @@
     batch.subs = []; batch.gifts = []; batch.cheers = []; batch.follows = [];
     if (!parts.length) return;
     queueLine({ prio: 4, until: Date.now() + 3 * MIN,
-      cue: `This isn't from anyone in chat: the app is telling you what just happened on stream: ${parts.join("; ")}. Thank them by name, warmly and with a little fun, in one or two short sentences, starting with a face tag. Don't make up anything else about them.` });
+      cue: `This isn't from anyone in chat: the app is telling you what just happened on stream: ${parts.join("; ")}. Thank them by name, warmly and with a little fun, in one or two short sentences, starting with a face tag. Say each name exactly as it's written here: never shorten one, cut it up or make up a nickname. Don't make up anything else about them.` });
   }
   function addToBatch(kind, item) {
     batch[kind].push(item);
