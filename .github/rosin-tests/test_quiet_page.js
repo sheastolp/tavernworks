@@ -60,6 +60,7 @@ async function device(browser, { w, h, mob, ua, start = "/rosin/?sync=0", twitch
   return { ctx, page };
 }
 const lastUser = (b) => [...(b.messages || [])].reverse().find((m) => m.role === "user")?.content || "";
+const gameMsg = (b) => (b.messages || []).filter((m) => m.role === "user").map((m) => String(m.content)).find((t) => /\[Twitch chat game\]/.test(t)) || "";
 const allText = (b) => (b.messages || []).filter((m) => m.role !== "system").map((m) => m.content).join("\n");
 const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await wait(250); } return false; };
 const list = (d) => d.page.evaluate(() => window.RosinBrain._hooks.quiet.list());
@@ -121,9 +122,9 @@ const list = (d) => d.page.evaluate(() => window.RosinBrain._hooks.quiet.list())
       // 5. A game: Zed's moves aren't counted or named in the summary.
       const n0 = asks.length;
       tw.say("Zed", "a1 5"); tw.say("Ola", "b2 3"); tw.say("Bo", "c3 4");
-      ok(await until(() => asks.slice(n0).some((b) => /\[Twitch chat game\]/.test(lastUser(b))), 70000), "the game gets its summary");
-      const g = asks.slice(n0).find((b) => /\[Twitch chat game\]/.test(lastUser(b))) || { messages: [] };
-      ok(/2 viewers played 2 sudoku moves/.test(lastUser(g)) && !/Zed/.test(allText(g)), "Zed isn't counted or named in it", lastUser(g));
+      ok(await until(() => asks.slice(n0).some((b) => gameMsg(b)), 70000), "the game gets its summary");
+      const g = asks.slice(n0).find((b) => gameMsg(b)) || { messages: [] };
+      ok(/2 viewers played 2 sudoku moves/.test(gameMsg(g)) && !/Zed/.test(allText(g)), "Zed isn't counted or named in it", gameMsg(g) || allText(g).slice(-600));
       first = false;
     }
     // ⋯ → Twitch: the list, Add and Remove, and it fits.
