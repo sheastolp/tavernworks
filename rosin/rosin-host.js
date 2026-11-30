@@ -4,7 +4,8 @@
  * chat going, starts topics and pulls Sheamus in now and then, answers chat more readily, and waits while he's talking
  * (it reads only how loud his mic is, as solo host does). When he's muted or away, solo host takes over as before.
  * ⋯ → Host holds both: "Who's hosting" at the top (rosin-solo.js's I'm stepping away / I'm back button, its auto
- * take-over switches, and here the "When we're both here" choice of who leads), then the Twitch powers.
+ * take-over switches, and here the "When we're both here" choice of who leads), the stream schedule (rosin-schedule.js),
+ * then the Twitch powers.
  *
  * Host powers, once his own channel account is linked on the laptop (⋯ → Host → Link my channel): Rosin can set the
  * title and category, run polls and predictions, raids and ad breaks, and time out, ban and delete messages in chat.
@@ -168,6 +169,7 @@
   });
   function openShow(why) {
     if (!lead() || !answering() || Date.now() - opened < 3 * 60 * MIN) return;
+    if (B.sched?.opening?.()) return;   // Rosin just started a scheduled stream and opens it alone (rosin-solo.js)
     opened = Date.now(); store.set("host.opened", opened);
     const facts = live && live.title ? ` The stream's title is "${clean(live.title, 120)}"${live.category ? ", in " + clean(live.category, 60) : ""}: you can mention it.` : "";
     line = { until: Date.now() + 3 * MIN,
@@ -243,7 +245,8 @@
   const whoH = el("p", "h-h", "Who's hosting");
   const who = B.solo?.section || el("div");
   (B.solo?.slot || who).append(leadField, leadP);
-  panel.append(whoH, who, powH, linkP, idField, linkBtn, codeBox, onChk, powBox, ruleP, unlinkBtn, logH, logBox, noteP, closeBtn);
+  const schedSlot = el("div", "h-sched-slot");   // the stream schedule (rosin-schedule.js) goes here
+  panel.append(whoH, who, schedSlot, powH, linkP, idField, linkBtn, codeBox, onChk, powBox, ruleP, unlinkBtn, logH, logBox, noteP, closeBtn);
 
   function drawLog() {
     const rows = link.log.slice(-12).reverse();
@@ -351,6 +354,6 @@
   H.later(4 * SEC, () => { if (!link.known) { link.known = true; draw(); } });
   draw();
 
-  B.host = { settings: S, link: () => ({ ...link }), autoMod, modLive, modPlan, powerLive, powerOwn, lead, openShow, draw, act: (p, w) => act(p, w, {}) };
+  B.host = { settings: S, schedSlot, link: () => ({ ...link }), autoMod, modLive, modPlan, powerLive, powerOwn, lead, openShow, draw, act: (p, w) => act(p, w, {}) };
   try { B.solo?.draw?.(); } catch {}
 })();

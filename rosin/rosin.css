@@ -803,3 +803,16 @@ body.obs #obsws, html.buddy #obsws, html.buddy #btn-obsws { display: none !impor
 #wos button { min-height: 44px; }
 @media (max-height: 500px) { #wos { width: 100%; } #wos button, #wos select, #wos .chk { min-height: 40px; } }
 body.obs #wos, html.buddy #wos, html.buddy #btn-wos { display: none !important; }
+
+/* Stream schedule (rosin-schedule.js), in ⋯ → Host under "Who's hosting": each slot is a day and two times that wrap
+   onto two lines on a phone; every control is at least 44px tall. */
+#host .h-sched-slot, #host .h-sched { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#host .h-sched > * { min-width: 0; flex-shrink: 0; }
+#host .sc-list { display: flex; flex-direction: column; gap: 8px; }
+#host .sc-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; border-top: 1px solid #3b2414; padding-top: 8px; }
+#host .sc-row select { flex: 1 1 140px; width: auto; min-width: 0; }
+#host .sc-times { display: flex; align-items: center; gap: 6px; flex: 2 1 220px; min-width: 0; }
+#host .sc-times input[type="time"] { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 8px; border-radius: 12px; border: 1px solid #6b3b1f;
+  background: rgba(20, 14, 8, 0.95); color: inherit; font: inherit; font-size: 16px; box-sizing: border-box; color-scheme: dark; }
+#host .sc-to { opacity: 0.8; font-size: 14px; }
+#host .sc-del { flex: 0 0 auto; }

@@ -64,6 +64,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_host_page.js
+      - name: Stream schedule in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_schedule_page.js
       - name: Song changes have no time holds
         if: always()
         working-directory: .github/rosin-tests

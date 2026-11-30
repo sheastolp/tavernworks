@@ -183,7 +183,10 @@
     hosting = on; why = w;
     if (on) {
       since = Date.now(); recap = freshRecap();
-      if (S.announce && onAir()) line = { until: Date.now() + 90 * SEC,
+      // A scheduled stream Rosin just started (rosin-schedule.js) opens the show instead: he was never on.
+      const opener = B.sched?.openCue?.() || "";
+      if (opener && onAir()) line = { until: Date.now() + 3 * MIN, cue: opener };
+      else if (S.announce && onAir()) line = { until: Date.now() + 90 * SEC,
         cue: "This isn't from anyone in chat: Sheamus just stepped away from the mic, so you're keeping the stream going on your own for a bit. Let chat know in one short, easygoing sentence, starting with a face tag. Don't say why or for how long." };
     } else {
       const r = recap; recap = null;
@@ -191,7 +194,7 @@
       const shortStay = Date.now() - was < MIN;
       line = null;
       if (r && !shortStay) showRecap(r, mins);
-      if (S.announce && onAir() && !shortStay) {
+      if (S.announce && onAir() && !shortStay && !B.sched?.closing?.()) {   // not when Rosin just ended a scheduled stream
         const facts = r && r.events.length ? r.events.slice(-3).join("; ") : "";
         line = { until: Date.now() + 60 * SEC,
           cue: `This isn't from anyone in chat: Sheamus is back on the mic after about ${mins} minute${mins === 1 ? "" : "s"}. Welcome him back in one short sentence, starting with a face tag.` +

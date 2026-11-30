@@ -14,7 +14,8 @@
  * tavernworks pages, hear it), and on the PC with OBS takes a picture of one to see what it shows (rosin-wos.js reads
  * Words on Stream that way). OBS WebSocket has no way to click, type or scroll inside a browser source: only OBS's own
  * Interact window does that, by hand.
- * Nothing else in OBS is touched: no streaming, recording, audio or settings.
+ * Nothing else in OBS is touched by these: no recording, audio or settings. Starting and stopping the stream is only for
+ * Sheamus's stream schedule (rosin-schedule.js, through B.obs.req on this PC), never for a tool or a viewer.
  */
 (() => {
   const B = window.RosinBrain, H = B && B._hooks, R = window.Rosin;
@@ -506,7 +507,7 @@
     H.fit();
   }
   H.tick(5 * SEC, () => { if (!panel.hidden) draw(); });
-  B.obs = { view, act, parse, refresh, connected: () => me.ready, _pick: pick,
+  B.obs = { view, act, parse, refresh, connected: () => me.ready, _pick: pick, req: (type, data) => request(type, data),
     shot: (name, w, q) => shot(name, w, q), see, look, browsers: () => me.browsers.slice(), items: () => me.items.slice(),
     addStatus: (f) => extraStatus.push(f), report: () => sendStatus() };
 })();

@@ -31,7 +31,8 @@
     "init.mod", "init.modOnly", "init.modWords", "google.on", "self.on", "self.repo", "spotify.clientId", "spotify.antennae",
     "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
     "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce", "host.main", "host.on", "host.powers",
-  "wos.play", "wos.pace", "wos.most", "wos.long"]);
+  "wos.play", "wos.pace", "wos.most", "wos.long",
+  "sched.on", "sched.slots", "sched.tz", "sched.wrap", "sched.end", "sched.scene", "sched.skip", "sched.run"]);
   // A device voice's name only means something in the browser that has it; "" (automatic) and the laptop's voices go everywhere.
   const shareable = (k, v) => KEYS.has(k) && !(k === "voice" && typeof v === "string" && v && !v.startsWith("laptop:"));
   // The OBS overlay takes its settings from its link (?channel=…), so it follows along but never changes the others.
