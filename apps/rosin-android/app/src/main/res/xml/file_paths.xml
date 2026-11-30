@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Photos taken with the camera for Rosin to look at, kept only in the app's cache. -->
+<!-- Photos taken with the camera for Rosin to look at, and stream clips being shared (rosin-clips.js), kept only in the app's cache. -->
 <paths>
     <cache-path name="photos" path="photos/" />
+    <cache-path name="clips" path="clips/" />
 </paths>

@@ -190,6 +190,24 @@ where YouTube won't take it), `done`. At most 30 approvals an hour. `GET /api/yo
 queued video to the page's preview with a per-item token. Clips need `ffmpeg` and `yt-dlp` on the PATH
 (`GATE_FFMPEG`, `GATE_YTDLP` override).
 
+## Auto clips (optional)
+
+Clips of stream moments, cut tall (1080x1920, for Reels, Shorts and TikTok) and wide, for Sheamus to save or share.
+Steps: tavernworks.dev/local-ai/#clips. Moments are marked by the gate itself when chat gets busy (the same
+`/api/twitch/here` counts as YouTube's busy moments) and by the page (`!clip` from the broadcaster, a mod or a VIP;
+raids, 5+ gifted subs and 100+ bit cheers; Rosin laughing, off by default; his own Clip that). Marks within 45 s join
+one clip; automatic ones are held to one a minute and 20 in six hours. Once Twitch's archive (`helix/videos`) covers the
+moment, yt-dlp fetches just that part and ffmpeg (under `nice`, one at a time, two threads) cuts the tall and wide
+versions and a picture; the model writes a title and a caption (emojis stripped, the Twitch link added). A clip that
+Twitch never saves fails after three hours with a note about Store past broadcasts.
+
+`/api/clips/*` (all need the key, all Sheamus's): `list`, `mark`, `settings`, `edit`, `keep`, `drop`, `retry`, and
+`youtube` (copies a cut onto the YouTube queue as a draft; uploading still needs his tap there). Nothing is posted
+anywhere from here; "Clipped!" in Twitch chat after `!clip` is the only thing the gate says, and that can be switched
+off. `GET /api/clips/file?id=&shape=tall|wide|thumb&peek=` (with `&dl=1` to save) streams a clip with its own token.
+The list is `clips.json` in the state folder, files in `clips/`; clips older than the keep time (14 days by default)
+go unless kept. `GATE_CLIPS_NICE=0` turns off the low priority, `GATE_FFPROBE` points at ffprobe.
+
 ## Sync between devices, Twitch posting and Spotify
 
 Rosin's settings (name, voice, Twitch channel and answer mode, Initiative, Compass, Changes, Google cards) sync between
