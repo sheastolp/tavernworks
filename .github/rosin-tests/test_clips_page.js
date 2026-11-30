@@ -127,6 +127,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       const chat = first ? fakeChat() : null;
       const { ctx, page: p } = await device(browser, { ...s, chat });
       ok(await until(() => p.evaluate(() => !!document.getElementById("btn-clips") && !document.getElementById("btn-clips").hidden)), `${s.name}: ⋯ has ✂️ Clips`);
+      ok(await p.evaluate(() => document.getElementById("btn-clips").parentNode.id === "menu-video"), `${s.name}: ✂️ Clips sits in ⋯ → Video`);
       await openClips(p);
       ok(await until(async () => (first ? /The Orb Saw It All/ : /Rosin Called It/).test(await text(p))), `${s.name}: the ready clip shows with Rosin's title`, await text(p));
       const t = await text(p);
