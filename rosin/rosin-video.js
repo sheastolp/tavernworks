@@ -290,9 +290,12 @@
     for (const m of ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]) if (MR?.isTypeSupported?.(m)) return m;
     return "";
   }
-  function startClip() {
+  // opts (rosin-youtube.js, a Short): maxSecs, note (the status line), and onDone(blob, info), which takes the clip
+  // instead of the card here (if it answers false, the card shows after all, so the clip is never lost).
+  function startClip(opts = {}) {
+    if (rec) return false;
     const c = el("canvas"); c.width = W; c.height = HT;
-    if (!window.MediaRecorder || !c.captureStream) { R.status("This browser can't record clips. Try Chrome on the phone or the Legion Go.", true); return; }
+    if (!window.MediaRecorder || !c.captureStream) { R.status("This browser can't record clips. Try Chrome on the phone or the Legion Go.", true); return false; }
     const g = c.getContext("2d");
     drawClip(g);
     const stream = c.captureStream(30), mime = pickMime();
@@ -300,9 +303,9 @@
     try { dest = R.audio().createMediaStreamDestination(); stream.addTrack(dest.stream.getAudioTracks()[0]); H.tap = (node) => node.connect(dest); } catch {}
     let recorder;
     try { recorder = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 2500000 }); }
-    catch { R.status("This browser can't record clips.", true); H.tap = null; return; }
+    catch { R.status("This browser can't record clips.", true); H.tap = null; return false; }
     const laptopVoice = String(B.settings.voice || "").startsWith("laptop:");
-    rec = { recorder, chunks: [], started: Date.now(), heardBusy: false, quietSince: 0, mime: recorder.mimeType || mime || "video/webm", voiceNote: !laptopVoice };
+    rec = { recorder, chunks: [], started: Date.now(), heardBusy: false, quietSince: 0, mime: recorder.mimeType || mime || "video/webm", voiceNote: !laptopVoice, opts };
     const r0 = rec;
     recorder.ondataavailable = (e) => { if (e.data?.size) r0.chunks.push(e.data); };   // the last piece arrives after Stop
     recorder.onstop = () => finishClip(r0);
@@ -312,13 +315,14 @@
       const busy = H.busy(), now = Date.now();
       if (busy) { r0.heardBusy = true; r0.quietSince = 0; }
       else if (r0.heardBusy && !r0.quietSince) r0.quietSince = now;
-      if ((r0.quietSince && now - r0.quietSince > 1200) || now - r0.started > CLIP_SECS * 1000) stopClip();
+      if ((r0.quietSince && now - r0.quietSince > 1200) || now - r0.started > (opts.maxSecs || CLIP_SECS) * 1000) stopClip();
     });
     r0.stopTicks = () => { drawTick(); watchTick(); };
     recorder.start(500);
     clipBtn.textContent = "⏹ Stop clip"; clipBtn.setAttribute("aria-pressed", "true");
-    R.status("Recording a clip of Rosin. Ask it something: it stops after Rosin answers, or tap ⏹."
-      + (r0.voiceNote ? " Only a laptop voice is recorded, so pick one under ⋯ for sound." : ""));
+    R.status(opts.note || ("Recording a clip of Rosin. Ask it something: it stops after Rosin answers, or tap ⏹."
+      + (r0.voiceNote ? " Only a laptop voice is recorded, so pick one under ⋯ for sound." : "")));
+    return true;
   }
   function stopClip() {
     const r0 = rec; if (!r0) return;
@@ -332,6 +336,12 @@
     const blob = new Blob(r0.chunks, { type }), secs = Math.round((Date.now() - r0.started) / 1000);
     const d = new Date(), stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
     const name = `rosin-clip-${stamp}.${ext}`;
+    if (r0.opts?.onDone) {
+      Promise.resolve().then(() => r0.opts.onDone(blob, { type, ext, secs, name })).then((took) => { if (took === false) card(); }, () => card());
+      return;
+    }
+    card();
+    function card() {
     const url = URL.createObjectURL(blob);
     const v = el("video"); v.controls = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.src = url;
     const save = el("a", "v-btn", "Save"); save.href = url; save.download = name;
@@ -345,6 +355,7 @@
     frame(`Your clip of Rosin (${mmss(secs)}, ${Math.max(1, Math.round(blob.size / MB))} MB)`, v, btns);
     cardUrl = url;
     R.status("Clip ready. Save or share it from the card; nothing's posted anywhere.");
+    }
   }
 
   // ---------- 🪄 Make a video: AI video, once the AI Pool split has a video backend ----------

@@ -302,6 +302,22 @@ sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart local-ai-gate</pr
 <pre>curl -s http://127.0.0.1:8793/health</pre>
         <p class="note">That should say <code>"google":true</code>. In Rosin, <b>⋯ → Rosin can use my Google</b> shows the account, and <b>✉️ Mail</b> asks what in your email needs you. Rosin treats what emails say as information and never as instructions. It can't delete mail for good (trash only) or change Drive. To stop it, untick the setting, or remove Rosin under <b>myaccount.google.com → Security → Your connections to third-party apps</b>.</p>
       </li>
+      <li id="youtube">
+        <h4>Optional: Rosin helps run your YouTube channel</h4>
+        <p>Under <b>⋯ → 📺 YouTube</b>, Rosin cuts highlights from your Twitch streams (the moments chat suddenly got busy, your Twitch clips, or any time in a saved stream) into vertical Shorts or wide videos, makes Shorts of itself talking from a script it writes and you check, drafts replies to comments on your channel, and drafts community posts. You can also just ask it ("Rosin, make a clip of last night's busy moment", "write a Short about pokey mon tips", "answer my YouTube comments").</p>
+        <p><b>Nothing goes on YouTube until you tap it.</b> Everything waits on the <b>Waiting</b> list. A video goes up <b>privately</b> unless you pick Unlisted or Public, and then needs <b>Make public</b>; replies and posts need <b>Post</b>. Rosin's own tools only add to the list. It's off in OBS and for anyone who isn't you.</p>
+        <p>It uses the same Google sign-in as Gmail. First, make the channel yourself at <b>youtube.com</b> (your picture → <b>Create a channel</b>) on the Google account Rosin signs in with. Then at <b>console.cloud.google.com</b>, in your Rosin project, under <b>APIs &amp; Services → Library</b> turn on <b>YouTube Data API v3</b>. Then on the laptop, one at a time as root:</p>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/server.mjs -o /opt/local-ai-gate/server.mjs</pre>
+<pre>node /opt/local-ai-gate/server.mjs google-setup</pre>
+        <p>Press Enter for all four parts (Gmail, Calendar, Drive and YouTube), open the link, pick the account that has the channel and allow it, then paste the 127.0.0.1 address back, as in the <a href="#google" style="color:var(--gold2)">Google</a> steps.</p>
+        <p>Cutting clips needs <b>ffmpeg</b> and <b>yt-dlp</b> on the laptop (Shorts of Rosin and comments don't). Once, one at a time as root:</p>
+<pre>apt-get install -y ffmpeg</pre>
+<pre>curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp</pre>
+<pre>chmod a+rx /usr/local/bin/yt-dlp</pre>
+<pre>systemctl restart local-ai-gate</pre>
+<pre>curl -s http://127.0.0.1:8793/health</pre>
+        <p class="note">That last one should say <code>"youtube":true</code>, and the panel's <b>Clips</b> tab stops asking for ffmpeg and yt-dlp. Clips come from Twitch's own saved streams, so turn on <b>Store past broadcasts</b> in Twitch's settings. Busy moments are only noticed while Rosin is watching chat, and need the state folder from <a href="#sync" style="color:var(--gold2)">sync</a> to last a restart. Shorts of Rosin need one of the laptop's voices picked under ⋯ (the phone's own voices can't be recorded). YouTube asks whether videos are made for kids: answer once on the Waiting list, or leave it and YouTube Studio asks you. YouTube only lets some apps make community posts so far, so if it says no, Rosin copies the words and opens your channel's posts page to paste them. YouTube allows about 100 uploads and a few hundred replies a day for a new project. To stop it, remove Rosin under <b>myaccount.google.com → Security → Your connections to third-party apps</b>, or rerun google-setup without YouTube.</p>
+      </li>
       <li id="sync">
         <h4>Rosin on every device: sync, Twitch chat and OBS</h4>
         <p>Rosin's settings, the Twitch channel and how it answers chat, Initiative, Compass and the Spotify sign-in sync through the laptop between your phone, the Windows app and any browser, in about a second. The microphone pick and the device's own voices stay on each device. Only one device answers Twitch chat at a time: the Windows app takes over from the phone, and <b>⋯ → Twitch → Answer chat from here</b> moves it. The laptop needs a state folder to keep these, once, one at a time as root:</p>

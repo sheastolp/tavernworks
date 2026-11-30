@@ -287,6 +287,56 @@ html.buddy #compass, body.obs #compass { display: none !important; }
 #changes .chg-diff .meta { color: #c9a26b; opacity: 0.8; }
 html.buddy #changes, body.obs #changes, html.buddy #btn-changes, body.obs #btn-changes { display: none !important; }
 
+/* Rosin's YouTube (rosin-youtube.js): ⋯ → 📺 YouTube. Clips, Shorts, comments and posts, all waiting for a tap */
+#yt { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; background: rgba(12, 10, 6, 0.92);
+      border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px; }
+#yt[hidden], #yt [hidden] { display: none !important; }
+#yt > * { min-width: 0; }
+#yt p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#yt .yt-title { font-weight: 600; color: #e8c877; }
+#yt .yt-dim { opacity: 0.72; font-size: 13px; }
+#yt .yt-sub { font-weight: 600; color: #e8c877; margin-top: 6px; }
+#yt .yt-note { color: #ffcf8a; font-size: 13px; }
+#yt .yt-note:empty { display: none; }
+#yt .yt-bad { color: #ff9a8a; }
+#yt .yt-tabs { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
+#yt .yt-tabs::-webkit-scrollbar { display: none; }
+#yt .yt-tab { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; }
+#yt .yt-tab.on { background: #8a3414; border-color: #d0602a; }
+#yt button, #yt .yt-link { min-height: 44px; }
+#yt .yt-link { display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; border-radius: 12px;
+  border: 1px solid #6b3b1f; color: inherit; text-decoration: none; flex: 1 1 90px; box-sizing: border-box; }
+#yt .yt-primary { background: #8a3414; border-color: #d0602a; }
+#yt .field { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+#yt input[type="text"], #yt textarea, #yt select { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid #6b3b1f; box-sizing: border-box;
+  background: rgba(20, 14, 8, 0.95); color: inherit; font: inherit; font-size: 16px; width: 100%; max-width: 100%; }
+#yt textarea { resize: vertical; }
+#yt .chk { min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+#yt .chk input { width: 22px; height: 22px; }
+#yt .yt-list { display: flex; flex-direction: column; gap: 8px; }
+#yt .yt-item { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px; border: 1px solid #3b2414;
+  background: rgba(30, 20, 10, 0.7); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; flex-shrink: 0; }
+#yt .yt-item.draft, #yt .yt-item.private, #yt .yt-item.unlisted { border-color: #d0602a; }
+#yt .yt-item.failed { border-color: #a04030; }
+#yt .yt-item.posted, #yt .yt-item.public { opacity: 0.75; }
+#yt .yt-tag { font-size: 12px; opacity: 0.8; }
+#yt .yt-name { font-weight: 600; }
+#yt .yt-step { color: #ffcf8a; font-size: 13px; }
+#yt .yt-video { width: 100%; max-height: 40vh; border-radius: 8px; background: #000; }
+#yt .yt-video.tall { width: auto; max-width: 100%; height: 40vh; align-self: center; aspect-ratio: 9 / 16; }
+#yt .yt-desc { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.4; max-height: 20vh; overflow: auto; opacity: 0.85;
+  background: rgba(0, 0, 0, 0.35); border-radius: 8px; padding: 6px 8px; }
+#yt .yt-quote { margin: 0; padding: 4px 10px; border-left: 3px solid #6b3b1f; opacity: 0.85; font-size: 14px; }
+#yt .yt-text { white-space: pre-wrap; }
+#yt .yt-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#yt .yt-btns button { flex: 1 1 90px; }
+#yt .yt-edit { display: flex; flex-direction: column; gap: 6px; }
+#yt .yt-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #2a1a0e;
+  font-size: 14px; flex-shrink: 0; }
+#yt .yt-row > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+#yt .yt-row > button { flex: 0 0 auto; min-width: 72px; }
+html.buddy #yt, body.obs #yt, html.buddy #btn-yt, body.obs #btn-yt { display: none !important; }
+
 /* photos for Rosin (rosin-eyes.js): 📷 by the chat box, and the photos waiting to go with your next message */
 #controls #pic-btn, #controls #vid-btn { flex: 0 0 auto; padding: 8px 10px; font-size: 20px; }
 @media (max-width: 420px) { #controls #pic-btn, #controls #vid-btn { padding: 6px 7px; font-size: 19px; } }
@@ -336,12 +386,12 @@ html.buddy #g-card, html.buddy #btn-mail { display: none !important; }
    --tray-max leaves room above for the subtitles and a sliver of Rosin, and below for the input rows. */
 :root { --tray-max: min(56vh, calc(100vh - 300px)); }
 @supports (height: 100dvh) { :root { --tray-max: min(56dvh, calc(100dvh - 300px)); } }
-#faces, #more, #log, #compass, #changes, #music {
+#faces, #more, #log, #compass, #changes, #music, #yt {
   max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box;
 }
-#log, #compass, #changes, #music { justify-content: flex-start; }
-#log > *, #compass > *, #changes > *, #music > *, #changes .chg-list > * { flex-shrink: 0; }
+#log, #compass, #changes, #music, #yt { justify-content: flex-start; }
+#log > *, #compass > *, #changes > *, #music > *, #yt > *, #yt .yt-list > *, #changes .chg-list > * { flex-shrink: 0; }
 #more, #faces { align-content: flex-start; }
 @media (max-height: 500px) {   /* phone sideways, Legion Go 2 with a short window */
   :root { --tray-max: calc(100vh - 150px); }

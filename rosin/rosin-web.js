@@ -1820,6 +1820,9 @@
     extraTools, extraPrompt, extraContext, instant, instantTest, answerGuards, noTools: () => noTools, history: () => history,
     gateHas: (kind) => gateTools.includes(kind),
     copy: copyText,
+    // Rosin saying exact words (a YouTube Short's script, rosin-youtube.js): one line at a time, faces and all.
+    speak: (t) => { unlock(); for (const line of String(t || "").split(/(?<=[.!?…])\s+|\n+/)) if (line.trim()) speakLine(line.trim()); },
+    hush: () => hush(),
   };
   window.RosinBrain = { say: (t) => { unlock(); ask(t); }, resend: () => { unlock(); return resend(); }, micStart, micStop, stop, ask, chatterNow, settings: S, _hooks: hooks,
     // The apps can switch this as they go, e.g. "android-widget" while a reply is for the home screen widget.

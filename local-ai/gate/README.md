@@ -173,6 +173,23 @@ for good), `calendar.events`, `drive.readonly`. Reading answers straight away; a
 is only prepared and runs on `/api/google/confirm`, which the page calls only when Sheamus taps the card showing it.
 Prepared actions expire after 30 minutes or when the gate restarts.
 
+## YouTube (optional)
+
+The same Google sign-in can take YouTube (`google-setup`, press Enter for all four parts; turn on **YouTube Data API
+v3** in the Cloud project first, and make the channel on youtube.com yourself). Scopes: `youtube.upload` and
+`youtube.force-ssl`. Steps: tavernworks.dev/local-ai/#youtube.
+
+`/api/youtube/*` (all need the key, all Sheamus's): `status`, `queue`, `twitch` (his VODs, Twitch clips and the busy
+chat moments the gate notices from `/api/twitch/here` reports), `clip` (yt-dlp fetches the part, ffmpeg cuts it,
+vertical 1080x1920 by default, the model writes a title), `script` and `short` (Rosin's page records the avatar saying
+the script and sends the video here), `comments`, `replies`, `post`, `channel`, `edit`, `drop`, `settings`, and
+`approve`. Everything is a draft on the queue (`youtube.json` in the state folder, videos beside it in `youtube/`)
+until `approve`, which the page calls only when Sheamus taps it: `upload` (private unless he picks otherwise),
+`publish` (change privacy), `post` (a reply, or a community post through `posts.insert`, falling back to copy and paste
+where YouTube won't take it), `done`. At most 30 approvals an hour. `GET /api/youtube/file?id=&peek=` streams a
+queued video to the page's preview with a per-item token. Clips need `ffmpeg` and `yt-dlp` on the PATH
+(`GATE_FFMPEG`, `GATE_YTDLP` override).
+
 ## Sync between devices, Twitch posting and Spotify
 
 Rosin's settings (name, voice, Twitch channel and answer mode, Initiative, Compass, Changes, Google cards) sync between
