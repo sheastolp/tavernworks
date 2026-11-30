@@ -124,7 +124,7 @@ const list = (d) => d.page.evaluate(() => window.RosinBrain._hooks.quiet.list())
       tw.say("Zed", "a1 5"); tw.say("Ola", "b2 3"); tw.say("Bo", "c3 4");
       ok(await until(() => asks.slice(n0).some((b) => gameMsg(b)), 70000), "the game gets its summary");
       const g = asks.slice(n0).find((b) => gameMsg(b)) || { messages: [] };
-      ok(/2 viewers played 2 sudoku moves/.test(gameMsg(g)) && !/Zed/.test(allText(g)), "Zed isn't counted or named in it", gameMsg(g) || allText(g).slice(-600));
+      ok(/2 viewers played 2 sudoku moves/.test(gameMsg(g)) && !/Zed/.test(gameMsg(g)) && !/a1 5/i.test(allText(g)), "Zed isn't counted or named in it", gameMsg(g) || allText(g).slice(-600));
       first = false;
     }
     // ⋯ → Twitch: the list, Add and Remove, and it fits.
