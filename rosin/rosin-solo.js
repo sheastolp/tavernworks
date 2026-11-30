@@ -2,8 +2,8 @@
  * rosin-initiative.js and before rosin-ear.js).
  *
  * Rosin takes over:
- *   - when he taps "Take over now" (⋯ → Solo host, on any of his devices), or says "Rosin, take over". That stays on
- *     until he taps "I'm back" or says "Rosin, I'm back".
+ *   - when he taps "I'm stepping away" (⋯ → Host, on any of his devices), or says "Rosin, take over". That stays on
+ *     until he taps "I'm back" (in ⋯ → Host, or the chip on the main screen) or says "Rosin, I'm back".
  *   - by itself (on by default), on the device that answers Twitch chat, when OBS says his mic is muted (only if Rosin is
  *     connected to OBS under ⋯ → Initiative), or when his mic has heard no voice for a few minutes (3 by default).
  *     It hands back by itself once his voice is heard again (or OBS unmutes), or he talks or types to Rosin.
@@ -247,10 +247,11 @@
     return [...t, ...t];   // weighed over the everyday topics
   });
 
-  // ---------- the chip, the card and ⋯ → Solo host ----------
+  // ---------- the I'm back chip, the card, and its part of ⋯ → Host ----------
+  // There's no Solo host tray of its own: "Who's hosting" sits at the top of ⋯ → Host (rosin-host.js mounts it there).
+  // While Rosin hosts alone, the chip on the main screen is the I'm back button itself, one tap away on any device.
   const status = document.getElementById("status"), controls = document.getElementById("controls");
-  const chip = el("button", "solo-chip", "Rosin's hosting"); chip.type = "button"; chip.hidden = true;
-  chip.setAttribute("aria-controls", "solo"); chip.setAttribute("aria-expanded", "false");
+  const chip = el("button", "solo-chip", "Hosting alone · I'm back"); chip.type = "button"; chip.hidden = true;
   status.parentNode.insertBefore(chip, status.nextSibling);
   const card = el("div"); card.id = "solo-card"; card.hidden = true; card.setAttribute("role", "region"); card.setAttribute("aria-label", "While you were away");
   card.setAttribute("aria-live", "polite");
@@ -267,65 +268,49 @@
     card.replaceChildren(...parts, btns); card.hidden = false;
   }
 
-  const panel = el("div", "tray"); panel.id = "solo"; panel.hidden = true; panel.setAttribute("aria-label", "Solo host");
-  controls.insertBefore(panel, document.getElementById("say"));
-  const openBtn = el("button", "", "Solo host"); openBtn.type = "button"; openBtn.id = "btn-solo";
-  openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "solo");
-  H.quick.append(openBtn);
-  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "twitch", "discord", "host"];
-  function openPanel(open) {
-    panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open)); chip.setAttribute("aria-expanded", String(open));
-    if (open) for (const t of TRAYS) {   // one tray at a time keeps a phone screen usable
-      const n = document.getElementById(t);
-      if (n && !n.hidden) { n.hidden = true; document.querySelectorAll(`[aria-controls="${t}"]`).forEach((b) => b.setAttribute("aria-expanded", "false")); }
-    }
-    draw(); H.fit();
-  }
-  openBtn.addEventListener("click", () => openPanel(panel.hidden));
-  chip.addEventListener("click", () => openPanel(panel.hidden));
-  document.addEventListener("click", (e) => {   // opening another tray closes this one
-    const b = e.target.closest?.("[aria-controls]");
-    if (b && b !== openBtn && b !== chip && !panel.hidden && TRAYS.includes(b.getAttribute("aria-controls"))) openPanel(false);
-  }, true);
-
-  const nowP = el("p", "s-now");
-  const bigBtn = el("button", "s-primary"); bigBtn.type = "button";
+  // The "Who's hosting" part of ⋯ → Host. slot is where rosin-host.js puts its "When we're both here" choice.
+  const section = el("div", "h-who"); section.id = "host-who";
+  const nowP = el("p", "h-now"); nowP.setAttribute("role", "status");
+  const bigBtn = el("button", "h-primary h-back"); bigBtn.type = "button";
+  const slot = el("div", "h-slot");
   const [autoChk, autoBox] = H.check("Take over by itself when I'm muted or quiet");
   const afterSel = document.createElement("select");
   for (const m of AFTERS) afterSel.append(new Option(`${m} minute${m === 1 ? "" : "s"} of quiet on my mic`, String(m)));
   const afterField = H.field("Count me away after", afterSel);
   const [annChk, annBox] = H.check("Tell chat when I leave and when I'm back");
-  const watchP = el("p", "s-dim"), helpP = el("p", "s-dim");
-  const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
-  panel.append(el("p", "s-h", "When you're muted or gone, Rosin keeps the stream going: it talks with chat, fills the quiet and welcomes raids and subs."),
-    nowP, bigBtn, autoChk, afterField, annChk, watchP, helpP, closeBtn);
+  const watchP = el("p", "h-dim"), helpP = el("p", "h-dim");
+  section.append(nowP, bigBtn, slot, autoChk, afterField, annChk, watchP, helpP);
 
+  const mainHost = () => { try { return !!B.host?.settings?.main; } catch { return false; } };
   function draw() {
     chip.hidden = !hosting || OBSVIEW;
-    chip.title = hosting ? `Rosin is hosting on its own since ${clock(since)}. Tap for Solo host.` : "";
-    nowP.textContent = hosting ? `Rosin is hosting on its own since ${clock(since)} (${why}).`
-      : S.auto && watching() ? "You're here. Rosin co-hosts and is watching for you to go quiet."
-      : S.auto && tw().on ? "You're here. The device that answers Twitch chat watches for you to go quiet."
-      : S.auto ? "Takes over by itself once Twitch chat is on (⋯ → Twitch)." : "Rosin takes over only when you tap below or say so.";
+    chip.title = hosting ? `Rosin is hosting on its own since ${clock(since)} (${why}). Tap when you're back.` : "";
+    nowP.textContent = hosting ? `You're away. Rosin is hosting on its own since ${clock(since)} (${why}).`
+      : mainHost() ? "You're here. Rosin leads the show and you're the co-host."
+      : "You're here. You lead the show and Rosin co-hosts.";
     nowP.classList.toggle("on", hosting);
-    bigBtn.textContent = hosting ? "I'm back" : "Take over now";
+    bigBtn.textContent = hosting ? "I'm back" : "I'm stepping away";
+    bigBtn.setAttribute("aria-label", hosting ? "I'm back: Rosin hands the show back to you" : "I'm stepping away: Rosin hosts on its own until you're back");
     autoBox.checked = S.auto; afterSel.value = String(S.after); afterField.hidden = !S.auto; annBox.checked = S.announce;
     const ini = B.initiative, obsOk = !!ini?.obs?.().ok;
-    watchP.textContent = !S.auto ? "" : !watching() ? ""
+    watchP.textContent = !S.auto ? "Rosin hosts alone only when you tap I'm stepping away or say so."
+      : !tw().on ? "It takes over by itself once Twitch chat is on (⋯ → Twitch)."
+      : !watching() ? "The device that answers Twitch chat watches for you to go quiet."
       : (det.mic ? "Listening to how loud your mic is (the one picked under ⋯ → Microphone). Nothing is recorded or sent."
         : det.micErr || (tapped ? "Starting the mic…" : "Tap anywhere on the page so Rosin can open the mic."))
         + (obsOk ? (det.obsMuted === null ? " OBS is connected." : ` OBS says your mic is ${det.obsMuted ? "muted" : "on"}.`)
           : " To also notice when you mute in OBS, connect OBS under Initiative (Rosin looks at: OBS on this PC).");
-    watchP.hidden = !watchP.textContent;
     helpP.textContent = "With Listen for “Rosin” on, say “Rosin, take over” or “Rosin, I'm back”. Hush still hushes it.";
   }
-  bigBtn.addEventListener("click", () => { if (hosting) back(); else takeOver(); draw(); });
+  const onTap = () => { if (hosting) back(); else takeOver(); draw(); };
+  bigBtn.addEventListener("click", onTap);
+  chip.addEventListener("click", () => { back(); draw(); });
   autoBox.addEventListener("change", () => { S.auto = autoBox.checked; store.set("solo.auto", S.auto); det.lastVoice = Date.now(); draw(); H.fit(); });
   afterSel.addEventListener("change", () => { S.after = Number(afterSel.value) || 3; store.set("solo.after", S.after); draw(); });
   annBox.addEventListener("change", () => { S.announce = annBox.checked; store.set("solo.announce", S.announce); });
-  closeBtn.addEventListener("click", () => { openPanel(false); openBtn.focus(); });
-  H.tick(5 * SEC, () => { if (!panel.hidden) draw(); });
-  window.addEventListener("rosin-twitch-state", () => { if (!panel.hidden) draw(); });
+  const shown = () => !!section.offsetParent;
+  H.tick(5 * SEC, () => { if (shown()) draw(); });
+  window.addEventListener("rosin-twitch-state", () => { if (shown()) draw(); });
   // A setting changed on another of his devices (rosin-sync.js already saved it here).
   window.addEventListener("rosin-synced", (e) => {
     const { k, v } = e.detail || {};
@@ -338,5 +323,5 @@
   });
   draw();
 
-  B.solo = { takeOver, back, hosting: () => hosting, why: () => why, since: () => since, settings: S, state: () => ({ ...det, mic: !!det.mic }), draw, decide, heard };
+  B.solo = { takeOver, back, hosting: () => hosting, why: () => why, since: () => since, settings: S, state: () => ({ ...det, mic: !!det.mic }), draw, decide, heard, section, slot };
 })();

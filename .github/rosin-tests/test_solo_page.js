@@ -1,10 +1,11 @@
 // Solo host (rosin-solo.js) in Chrome with a fake Twitch chat, a fake model, a fake mic and a fake OBS:
-//  - "Take over now" shows the chip, Rosin tells chat it has the stream, every message carries the solo note while the
+//  - "I'm stepping away" in ⋯ → Host shows the I'm back chip, Rosin tells chat it has the stream, every message carries the solo note while the
 //    system prompt stays the same (the laptop's cache), and a line that doesn't name Rosin gets answered in "mention" mode.
 //  - "Rosin, I'm back" typed in the box hands back: the chip goes, Rosin welcomes him back, and the card says what he missed.
 //  - With a silent mic it takes over by itself after the quiet minutes; with a voice on the mic it doesn't.
 //  - With OBS connected, muting the mic there makes it take over, and unmuting hands back.
-//  - ⋯ → Solo host fits and is easy to tap at phone, Legion Go 2 and PC sizes.
+//  - "Who's hosting" in ⋯ → Host (no Solo host tray of its own any more) fits and is easy to tap at phone, Legion Go 2,
+//    PC and Windows app sizes, and the I'm back chip on the main screen hands back in one tap.
 // Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_solo_page.js
 const { chromium } = require("playwright");
 const fs = require("fs"), os = require("os"), path = require("path");
@@ -17,6 +18,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await wait(250); } return false; };
 const PHONE = "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
 const LEGION = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0";
+const WINAPP = LEGION + " RosinApp/Windows Rosin/1.0.17";
 const lastUser = (b) => [...(b.messages || [])].reverse().find((m) => m.role === "user")?.content || "";
 
 // Mono 16-bit WAVs for Chrome's fake mic: silence, and something voice-like (a wobbling tone that comes and goes).
@@ -106,7 +108,7 @@ async function device(browser, { w, h, mob, ua, twitch, asks, obs, seed = {} }) 
 const skip = (page, ms) => page.evaluate((ms) => { window.__skip += ms; }, ms);
 const solo = (page) => page.evaluate(() => ({ on: window.RosinBrain.solo.hosting(), why: window.RosinBrain.solo.why(), mic: window.RosinBrain.solo.state().mic }));
 async function openSolo(page) {
-  await page.evaluate(() => { if (document.getElementById("solo").hidden) { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-solo").click(); } });
+  await page.evaluate(() => { if (document.getElementById("host").hidden) { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-host").click(); } });
   await wait(400);
 }
 async function fits(page, id) {
@@ -130,6 +132,7 @@ async function fits(page, id) {
     { name: "phone", w: 412, h: 915, mob: true, ua: PHONE },
     { name: "Legion Go 2", w: 1920, h: 1200, ua: LEGION },
     { name: "PC", w: 1366, h: 768 },
+    { name: "Windows app", w: 1280, h: 800, ua: WINAPP },
   ];
   let first = true;
   for (const s of sizes) {
@@ -137,10 +140,12 @@ async function fits(page, id) {
     const d = await device(browser, { ...s, twitch: tw, asks });
     ok(await until(() => d.page.evaluate(() => window.RosinBrain._hooks.twitchStatus().state === "watching")), `${s.name}: watching the fake chat`);
     await openSolo(d.page);
-    const text = await d.page.evaluate(() => document.getElementById("solo").innerText);
-    ok(/Take over now/.test(text) && /Take over by itself/.test(text), `${s.name}: ⋯ → Solo host shows its switches`, text.slice(0, 300));
-    const fit = await fits(d.page, "solo");
-    ok(!fit.bad.length && !fit.hscroll, `${s.name}: ⋯ → Solo host fits and its controls are easy to tap`, JSON.stringify(fit));
+    const text = await d.page.evaluate(() => document.getElementById("host").innerText);
+    ok(/Who's hosting/.test(text) && /I'm stepping away/.test(text) && /Take over by itself/.test(text) && /When we're both here/.test(text) && /Twitch powers/.test(text),
+      `${s.name}: ⋯ → Host has who's hosting, the solo switches and the Twitch powers in one place`, text.slice(0, 400));
+    ok(await d.page.evaluate(() => !document.getElementById("solo") && !document.getElementById("btn-solo")), `${s.name}: no separate Solo host tray or button`);
+    const fit = await fits(d.page, "host");
+    ok(!fit.bad.length && !fit.hscroll, `${s.name}: ⋯ → Host fits and its controls are easy to tap`, JSON.stringify(fit));
     if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/solo-panel-${s.name.replace(/\W+/g, "-")}.png` });
     if (first) {
       // Not hosting, "mention" mode: a line that doesn't name Rosin is left alone.
@@ -148,10 +153,13 @@ async function fits(page, id) {
       await wait(7000);
       ok(asks.length === 0, "co-hosting in mention mode: a line without Rosin's name isn't answered", String(asks.length));
     }
-    await d.page.click("#solo .s-primary");
-    ok(await until(async () => (await solo(d.page)).on, 4000), `${s.name}: Take over now starts hosting`);
-    const chip = await d.page.evaluate(() => { const c = document.querySelector(".solo-chip"); return c && !c.hidden && c.offsetParent ? c.textContent : ""; });
-    ok(/hosting/.test(chip), `${s.name}: the chip says Rosin's hosting`, chip);
+    await d.page.click("#host .h-back");
+    ok(await until(async () => (await solo(d.page)).on, 4000), `${s.name}: I'm stepping away starts hosting`);
+    ok(await until(() => d.page.evaluate(() => document.querySelector("#host .h-back").textContent === "I'm back" && /hosting on its own/.test(document.querySelector("#host .h-now").textContent))),
+      `${s.name}: the Host button turns into I'm back`);
+    const chip = await d.page.evaluate(() => { const c = document.querySelector(".solo-chip"); if (!c || c.hidden || !c.offsetParent) return null; const r = c.getBoundingClientRect(); return { t: c.textContent, h: r.height, in: r.left >= -1 && r.right <= innerWidth + 1 }; });
+    ok(chip && /I'm back/.test(chip.t) && /alone/.test(chip.t) && chip.h >= (s.h <= 500 ? 40 : 44) && chip.in, `${s.name}: the chip on the main screen is an I'm back button, easy to tap`, JSON.stringify(chip));
+    if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/solo-away-${s.name.replace(/\W+/g, "-")}.png` });
     ok(await until(() => asks.some((a) => /stepped away from the mic/.test(lastUser(a))), 15000), `${s.name}: Rosin tells chat it has the stream`);
     const hand = asks.find((a) => /stepped away from the mic/.test(lastUser(a))) || { messages: [] };
     ok(/hosting the stream on your own/.test(lastUser(hand)), "the solo note rides in the turn note", lastUser(hand).slice(0, 300));
@@ -196,8 +204,13 @@ async function fits(page, id) {
       ok(!(await solo(d.page)).on, "with a voice on the mic, five minutes on, Rosin doesn't take over", JSON.stringify(await solo(d.page)) + " " + JSON.stringify(await dbg()));
       first = false;
     } else {
-      await d.page.click("#solo .s-primary").catch(async () => { await openSolo(d.page); await d.page.click("#solo .s-primary"); });
-      ok(await until(async () => !(await solo(d.page)).on, 4000), `${s.name}: I'm back hands back`);
+      await d.page.evaluate(() => { const h = document.getElementById("host"); if (!h.hidden) document.getElementById("btn-host").click(); });
+      await wait(300);
+      await d.page.click(".solo-chip");
+      ok(await until(async () => !(await solo(d.page)).on, 4000), `${s.name}: tapping the I'm back chip hands back`);
+      ok(await until(() => d.page.evaluate(() => document.querySelector(".solo-chip").hidden)), `${s.name}: the I'm back chip goes away`);
+      await openSolo(d.page);
+      ok(await d.page.evaluate(() => document.querySelector("#host .h-back").textContent === "I'm stepping away"), `${s.name}: the Host button is back to I'm stepping away`);
     }
     ok(!d.page.errors.length, `${s.name}: no page errors`, d.page.errors.join(" | "));
     await d.ctx.close();
@@ -239,8 +252,8 @@ async function fits(page, id) {
     ok(await until(async () => (await solo(d.page)).on, 4000), "OBS: muted in OBS, Rosin takes over");
     ok(/muted in OBS/.test((await solo(d.page)).why), "OBS: says why", (await solo(d.page)).why);
     await openSolo(d.page);
-    const t = await d.page.evaluate(() => document.getElementById("solo").innerText);
-    ok(/OBS says your mic is muted/.test(t), "OBS: ⋯ → Solo host says OBS has the mic muted", t.slice(0, 400));
+    const t = await d.page.evaluate(() => document.getElementById("host").innerText);
+    ok(/OBS says your mic is muted/.test(t), "OBS: ⋯ → Host says OBS has the mic muted", t.slice(0, 400));
     if (SHOTS) await d.page.screenshot({ path: `${SHOTS}/solo-obs-muted.png` });
     obs.muted = false;
     ok(await until(async () => !(await solo(d.page)).on, 12000), "OBS: unmuting hands back");

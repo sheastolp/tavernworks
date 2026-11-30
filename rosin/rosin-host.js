@@ -3,6 +3,8 @@
  * Main host (⋯ → Host, shared between his devices): Rosin leads the show. It opens the stream when it goes live, keeps
  * chat going, starts topics and pulls Sheamus in now and then, answers chat more readily, and waits while he's talking
  * (it reads only how loud his mic is, as solo host does). When he's muted or away, solo host takes over as before.
+ * ⋯ → Host holds both: "Who's hosting" at the top (rosin-solo.js's I'm stepping away / I'm back button, its auto
+ * take-over switches, and here the "When we're both here" choice of who leads), then the Twitch powers.
  *
  * Host powers, once his own channel account is linked on the laptop (⋯ → Host → Link my channel): Rosin can set the
  * title and category, run polls and predictions, raids and ad breaks, and time out, ban and delete messages in chat.
@@ -191,12 +193,12 @@
   const chip = el("button", "host-chip", "Rosin's the host"); chip.type = "button"; chip.hidden = true;
   chip.setAttribute("aria-controls", "host"); chip.setAttribute("aria-expanded", "false");
   status.parentNode.insertBefore(chip, status.nextSibling);
-  const panel = el("div", "tray"); panel.id = "host"; panel.hidden = true; panel.setAttribute("aria-label", "Main host");
+  const panel = el("div", "tray"); panel.id = "host"; panel.hidden = true; panel.setAttribute("aria-label", "Host");
   controls.insertBefore(panel, document.getElementById("say"));
   const openBtn = el("button", "", "Host"); openBtn.type = "button"; openBtn.id = "btn-host";
   openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "host");
   H.quick.append(openBtn);
-  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "twitch", "solo", "discord", "watch", "obsws"];
+  const TRAYS = ["more", "changes", "compass", "faces", "log", "initiative", "music", "twitch", "solo", "discord", "watch", "obsws", "obs-pages", "wos", "yt"];
   function openPanel(open) {
     panel.hidden = !open; openBtn.setAttribute("aria-expanded", String(open)); chip.setAttribute("aria-expanded", String(open));
     if (open) for (const t of TRAYS) {
@@ -212,8 +214,11 @@
     if (b && b !== openBtn && b !== chip && !panel.hidden && TRAYS.includes(b.getAttribute("aria-controls"))) openPanel(false);
   }, true);
 
-  const [mainChk, mainBox] = H.check("Rosin is the main host, I'm the co-host");
-  const nowP = el("p", "h-now");
+  // When he's here: who leads. (When he's away, Rosin hosts alone: that part is rosin-solo.js's, mounted just above.)
+  const leadSel = document.createElement("select");
+  leadSel.append(new Option("Rosin leads, I'm the co-host", "rosin"), new Option("I lead, Rosin co-hosts", "me"));
+  const leadField = H.field("When we're both here", leadSel);
+  const leadP = el("p", "h-dim");
   const powH = el("p", "h-h", "Twitch powers");
   const linkP = el("p", "h-dim");
   const idIn = Object.assign(document.createElement("input"), { type: "text", placeholder: "Client ID from dev.twitch.tv/console", autocomplete: "off", spellcheck: false, autocapitalize: "off" });
@@ -235,8 +240,10 @@
   const logBox = el("div", "h-log");
   const noteP = el("p", "h-dim"); noteP.setAttribute("role", "status");
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
-  panel.append(el("p", "h-dim", "Rosin runs the show and you play off it. When you're muted or away, Solo host carries on as before."),
-    mainChk, nowP, powH, linkP, idField, linkBtn, codeBox, onChk, powBox, ruleP, unlinkBtn, logH, logBox, noteP, closeBtn);
+  const whoH = el("p", "h-h", "Who's hosting");
+  const who = B.solo?.section || el("div");
+  (B.solo?.slot || who).append(leadField, leadP);
+  panel.append(whoH, who, powH, linkP, idField, linkBtn, codeBox, onChk, powBox, ruleP, unlinkBtn, logH, logBox, noteP, closeBtn);
 
   function drawLog() {
     const rows = link.log.slice(-12).reverse();
@@ -267,12 +274,11 @@
   function draw() {
     const st = tw();
     chip.hidden = !S.main || OBSVIEW || soloOn() || !st.on;
-    mainBox.checked = S.main;
-    nowP.textContent = !S.main ? "Off: Rosin co-hosts with you, as before."
-      : !st.on ? "On. Rosin leads once Twitch chat is on (⋯ → Twitch)."
-      : soloOn() ? "On. You're away, so Rosin is hosting on its own (Solo host)."
-      : "On. Rosin is leading the show, and waits while you talk.";
-    nowP.classList.toggle("on", S.main);
+    leadSel.value = S.main ? "rosin" : "me";
+    leadP.textContent = !S.main ? "Rosin chimes in and answers chat, and you run the show."
+      : !st.on ? "Rosin starts leading once Twitch chat is on (⋯ → Twitch)."
+      : "Rosin opens the show, keeps chat going and waits while you talk.";
+    try { B.solo?.draw?.(); } catch {}
     if (panel.hidden) return;
     const linked = link.linked;
     linkP.textContent = !link.known ? "Checking the laptop…"
@@ -289,7 +295,7 @@
     logH.hidden = logBox.hidden = !linked && !link.log.length;
     drawLog();
   }
-  mainBox.addEventListener("change", () => { S.main = mainBox.checked; store.set("host.main", S.main); H.heardFrom(); draw(); H.fit(); if (S.main) openShow("you just took over as main host"); });
+  leadSel.addEventListener("change", () => { S.main = leadSel.value === "rosin"; store.set("host.main", S.main); H.heardFrom(); draw(); H.fit(); if (S.main) openShow("you just took over as main host"); });
   onBox.addEventListener("change", () => { S.on = onBox.checked; store.set("host.on", S.on); draw(); });
   closeBtn.addEventListener("click", () => { openPanel(false); openBtn.focus(); });
 
@@ -346,4 +352,5 @@
   draw();
 
   B.host = { settings: S, link: () => ({ ...link }), autoMod, modLive, modPlan, powerLive, powerOwn, lead, openShow, draw, act: (p, w) => act(p, w, {}) };
+  try { B.solo?.draw?.(); } catch {}
 })();

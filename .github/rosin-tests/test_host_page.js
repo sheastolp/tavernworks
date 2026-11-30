@@ -115,9 +115,10 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     ok(await until(async () => /Not linked yet/.test(await hostText(p))), "phone: says the channel isn't linked yet", await hostText(p));
     ok(await p.evaluate(() => document.querySelector("#host .h-powers").offsetParent === null), "phone: no power switches before linking");
     ok(await p.evaluate(() => document.querySelector(".host-chip").hidden), "phone: no chip while main host is off");
-    await p.locator("#host label.chk", { hasText: "main host" }).click();
-    ok(await until(() => p.evaluate(() => !document.querySelector(".host-chip").hidden)), "phone: ticking main host shows the chip");
-    ok(/Rosin is leading the show/.test(await hostText(p)), "phone: says Rosin is leading", await hostText(p));
+    ok(/Who's hosting/.test(await hostText(p)) && /I'm stepping away/.test(await hostText(p)) && /You lead the show/.test(await hostText(p)), "phone: Host starts with who's hosting, you leading", await hostText(p));
+    await p.selectOption("#host .h-slot select", "rosin");
+    ok(await until(() => p.evaluate(() => !document.querySelector(".host-chip").hidden)), "phone: picking Rosin leads shows the chip");
+    ok(/Rosin leads the show/.test(await hostText(p)), "phone: says Rosin is leading", await hostText(p));
     ok(await until(async () => (await snap()).values["host.main"]?.v === true), "phone: main host goes to the laptop");
     const sys = await p.evaluate(() => window.RosinBrain._hooks.host.main());
     ok(sys === true, "phone: Rosin knows it's the main host");
@@ -171,14 +172,24 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await phone.ctx.close();
 
     // ---------- Legion Go 2 and PC: it fits; the settings came from the laptop ----------
-    for (const s of [{ name: "Legion Go 2", w: 1920, h: 1200, ua: LEGION }, { name: "Legion Go 2 short", w: 1280, h: 800, ua: LEGION }, { name: "PC", w: 1366, h: 768 }]) {
+    for (const s of [{ name: "Legion Go 2", w: 1920, h: 1200, ua: LEGION }, { name: "Legion Go 2 short", w: 1280, h: 800, ua: LEGION }, { name: "PC", w: 1366, h: 768 }, { name: "Windows app", w: 1280, h: 800, ua: LEGION + " RosinApp/Windows Rosin/1.0.17" }]) {
       const d = await device(browser, { ...s, chat: fakeChat(), asks: [] });
       await openHost(d.page);
       ok(await until(async () => /Linked to your channel @stonedsheamus/.test(await hostText(d.page))), `${s.name}: shows the link from the laptop`);
-      ok(await until(() => d.page.evaluate(() => document.querySelector("#host label.chk input").checked)), `${s.name}: main host is on here too`);
+      ok(await until(() => d.page.evaluate(() => document.querySelector("#host .h-slot select").value === "rosin")), `${s.name}: main host is on here too`);
       ok(await d.page.evaluate(() => document.querySelectorAll("#host .h-powers select")[3].value === "off"), `${s.name}: the raid switch came from the phone`);
       const f = await fits(d.page);
       ok(!f.bad.length && !f.hscroll, `${s.name}: ⋯ → Host fits and is easy to tap`, JSON.stringify(f));
+      // Stepping away and coming back, with Rosin as main host: the I'm back chip replaces the host chip, then hands back.
+      await d.page.click("#host .h-back");
+      ok(await until(() => d.page.evaluate(() => window.RosinBrain.solo.hosting() && !document.querySelector(".solo-chip").hidden && document.querySelector(".host-chip").hidden)),
+        `${s.name}: I'm stepping away: Rosin hosts alone and the I'm back chip shows`);
+      const f2 = await fits(d.page);
+      ok(!f2.bad.length && !f2.hscroll, `${s.name}: ⋯ → Host still fits while Rosin hosts alone`, JSON.stringify(f2));
+      await shot(d.page, s.name.replace(/\s+/g, "-").toLowerCase() + "-away");
+      await d.page.click("#host .h-back");
+      ok(await until(() => d.page.evaluate(() => !window.RosinBrain.solo.hosting() && document.querySelector(".solo-chip").hidden)), `${s.name}: I'm back in ⋯ → Host hands back`);
+      ok(await until(() => d.page.evaluate(() => /Rosin leads the show/.test(document.querySelector("#host .h-now").textContent))), `${s.name}: back to Rosin leading with you as co-host`);
       await shot(d.page, s.name.replace(/\s+/g, "-").toLowerCase());
       ok(!d.page.errors.length, `${s.name}: no page errors`, d.page.errors.join(" | "));
       await d.ctx.close();
