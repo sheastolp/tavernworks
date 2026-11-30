@@ -108,7 +108,9 @@
   const soloAsked = () => { try { return !!B.solo?.settings?.now; } catch { return false; } };
   let streaming = null, busyRun = false, note = "";
   async function streamState() {
+    const was = streaming;
     try { const r = await obs().req("GetStreamStatus"); streaming = !!r.outputActive; } catch { streaming = null; }
+    if (streaming !== was) obs()?.report?.();   // tell the laptop now, so the other devices see it at once
     return streaming;
   }
   obs()?.addStatus?.(() => streaming === null ? {} : { live: streaming ? 1 : 0 });   // the other devices see whether OBS is streaming
@@ -259,7 +261,7 @@
         S.slots = S.slots.map((x, j) => j === i ? next : x); save("slots");
       };
       day.addEventListener("change", change); from.addEventListener("change", change); to.addEventListener("change", change);
-      del.addEventListener("click", () => { S.slots = S.slots.filter((_, j) => j !== i); save("slots"); drawList(); H.fit(); });
+      del.addEventListener("click", () => { S.slots = S.slots.filter((_, j) => j !== i); lastList = JSON.stringify(S.slots); drawList(); save("slots"); H.fit(); });
       row.append(day, times, del);
       return row;
     });
@@ -276,7 +278,8 @@
   function draw() {
     onBox.checked = S.on;
     const key = JSON.stringify(S.slots);
-    if (key !== lastList && !section.contains(document.activeElement)) { lastList = key; drawList(); }
+    // Not while he's in the middle of changing a day or a time (it redraws once he leaves the row).
+    if (key !== lastList && !list.contains(document.activeElement)) { lastList = key; drawList(); }
     tzSel.value = S.tz; wrapSel.value = String(S.wrap); endSel.value = S.end;
     drawScenes();
     const now = Date.now(), run = runNow(), cur = current(now), nx = nextRun(now);
@@ -300,7 +303,7 @@
       + (tw().on ? "" : " Twitch chat is off; Rosin turns it on when a stream starts.");
   }
   onBox.addEventListener("change", () => { S.on = onBox.checked; save("on"); if (S.on) store.set("sched.slots", S.slots); H.fit(); });
-  addBtn.addEventListener("click", () => { S.slots = [...S.slots, { day: 5, start: "18:00", end: "22:00" }]; save("slots"); lastList = ""; draw(); H.fit(); });
+  addBtn.addEventListener("click", () => { S.slots = [...S.slots, { day: 5, start: "18:00", end: "22:00" }]; lastList = JSON.stringify(S.slots); drawList(); save("slots"); H.fit(); });
   tzSel.addEventListener("change", () => { if (zoneOk(tzSel.value)) { S.tz = tzSel.value; save("tz"); } });
   sceneSel.addEventListener("change", () => { S.scene = sceneSel.value; save("scene"); });
   wrapSel.addEventListener("change", () => { S.wrap = Number(wrapSel.value) || 3; save("wrap"); });
@@ -310,7 +313,7 @@
     else { const r = upcoming()[0]; S.skip = r ? r.key : ""; }
     save("skip");
   });
-  section.addEventListener("focusout", () => setTimeout(() => { if (!section.contains(document.activeElement)) draw(); }, 0));
+  list.addEventListener("focusout", () => setTimeout(() => { if (!list.contains(document.activeElement)) draw(); }, 0));
   window.addEventListener("rosin-synced", (e) => {
     const { k, v } = e.detail || {};
     if (!k || !k.startsWith("sched.")) return;
