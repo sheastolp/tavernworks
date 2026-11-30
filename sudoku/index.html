@@ -331,16 +331,16 @@
     <p>No stream needed. Play on your own in any browser, with a mouse, keyboard or touchscreen: pick a cell, then a number. It keeps your best time for each level.</p>
     <div class="btnrow" style="margin-top:14px">
       <a class="btn gold" href="play/?solo=1" target="_blank" rel="noopener">▶ Play in your browser</a>
-      <a class="btn" href="sudoku-offline.zip" download>⬇ Download the offline copy</a>
+      <a class="btn" href="https://sudoku.tavernworks.dev/download/sudoku-offline.zip">🔒 Download the offline copy</a>
     </div>
-    <p style="margin-top:12px;color:var(--muted);font-size:14.5px">The offline copy needs no internet at all. Unzip it and double-click <code>Play Sudoku.html</code>.</p>
+    <p style="margin-top:12px;color:var(--muted);font-size:14.5px">The offline copy needs no internet at all. Unzip it and double-click <code>Play Sudoku.html</code>. It's an unlock: see <a href="#unlock">Bonus themes and downloads</a>.</p>
   </div>
 
   <div class="divider" id="download">RATHER RUN IT YOURSELF?</div>
   <div class="scroll">
-    <p>The links above use the copy hosted here, which always has the latest version. If you'd rather run it from your own computer (it works with no internet apart from Twitch chat), download it instead:</p>
+    <p>The links above use the copy hosted here, which always has the latest version, free. If you'd rather run it from your own computer (it works with no internet apart from Twitch chat), the download is an unlock (see <a href="#unlock">below</a>):</p>
     <div class="btnrow" style="margin-top:14px">
-      <a class="btn gold" href="sudoku-on-stream.zip" download>⬇ Download sudoku-on-stream.zip</a>
+      <a class="btn gold" href="https://sudoku.tavernworks.dev/download/sudoku-on-stream.zip">🔒 Download sudoku-on-stream.zip</a>
     </div>
     <ol style="color:var(--muted);font-size:14.5px;margin:14px 0 0 20px;display:flex;flex-direction:column;gap:4px">
       <li>Unzip it somewhere it can stay, like <b>Documents</b>.</li>
@@ -349,6 +349,21 @@
       <li>For the control page, add <code>control.html</code> the same way, as a <code>file:///</code> URL from the same folder.</li>
     </ol>
     <p style="margin-top:12px">Scores and the puzzle in progress are saved inside OBS, separately for the hosted and downloaded copies, so pick one and stick with it.</p>
+  </div>
+
+  <div class="divider" id="unlock">BONUS THEMES AND DOWNLOADS</div>
+  <div class="scroll">
+    <p>Sudoku on Stream is free to play, on stream or solo. Supporters of <a href="https://www.twitch.tv/stonedsheamus" target="_blank" rel="noopener">stonedsheamus</a> get two extras:</p>
+    <ul style="color:var(--muted);font-size:14.5px;margin:10px 0 0 20px;display:flex;flex-direction:column;gap:6px">
+      <li><b>The downloads</b> (the stream version and the solo offline copy): included for subscribers of stonedsheamus on Twitch. Sign in with the Twitch account you subscribe with and they unlock on their own.</li>
+      <li><b>Bonus themes</b> (Moonlit Grove, Dragonfire and Frost Keep, under <b>View → Theme</b>): <span id="themes-how">included for subscribers too</span>.</li>
+      <li><b>Not subscribed?</b> Sign in and you can buy either one once on Stripe's checkout page: $6.99 for the downloads, $5.00 for the bonus themes. It stays unlocked for that Twitch account.</li>
+    </ul>
+    <p style="margin-top:12px;color:var(--muted);font-size:14.5px" id="unlock-status">Signing in only reads your Twitch name and whether you subscribe. Nothing is posted. Once you're signed in with the bonus themes, the game link above gets your stream key by itself, so they work in OBS too.</p>
+    <div class="btnrow" style="margin-top:14px">
+      <a class="btn gold" id="unlock-signin" href="https://sudoku.tavernworks.dev/auth/login">Sign in with Twitch</a>
+      <a class="btn" href="https://sudoku.tavernworks.dev/">See what you've unlocked</a>
+    </div>
   </div>
 
   <div class="divider">HOW CHAT PLAYS</div>
@@ -528,6 +543,18 @@
     if (el[k].type === "checkbox") el[k].checked = !!saved[k]; else el[k].value = saved[k];
   });
   const gameBox = $("game-url"), copyGame = $("copy-game"), tryLink = $("try-link");
+  // Unlocks (sudoku.tavernworks.dev): who's signed in, and their stream key for the bonus themes.
+  const UNLOCK = "https://sudoku.tavernworks.dev";
+  const unlock = { key: null, login: null };
+  $("unlock-signin").href = UNLOCK + "/auth/login?return=" + encodeURIComponent(location.href.split("#")[0] + "#unlock");
+  fetch(UNLOCK + "/api/me", { credentials: "include", cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j || !j.signedIn) return;
+    unlock.key = j.key; unlock.login = j.login;
+    const have = [j.download && "the downloads", j.cosmetics && "the bonus themes"].filter(Boolean);
+    $("unlock-status").textContent = "Signed in as " + j.name + ". " + (have.length ? "Unlocked: " + have.join(" and ") + "." : "Nothing unlocked on this account yet.");
+    $("unlock-signin").style.display = "none";
+    update();
+  }).catch(() => {});
   $("control-url").textContent = PLAY + "control.html";
 
   function update() {
@@ -562,6 +589,8 @@
       const v = s[k] === "" ? d : +s[k];
       if (Number.isFinite(v) && v !== d) q.set(k, Math.max(k === "next" ? 3 : 0, v));
     });
+    // Signed in with the bonus themes: the stream key makes them work in OBS (it only works on your own channel).
+    if (unlock.key && unlock.login && name === unlock.login.toLowerCase()) q.set("key", unlock.key);
     const url = PLAY + "?" + q;
     gameBox.textContent = url;
     copyGame.dataset.copy = url;
