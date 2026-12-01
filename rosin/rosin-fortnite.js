@@ -172,7 +172,7 @@
   const nums = el("div", "fn-nums");
   const numMatch = el("div", "fn-num"), numStream = el("div", "fn-num"), numBest = el("div", "fn-num");
   nums.append(numMatch, numStream, numBest);
-  const big = button("+1 chest", () => tap(1), "w-primary fn-big");
+  const big = button("+1 chest", () => tap(1), "fn-big");
   const row = el("div", "w-row");
   const undoBtn = button("Take one back", () => tap(-1));
   const matchBtn = button("New match", async () => { await newMatch("tap"); R.status("Chest counter: new match."); });

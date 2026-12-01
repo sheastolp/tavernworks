@@ -778,7 +778,7 @@ body.obs #watch, body.obs .watch-chip, html.buddy #watch, html.buddy #btn-watch,
   background: rgba(18, 12, 6, 0.6); text-align: center; min-width: 0; }
 #watch .fn-num b { font-size: 26px; line-height: 1.1; color: #f5c873; }
 #watch .fn-num span { font-size: 13px; opacity: 0.8; }
-#watch .fn-big { background: #3a2508; border-color: #e0a84a; font-size: 18px; }
+#watch .fn-big { min-height: 52px; font-weight: 700; background: #3a2508; border-color: #e0a84a; font-size: 18px; }
 #watch .fn-sec .chk { min-height: 44px; display: flex; align-items: center; gap: 8px; }
 @media (min-width: 900px) { #watch .fn-num b { font-size: 30px; } }
 body.obs .fn-chip, html.buddy .fn-chip { display: none !important; }
