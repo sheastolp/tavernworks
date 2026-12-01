@@ -1,6 +1,6 @@
 /* stage.js: lets Rosin change Sheamus's own tavernworks pages while they run as OBS browser sources.
  *
- * A page loads this (the sudoku, the link badge, the project card). It waits on his laptop's gate for Rosin's commands
+ * A page loads this (the sudoku, the link badge, the project card, the Fortnite chest counter). It waits on his laptop's gate for Rosin's commands
  * and does them: flash the page, show or hide it, reload it, and the page's own things (a new sudoku, a hint, another
  * project on the card). Rosin sends them from any of his devices (⋯ → Pages, its tools, or a few plain words).
  * No OBS WebSocket: each page listens for itself. Nothing shows on screen but what the command asks for.
@@ -20,7 +20,7 @@
   const PASS = "tavernworks.stagePass", KEY = "tavernworks.gateKey";
   const me = document.currentScript;
   const path = location.pathname;
-  const page = me?.dataset.page || (/\/sudoku\/play\//.test(path) ? "sudoku" : /\/overlays\/link/.test(path) ? "link" : /\/overlays\/project/.test(path) ? "project" : "");
+  const page = me?.dataset.page || (/\/sudoku\/play\//.test(path) ? "sudoku" : /\/overlays\/link/.test(path) ? "link" : /\/overlays\/project/.test(path) ? "project" : /\/overlays\/chests/.test(path) ? "chests" : "");
   const q = new URLSearchParams(location.search);
   const ls = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 

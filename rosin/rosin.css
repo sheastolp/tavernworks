@@ -762,6 +762,26 @@ body.obs #discord, body.obs #btn-discord, html.buddy #discord, html.buddy #btn-d
 #watch .w-primary:disabled { opacity: 0.5; }
 @media (max-height: 500px) { #watch { width: 100%; } #watch .w-prev canvas { max-height: 40vh; width: auto; } }
 body.obs #watch, body.obs .watch-chip, html.buddy #watch, html.buddy #btn-watch, html.buddy .watch-chip { display: none !important; }
+/* Fortnite chests (rosin-fortnite.js): a chip on the main screen while Fortnite mode is on, and a section in Watch. */
+#controls .fn-chip { align-self: center; display: inline-flex; gap: 0; max-width: 100%; border-radius: 999px; overflow: hidden;
+  border: 1px solid #e0a84a; background: rgba(36, 24, 10, 0.92); }
+#controls .fn-chip[hidden] { display: none; }
+#controls .fn-chip button { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 0; background: transparent; color: #f5c873;
+  font-size: 15px; font-weight: 700; white-space: nowrap; }
+#controls .fn-chip .fn-add { border-left: 1px solid #6b4a1f; background: rgba(224, 168, 74, 0.16); min-width: 44px; }
+#watch .fn-sec { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; border-top: 1px solid #3b2414; }
+#watch .fn-sec[hidden] { display: none; }
+#watch .fn-now { font-weight: 600; color: #e8d9bf; }
+#watch .fn-now.on { color: #f5c873; }
+#watch .fn-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#watch .fn-num { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: 12px; border: 1px solid #3b2414;
+  background: rgba(18, 12, 6, 0.6); text-align: center; min-width: 0; }
+#watch .fn-num b { font-size: 26px; line-height: 1.1; color: #f5c873; }
+#watch .fn-num span { font-size: 13px; opacity: 0.8; }
+#watch .fn-big { background: #3a2508; border-color: #e0a84a; font-size: 18px; }
+#watch .fn-sec .chk { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+@media (min-width: 900px) { #watch .fn-num b { font-size: 30px; } }
+body.obs .fn-chip, html.buddy .fn-chip { display: none !important; }
 /* ⋯ → Pages (rosin-stage.js): Rosin changing Sheamus's own pages in OBS */
 #obs-pages { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
          background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;

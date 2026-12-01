@@ -13,6 +13,12 @@
 //   Ctrl+Alt+R   show or hide Rosin
 //   Ctrl+Alt+T   talk to Rosin (starts listening; press again to send)
 //   Ctrl+Alt+Y   type to Rosin (opens the app and puts the cursor in the text box)
+//   While Fortnite runs (the treasure chest counter, rosin/rosin-fortnite.js):
+//   Ctrl+Alt+C   one more chest      Ctrl+Alt+X   take one back      Ctrl+Alt+N   a new match
+//
+// Fortnite: every few seconds the app reads Windows' list of running programs (tasklist, the same list Task Manager
+// shows) and tells the Rosin page whether Fortnite and the Epic Games launcher are running. That's all: it never
+// opens, reads or touches the game, its files or its memory, so the game's anti-cheat has nothing to see.
 //
 // The laptop key is entered once under ⋯ → Laptop key, the same as in a browser, and stays in this app's
 // own storage on this PC.
@@ -486,6 +492,38 @@ async function pickWindow() {
   });
 }
 
+// ---------- Fortnite: is it running? (rosin/rosin-fortnite.js keeps the chest count) ----------
+const { execFile } = require("child_process");
+const FORTNITE_RX = /^fortniteclient-win64-shipping(?:_eac_eos|_eac|_be)?\.exe$/i;
+const EPIC_RX = /^epicgameslauncher\.exe$/i;
+const game = { fortnite: false, epic: false, at: 0, keys: false };
+function checkGame() {
+  if (process.platform !== "win32") return;
+  execFile("tasklist", ["/FO", "CSV", "/NH"], { windowsHide: true, timeout: 8000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => {
+    if (err) return;
+    const names = String(out).split(/\r?\n/).map((l) => (l.match(/^"([^"]+)"/) || [])[1] || "").filter(Boolean);
+    const fortnite = names.some((n) => FORTNITE_RX.test(n)), epic = names.some((n) => EPIC_RX.test(n));
+    const changed = fortnite !== game.fortnite || epic !== game.epic;
+    game.fortnite = fortnite; game.epic = epic;
+    chestKeys(fortnite);
+    // The page hears it when it changes and every 20 seconds anyway, so the laptop knows the app is still there.
+    if (changed || Date.now() - game.at > 20000) { game.at = Date.now(); sendGame(); }
+  });
+}
+function sendGame() {
+  if (win && !win.isDestroyed()) win.webContents.send("rosin-game", { fortnite: game.fortnite, epic: game.epic });
+}
+// The chest hotkeys are only taken while Fortnite runs, so Ctrl+Alt+C, X and N work as usual in other apps.
+function chestKeys(on) {
+  if (on === game.keys) return;
+  game.keys = on;
+  const keys = { "CommandOrControl+Alt+C": "add", "CommandOrControl+Alt+X": "undo", "CommandOrControl+Alt+N": "match" };
+  for (const [k, what] of Object.entries(keys)) {
+    if (on) { try { globalShortcut.register(k, () => { if (win && !win.isDestroyed()) win.webContents.send("rosin-chest", what); }); } catch {} }
+    else { try { globalShortcut.unregister(k); } catch {} }
+  }
+}
+
 app.on("second-instance", (_e, argv) => { if (!finishSpotify(argv)) openApp(); });   // opening Rosin again opens the app
 
 app.whenReady().then(() => {
@@ -529,6 +567,11 @@ app.whenReady().then(() => {
   globalShortcut.register("CommandOrControl+Alt+R", toggleRosin);
   globalShortcut.register("CommandOrControl+Alt+T", talk);
   globalShortcut.register("CommandOrControl+Alt+Y", typeToRosin);
+
+  checkGame();
+  setInterval(checkGame, 5000);
+  // A reloaded page hears at once instead of waiting for the next change.
+  win.webContents.on("did-finish-load", () => setTimeout(sendGame, 1500));
 });
 
 // ---------- for the automatic check on GitHub only: pictures of both windows, then quit ----------

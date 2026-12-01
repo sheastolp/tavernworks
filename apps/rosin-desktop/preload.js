@@ -25,6 +25,15 @@ window.addEventListener("message", (e) => {
   ipcRenderer.send("rosin-desktop", "stream");
 });
 
+// Fortnite (main.js reads Windows' list of running programs) and the chest hotkeys, passed to the page
+// (rosin/rosin-fortnite.js) as window messages.
+ipcRenderer.on("rosin-game", (_e, g) => {
+  window.postMessage({ __rosinGame: true, game: { fortnite: !!g?.fortnite, epic: !!g?.epic } }, location.origin);
+});
+ipcRenderer.on("rosin-chest", (_e, what) => {
+  if (["add", "undo", "match"].includes(what)) window.postMessage({ __rosinChest: what }, location.origin);
+});
+
 // What Rosin is doing, posted by the page (below) and passed on to just-Rosin on the desktop.
 window.addEventListener("message", (e) => {
   if (e.source !== window || !e.data || e.data.__rosinState !== true) return;

@@ -43,6 +43,9 @@
   const answerGuards = [];
   // What a quick command looks like, without doing it (so a line of Sheamus's own in Twitch chat can go at once).
   const instantTest = [];
+  // A few words each for the turn note (rosin-fortnite.js: the chest count). They change from turn to turn, so they go in
+  // the note and not the system prompt, which keeps the prompt's start the same for the cache.
+  const turnBits = [];
   // Initiative (rosin-initiative.js): holds stop Rosin speaking up on its own (quiet times, hush); chatterHolds stop only
   // its small talk; chatterTopics add ideas for that small talk.
   const holds = [], chatterHolds = [], chatterTopics = [];
@@ -215,8 +218,9 @@
     const mood = S.moodAuto ? "" : S.mood < 0.35 ? "; " + MOODS.calm : S.mood > 0.65 ? "; " + MOODS.lively : "";
     const onCall = callMode.on ? "; " + ON_CALL : "";
     const alone = soloOn() ? (solo.note() || "") : hostLead() ? (host.note() || "") : "";
+    const bits = turnBits.map((f) => { try { return f() || ""; } catch { return ""; } }).filter(Boolean).map((b) => "; " + b).join("");
     // It goes before what they said, not after: models echo the last words they were given.
-    return `((${when}, ${deviceNote()}${onCall}${mood}${alone ? "; " + alone : ""}))\n\n`;
+    return `((${when}, ${deviceNote()}${onCall}${mood}${alone ? "; " + alone : ""}${bits}))\n\n`;
   }
   // ---------- who Rosin is: from the Grand Orrery ----------
   // Rosin's look and personality live in the Grand Orrery (sheastolp/grand-orrery): its roster row ("rosin") and its
@@ -1827,7 +1831,7 @@
     twitchConnect: () => twitchConnect(), extraBots, botList, answerHere: null, applySynced,
     device: () => deviceNow(),
     videoSpec: null, tap: null,
-    extraTools, extraPrompt, extraContext, instant, instantTest, answerGuards, noTools: () => noTools, history: () => history,
+    extraTools, extraPrompt, extraContext, instant, instantTest, turnBits, answerGuards, noTools: () => noTools, history: () => history,
     gateHas: (kind) => gateTools.includes(kind),
     copy: copyText,
     // Rosin saying exact words (a YouTube Short's script, rosin-youtube.js): one line at a time, faces and all.

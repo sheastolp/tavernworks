@@ -37,6 +37,7 @@
 //                           GATE_VIDEO_URL names (meant for the AI Pool split; off until it's set)
 //   GET  /api/sync, POST /api/sync, /api/twitch/…, /api/spotify/…   sharing between Sheamus's devices (see "Sync" below)
 //   /api/stage/…   Rosin changing his own pages in OBS (see "Stage" below)
+//   GET/POST /api/chests, POST /api/chests/game   the Fortnite treasure chest counter (see "Fortnite" below)
 //   POST /api/youtube/…   Rosin's YouTube list: clips from Twitch, Shorts, comment replies, posts, each waiting for Sheamus's tap (see "YouTube" below)
 //   POST /api/clips/…     Rosin's automatic stream clips, tall and wide, to save or share (see "Auto clips" below)
 //   POST /api/discord/link, /unlink, /settings, /voice   Rosin's own Discord bot, which the gate keeps connected (see "Discord" below)
@@ -1937,7 +1938,7 @@ function twitchShared() {
 function syncSnapshot() {
   return { rev: sync.rev, persist: persists(), values: sync.values, site: sync.site, twitch: twitchShared(),
     spotify: links.spotify ? { linked: true, clientId: links.spotify.clientId, by: links.spotify.by || "", at: links.spotify.at || 0 } : { linked: false },
-    discord: discordShared(), stage: stageShared() };
+    discord: discordShared(), stage: stageShared(), chests: chestShared() };
 }
 const cleanKey = (k) => String(k || "").slice(0, 40);
 function syncValue(v) {
@@ -2025,6 +2026,7 @@ const STAGE_PAGES = {
   sudoku: { label: "Sudoku", actions: [...STAGE_COMMON, "new", "pause", "resume", "hint", "clearnotes", "level", "variant"] },
   link: { label: "Link badge", actions: STAGE_COMMON },
   project: { label: "Project card", actions: [...STAGE_COMMON, "project"] },
+  chests: { label: "Chest counter", actions: STAGE_COMMON },
   // OBS itself, through OBS WebSocket: Rosin's page on the PC that runs OBS connects to it there (the password stays on
   // that PC) and takes these commands for the other devices. Only with the laptop key, never "all".
   // browser_refresh, browser_url and browser_event act on one browser source (value: its name; url: the new address or
@@ -2113,6 +2115,167 @@ function stageDo(b) {
   stage.cmds = stage.cmds.filter((c) => now - c.at < 60000).slice(-40);
   for (const w of stage.waiters) { stage.waiters.delete(w); try { w(); } catch {} }
   return { ok: true, id: cmd.id, live };
+}
+
+// ---------- Fortnite: the treasure chest counter ----------
+// Rosin keeps count of the treasure chests Sheamus opens in Fortnite (he plays Zero Build), per match and per stream.
+// Fortnite has no live feed of chest opens, so he counts them: a hotkey in the Windows app (only while Fortnite runs),
+// a tap in Rosin, "chest" said to Rosin, or !chest in Twitch chat from him or a mod. The Windows app tells the laptop
+// whether Fortnite is running on that PC: it only reads Windows' list of running programs, the way Task Manager does,
+// and never touches the game, its files or its memory. The chest counter page in OBS (overlays/chests.html, with the
+// stage pass) shows the count, and every device hears a change at once through /api/sync.
+//
+//   GET  /api/chests?since=rev&wait=10      (stage pass or key) the counts, and whether Fortnite is on
+//   POST /api/chests { op, n, by, kind }   (key) op: add (n from -5 to 5), match (a new match), stream (a new stream),
+//                                           set { match, stream, best }, mode { mode: auto|on|off }
+//   POST /api/chests/game { fortnite, epic, label }   (key) the Windows app: is Fortnite running on this PC
+const CHEST_FILE = STATE_DIR && join(STATE_DIR, "chests.json");
+const GAME_FRESH_MS = 60000;
+const CHEST_MAX = 999;
+const CHEST_POST = { n: 300, ms: 10 * 60 * 1000 };
+const CHEST_GET = { n: 900, ms: 10 * 60 * 1000 };
+const chests = { rev: 1, match: 0, stream: 0, best: 0, bestBefore: 0, total: 0, matches: 0, matchAt: 0, streamAt: 0, mode: "auto", say: true, log: [], game: null };
+const chestWaiters = new Set();
+try {
+  if (CHEST_FILE) {
+    const j = JSON.parse(readFileSync(CHEST_FILE, "utf8"));
+    for (const k of ["match", "stream", "best", "bestBefore", "total", "matches", "matchAt", "streamAt"]) if (Number.isFinite(j[k]) && j[k] >= 0) chests[k] = Math.floor(j[k]);
+    if (["auto", "on", "off"].includes(j.mode)) chests.mode = j.mode;
+    if (typeof j.say === "boolean") chests.say = j.say;
+    if (Array.isArray(j.log)) chests.log = j.log.slice(-20);
+    chests.rev = (Number(j.rev) || 1) + 1;
+  }
+} catch {}
+let chestSaveTimer = null;
+const saveChests = () => { clearTimeout(chestSaveTimer); chestSaveTimer = setTimeout(() => { const { game, ...keep } = chests; saveFile(CHEST_FILE, keep); }, 400); };
+function chestBump() {
+  chests.rev++;
+  saveChests();
+  for (const w of chestWaiters) { chestWaiters.delete(w); try { w(); } catch {} }
+  bump();   // every device's sync hears it too
+}
+// Fortnite on stream: the Windows app says it's running (and has said so in the last minute), or OBS's live scene's name
+// says Fortnite. "on" and "off" are his own switch, over both.
+function chestScene() {
+  const o = stage.pages.obs;
+  return !!o && Date.now() - o.at < STAGE_LIVE_MS && /fortnite/i.test(String(o.status?.scene || ""));
+}
+function chestShared() {
+  const g = chests.game, fresh = !!g && Date.now() - g.at < GAME_FRESH_MS, scene = chestScene();
+  const running = fresh ? !!g.fortnite : null;
+  const on = chests.mode === "on" || (chests.mode === "auto" && (running === true || scene));
+  return { rev: chests.rev, on, mode: chests.mode, say: chests.say, running, epic: fresh ? !!g.epic : null, from: fresh ? g.label : "", seenAt: g?.at || 0, scene,
+    match: chests.match, stream: chests.stream, best: chests.best, total: chests.total, matches: chests.matches,
+    matchAt: chests.matchAt, streamAt: chests.streamAt, log: chests.log.slice(-8) };
+}
+function chestLog(n, by, kind, what) {
+  chests.log.push({ at: Date.now(), n, by: String(by || "").replace(/[\u0000-\u001f]/g, " ").slice(0, 40), kind: String(kind || "").replace(/[^\w]/g, "").slice(0, 12), what });
+  chests.log = chests.log.slice(-20);
+}
+const chestInt = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
+function chestNewMatch(by, kind) {
+  chests.bestBefore = chests.best;
+  chests.match = 0; chests.matchAt = Date.now();
+  chests.matches = Math.min(CHEST_MAX, chests.matches + 1);
+  chestLog(0, by, kind, "match");
+}
+// Six hours or more since the last chest or match: that was another stream, so this one starts its own count.
+const CHEST_NEW_STREAM_MS = Number(process.env.GATE_CHEST_NEW_STREAM_MS) || 6 * 3600000;
+function chestStale(now) {
+  const last = chests.log.length ? chests.log[chests.log.length - 1].at : 0;
+  if (!last || now - last < CHEST_NEW_STREAM_MS || (!chests.stream && !chests.match)) return false;
+  chests.bestBefore = chests.best;
+  chests.stream = 0; chests.match = 0; chests.matches = 0; chests.streamAt = now; chests.matchAt = now;
+  chestLog(0, "a new day", "auto", "stream");
+  return true;
+}
+function chestOp(b) {
+  const op = String(b.op || ""), by = b.by, kind = b.kind || "tap", now = Date.now();
+  if (op === "add" || op === "match") chestStale(now);
+  if (op === "add") {
+    const n = Math.round(Number(b.n ?? 1));
+    if (!Number.isFinite(n) || !n || Math.abs(n) > 5) throw fail(400, "Add a number of chests from -5 to 5.");
+    if (n < 0 && !chests.match && !chests.stream) return { ok: false, error: "There are no chests to take back.", ...chestShared() };
+    if (!chests.matches) { chests.matches = 1; if (!chests.matchAt) chests.matchAt = now; }
+    if (!chests.streamAt) chests.streamAt = now;
+    chests.match = Math.min(CHEST_MAX, Math.max(0, chests.match + n));
+    chests.stream = Math.min(CHEST_MAX, Math.max(0, chests.stream + n));
+    chests.total = Math.min(999999, Math.max(0, chests.total + n));
+    const wasBest = chests.best;
+    chests.best = Math.max(chests.bestBefore, chests.match);
+    chestLog(n, by, kind, "add");
+    chestBump();
+    return { ok: true, newBest: chests.best > wasBest && chests.best > chests.bestBefore && chests.bestBefore > 0, ...chestShared() };
+  }
+  if (op === "match") {
+    // Two "new match" in a row (a tap and a hotkey) count once.
+    if (!chests.match && chests.matches && now - chests.matchAt < 60000) return { ok: true, same: true, ...chestShared() };
+    chestNewMatch(by, kind);
+    chestBump();
+    return { ok: true, ...chestShared() };
+  }
+  if (op === "stream") {
+    // The page starts a new stream by itself when OBS goes live: not twice for one stream.
+    if (b.auto === true && chests.streamAt && now - chests.streamAt < 30 * 60000 && !chests.stream) return { ok: true, same: true, ...chestShared() };
+    if (b.auto === true && chests.streamAt && now - chests.streamAt < 3 * 60000) return { ok: true, same: true, ...chestShared() };
+    chests.bestBefore = chests.best;
+    chests.stream = 0; chests.match = 0; chests.matches = 0; chests.streamAt = now; chests.matchAt = now;
+    chestLog(0, by, kind, "stream");
+    chestBump();
+    return { ok: true, ...chestShared() };
+  }
+  if (op === "set") {
+    for (const k of ["match", "stream", "best", "total"]) {
+      if (b[k] == null) continue;
+      const v = chestInt(b[k], 0, k === "total" ? 999999 : CHEST_MAX);
+      if (v == null) throw fail(400, "A count is a whole number from 0 to " + CHEST_MAX + ".");
+      chests[k] = v;
+    }
+    if (b.best != null) chests.bestBefore = Math.min(chests.bestBefore, chests.best);
+    chests.best = Math.max(chests.best, chests.match);
+    if (chests.stream < chests.match) chests.stream = chests.match;
+    chestLog(0, by, kind, "set");
+    chestBump();
+    return { ok: true, ...chestShared() };
+  }
+  if (op === "mode") {
+    const m = String(b.mode || "");
+    if (!["auto", "on", "off"].includes(m)) throw fail(400, "Fortnite mode is auto, on or off.");
+    if (m !== chests.mode) { chests.mode = m; chestBump(); }
+    return { ok: true, ...chestShared() };
+  }
+  // Whether Rosin says a word when a chest is counted (the device answering chat says it, so it's kept here for all).
+  if (op === "say") {
+    const on = b.on === true;
+    if (on !== chests.say) { chests.say = on; chestBump(); }
+    return { ok: true, ...chestShared() };
+  }
+  throw fail(400, "Unknown chest counter step.");
+}
+// The Windows app, about every 20 seconds while it runs: is Fortnite running on this PC?
+function chestGame(b) {
+  const g = { fortnite: b.fortnite === true, epic: b.epic === true, label: String(b.label || "the Windows app").replace(/[\u0000-\u001f]/g, " ").slice(0, 40), at: Date.now() };
+  const old = chests.game, wasFresh = !!old && Date.now() - old.at < GAME_FRESH_MS;
+  const before = JSON.stringify(chestShared());
+  chests.game = g;
+  // Fortnite just started on that PC (it said it wasn't running a moment ago): a new match starts, or a new stream
+  // when the last chest was hours ago.
+  if (g.fortnite && wasFresh && !old.fortnite && !chestStale(Date.now()) && (chests.match || !chests.matches)) chestNewMatch("Fortnite started", "auto");
+  if (JSON.stringify(chestShared()) !== before) chestBump();
+  return { ok: true, ...chestShared() };
+}
+async function chestGet(url, req, res, origin) {
+  const since = Math.floor(Number(url.searchParams.get("since")) || 0), wait = Math.min(25, Math.max(0, Number(url.searchParams.get("wait")) || 0));
+  if (since && since === chests.rev && wait) {
+    await new Promise((done) => {
+      const t = setTimeout(() => { chestWaiters.delete(w); done(); }, wait * 1000);
+      const w = () => { clearTimeout(t); done(); };
+      chestWaiters.add(w);
+      req.on("close", () => { clearTimeout(t); chestWaiters.delete(w); done(); });
+    });
+    if (res.destroyed) return;
+  }
+  return send(res, 200, chestShared(), origin);
 }
 
 // ---------- Twitch: posting Rosin's answers in chat ----------
@@ -3975,7 +4138,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
@@ -3985,6 +4148,15 @@ const server = http.createServer(async (req, res) => {
         return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → Pages.", locked: true }, origin);
       }
       return await stagePull(req, res, origin, !!(KEY_HASH && keyOk(req)));
+    }
+    // The chest counter page in OBS: its stage pass is enough to read the count (the laptop key works too).
+    if (req.method === "GET" && url.pathname === "/api/chests") {
+      if (!allowed("chestget:" + clientIp(req), CHEST_GET)) return send(res, 429, { error: "Too many chest checks. Wait a few minutes." }, origin);
+      if (!stagePassOk(req) && !(KEY_HASH && keyOk(req))) {
+        if (req.headers["x-stage-pass"]) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
+        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → Pages.", locked: true }, origin);
+      }
+      return await chestGet(url, req, res, origin);
     }
     // A clip on Rosin's YouTube list, played before it goes up: its own peek code is enough.
     if (req.method === "GET" && url.pathname === "/api/youtube/file") {
@@ -4074,6 +4246,11 @@ const server = http.createServer(async (req, res) => {
       return await twitchHereRoute(req, res, origin);
     }
     if (req.method === "GET" && url.pathname === "/api/stage") return send(res, 200, stageShared(), origin);
+    if (req.method === "POST" && (url.pathname === "/api/chests" || url.pathname === "/api/chests/game")) {
+      if (!allowed("chests:" + clientIp(req), CHEST_POST)) return send(res, 429, { error: "That's a lot of chests. Wait a few minutes." }, origin);
+      const b = await readJson(req);
+      return send(res, 200, url.pathname === "/api/chests" ? chestOp(b) : chestGame(b), origin);
+    }
     if (req.method === "POST" && url.pathname === "/api/stage/do") {
       if (!allowed("stagedo:" + clientIp(req), STAGE_DO)) return send(res, 429, { error: "That's a lot of page changes. Wait a few minutes." }, origin);
       return send(res, 200, stageDo(await readJson(req)), origin);

@@ -208,6 +208,20 @@ off. `GET /api/clips/file?id=&shape=tall|wide|thumb&peek=` (with `&dl=1` to save
 The list is `clips.json` in the state folder, files in `clips/`; clips older than the keep time (14 days by default)
 go unless kept. `GATE_CLIPS_NICE=0` turns off the low priority, `GATE_FFPROBE` points at ffprobe.
 
+## Fortnite chest counter
+
+Fortnite (launched through the Epic Games launcher) and a treasure chest count. Steps: tavernworks.dev/local-ai/#fortnite.
+Fortnite has no way to report a chest, so Sheamus counts them (a tap, a hotkey on the Windows app, voice, or `!chest`
+from him or a mod); the gate keeps the count in `chests.json` in the state folder: this match, this stream, the best
+match and a short log. `POST /api/chests { op }` (key only): `add` (n from -5 to 5, never below 0), `match` (a new
+match; twice within a minute counts once), `stream` (a new stream's count), `set` (fix a number by hand), `mode` (auto,
+on or off) and `say` (Rosin's callouts). `POST /api/chests/game { fortnite, epic, label }` is the Windows app saying
+whether Fortnite is running (it only reads Windows' list of running programs; nothing touches the game). Fortnite mode is
+on while that report is under a minute old and says Fortnite runs, or OBS is live on a scene with "Fortnite" in its name,
+or it's switched on by hand. Fortnite starting begins a new match; a count with nothing for six hours
+(`GATE_CHEST_NEW_STREAM_MS`) starts a new stream's count. `GET /api/chests?since=REV&wait=25` takes the key or the
+stage pass (the chest counter page in OBS) and only reads. Every device also gets it as `chests` in `/api/sync`.
+
 ## Sync between devices, Twitch posting and Spotify
 
 Rosin's settings (name, voice, Twitch channel and answer mode, Initiative, Compass, Changes, Google cards) sync between
