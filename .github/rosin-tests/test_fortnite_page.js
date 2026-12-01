@@ -26,6 +26,7 @@ const EMOJI = /\p{Extended_Pictographic}/u;
 const state = fs.mkdtempSync(path.join(os.tmpdir(), "fnpage-"));
 const gate = spawn(process.execPath, [path.join(__dirname, "../../local-ai/gate/server.mjs")], { env: { ...process.env, GATE_PORT: "18972", GATE_HOST: "127.0.0.1",
   GATE_KEY: KEY, GATE_ORIGINS: SITE, STATE_DIRECTORY: state, GATE_POOL_URL: "off", OLLAMA_URL: "http://127.0.0.1:18979" }, stdio: ["ignore", "pipe", "pipe"] });
+process.on("exit", () => { try { gate.kill(); } catch {} });   // a crash must not leave this gate on its port for the next test
 let glog = ""; gate.stdout.on("data", (c) => (glog += c)); gate.stderr.on("data", (c) => (glog += c));
 const api = (p, b) => fetch(GATE + p, b ? { method: "POST", headers: { "x-gate-key": KEY, "content-type": "application/json" }, body: JSON.stringify(b) } : { headers: { "x-gate-key": KEY } }).then((r) => r.json());
 const count = () => api("/api/chests");

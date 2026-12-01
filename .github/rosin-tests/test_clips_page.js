@@ -41,6 +41,7 @@ const gate = spawn(process.execPath, [path.join(__dirname, "../../local-ai/gate/
   GATE_KEY: KEY, GATE_ORIGINS: SITE, STATE_DIRECTORY: state, GATE_POOL_URL: "off", OLLAMA_URL: "http://127.0.0.1:18979",
   GATE_TWITCH_ID_URL: "http://127.0.0.1:18979/id", GATE_TWITCH_HELIX_URL: "http://127.0.0.1:18979/helix", GATE_YTDLP: path.join(__dirname, "fake_ytdlp.sh"),
   GATE_CLIPS_TICK_MS: "3600000" }, stdio: ["ignore", "pipe", "pipe"] });
+process.on("exit", () => { try { gate.kill(); } catch {} });   // a crash must not leave this gate on its port for the next test
 let glog = ""; gate.stdout.on("data", (c) => (glog += c)); gate.stderr.on("data", (c) => (glog += c));
 const clipsApi = (k, b = {}) => fetch(`${GATE}/api/clips/${k}`, { method: "POST", headers: { "x-gate-key": KEY, "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json());
 
@@ -65,7 +66,7 @@ async function device(browser, { w, h, mob, ua, chat, start = "/rosin/", android
     if (u.pathname === "/api/tags") return r.fulfill({ status: 200, contentType: "application/json", headers: HD, body: JSON.stringify({ models: [{ name: "qwen3.5:test" }] }) });
     if (u.pathname === "/api/chat") return r.fulfill({ status: 200, contentType: "application/x-ndjson", headers: HD, body: JSON.stringify({ message: { content: "[happy] Aye." } }) + "\n" + JSON.stringify({ done: true, done_reason: "stop" }) + "\n" });
     if (u.pathname.startsWith("/api/models") || u.pathname === "/api/voices") return r.fulfill({ status: 503, contentType: "application/json", headers: HD, body: '{"error":"no"}' });
-    try { return r.fulfill({ response: await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 }) }); } catch { return r.abort(); }
+    try { return await r.fulfill({ response: await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 }) }); } catch { return r.abort().catch(() => {}); }
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   if (chat) await chat.attach(ctx);

@@ -7,7 +7,7 @@
 // Run: node test_chests_gate.js
 const { spawn } = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path");
-const PORT = 18970, KEY = "testkey1234567890", G = `http://127.0.0.1:${PORT}`;
+const PORT = 18975, KEY = "testkey1234567890", G = `http://127.0.0.1:${PORT}`;
 let pass = 0, fail = 0;
 const ok = (c, n, x) => { c ? (pass++, console.log("PASS", n)) : (fail++, console.log("FAIL", n, x === undefined ? "" : JSON.stringify(x).slice(0, 600))); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -17,7 +17,10 @@ const state = path.join(dir, "state"); fs.mkdirSync(state);
 fs.writeFileSync(path.join(dir, "fastclock.mjs"), "const real = Date.now.bind(Date), base = real(), k = Number(process.env.FAST || 1);\nDate.now = () => Math.round(base + (real() - base) * k);\n");
 
 let gate = null, log = "";
+process.on("exit", () => { try { gate && gate.kill(); } catch {} });
 async function start() {
+  // Another test's gate left on this port would answer for ours (with a normal clock), so make sure the port is free.
+  try { await fetch(G + "/health"); throw new Error("port " + PORT + " is already in use"); } catch (e) { if (/in use/.test(e.message)) throw e; }
   gate = spawn(process.execPath, ["--import", path.join(dir, "fastclock.mjs"), path.join(__dirname, "../../local-ai/gate/server.mjs")], { env: { ...process.env, FAST: "20",
     GATE_PORT: String(PORT), GATE_HOST: "127.0.0.1", GATE_KEY: KEY, GATE_ORIGINS: "https://tavernworks.dev", STATE_DIRECTORY: state, GATE_POOL_URL: "off", GATE_CHEST_NEW_STREAM_MS: "30000" }, stdio: ["ignore", "pipe", "pipe"] });
   gate.stdout.on("data", (d) => { log += d; }); gate.stderr.on("data", (d) => { log += d; });
