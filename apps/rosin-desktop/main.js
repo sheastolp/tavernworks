@@ -443,7 +443,7 @@ ipcMain.on("rosin-state", (e, s) => {
   if (!win || e.sender !== win.webContents || !s || typeof s !== "object") return;
   lastState = {
     face: String(s.face || "normal").slice(0, 20), subs: String(s.subs || "").slice(-600),
-    talking: !!s.talking, thinking: !!s.thinking, busy: !!s.busy, listening: !!s.listening, heard: !!s.heard,
+    talking: !!s.talking, thinking: !!s.thinking, loading: !!s.loading, busy: !!s.busy, listening: !!s.listening, heard: !!s.heard,
     music: cleanMusic(s.music), musicBarOff: !!settings.musicBarOff, quiet: !!s.quiet,
   };
   if (buddy && !buddy.isDestroyed()) buddy.webContents.send("rosin-state", lastState);
@@ -771,6 +771,14 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
     buddy.webContents.send("rosin-state", { face: "happy", talking: true,
       subs: "Hey, it is me, Rosin. I sit on your desktop now, and this is my speech bubble." });
     await wait(1000); await save(buddy, "1-buddy");
+    // Thinking: the "..." thought bubble over the right antenna; gone again once Rosin talks.
+    const thinkShown = (id) => buddy.webContents.executeJavaScript(`document.getElementById("${id}").classList.contains("on")`);
+    buddy.webContents.send("rosin-state", { face: "normal", thinking: true });
+    await wait(800); await save(buddy, "1a-buddy-thinking");
+    const thinkOn = await thinkShown("think");
+    buddy.webContents.send("rosin-state", { face: "happy", talking: true, subs: "Got it." });
+    await wait(500);
+    const thinkOff = !(await thinkShown("think"));
     // Rosin facing the middle of the screen: up and to the left, then down and to the right.
     buddy.webContents.send("rosin-state", { face: "normal" });
     buddy.webContents.send("rosin-gaze", { x: -0.9, y: -0.4 }); await wait(1200); await save(buddy, "1b-buddy-up-left");
@@ -794,6 +802,12 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
     // Minimized: the small orb, its ring while listening and talking, its words only with the voice off, then full size.
     buddy.webContents.send("rosin-state", { face: "normal", music: null });
     setMini(true); await wait(1500); await save(buddy, "1g-mini");
+    // Loading while small: the thought bubble on the orb's top corner, without making the window grow.
+    buddy.webContents.send("rosin-state", { face: "normal", loading: true });
+    await wait(800); await save(buddy, "1g2-mini-loading");
+    const miniThink = await thinkShown("think-mini"), miniStill = buddy.getBounds().height === MINI;
+    console.log("ROSIN-THINK-CHECK", JSON.stringify({ thinkOn, thinkOff, miniThink, miniStill }));
+    if (!thinkOn || !thinkOff || !miniThink || !miniStill) throw new Error("the thought bubble didn't show or go as it should");
     const miniBox = buddy.getBounds();
     buddy.webContents.send("rosin-state", { face: "normal", listening: true, heard: true, subs: "what's in my inventory" });
     await wait(1200); await save(buddy, "1h-mini-listening");

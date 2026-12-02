@@ -172,6 +172,7 @@
         talking: talking || !!synth.speaking,
         reply: reply.slice(0, 400),
         thinking: !!document.getElementById("rosin")?.classList.contains("thinking"),
+        loading: !!document.getElementById("rosin")?.classList.contains("loading"),   // waking up, or the AI Pool loading its model
         busy: send?.dataset.stop === "true",
         listening: !!document.getElementById("mic")?.classList.contains("live"),
         music: (() => { try { return window.RosinMusic?.now?.() || null; } catch { return null; } })(),   // Spotify, for its buttons and glow
@@ -185,7 +186,7 @@
     let queued = false;
     const soon = () => { if (!queued) { queued = true; Promise.resolve().then(() => { queued = false; post(); }); } };
     if (R) {
-      for (const k of ["talking", "subs", "thinking", "setExpression", "status", "micLive"]) {
+      for (const k of ["talking", "subs", "thinking", "loading", "setExpression", "status", "micLive"]) {
         const f = R[k];
         if (typeof f !== "function") continue;
         R[k] = function (...a) { if (k === "talking") talking = !!a[0]; const r = f.apply(this, a); soon(); return r; };

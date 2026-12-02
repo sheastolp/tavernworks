@@ -61,6 +61,14 @@ S=$(( 128 * D / 160 )); M=$(( 8 * D / 160 ))
 X=$(( W - M - S / 2 )); Y=$(( H * 55 / 100 + S / 2 ))
 # Close-ups: Rosin looks straight ahead, its eye turning toward the middle of the screen, on the right and after a drag.
 shot 4b-rosin-right $X $Y
+# Rosin thinking: the "..." thought bubble over its right antenna.
+a shell am start -n $PKG/.MainActivity --es rosin.test_think "'yes'"
+sleep 4
+a shell input keyevent KEYCODE_HOME
+sleep 3
+shot 4i-thinking $X $Y
+sleep 14
+shot 4j-thinking-gone $X $Y
 # A liked song playing: the music bar shows under Rosin and the top antennae glow gold.
 a shell am start -n $PKG/.MainActivity --es rosin.test_music "'Floating Test Song'"
 sleep 4
@@ -156,6 +164,13 @@ a shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivi
 a shell dumpsys activity services $PKG | grep -E "isForeground|foregroundServiceType|types=" | head -4
 a shell input tap $X $Y
 sleep 6
+# Thinking while minimized: the small thought bubble on the orb's top corner.
+a shell am start -n $PKG/.MainActivity --es rosin.test_think "'yes'"
+sleep 4
+a shell input keyevent KEYCODE_HOME
+sleep 3
+shot 5d2-mini-thinking $X $Y
+sleep 14
 a shell input swipe $X $Y $X $Y 1500
 sleep 3
 shot 5e-full-again $X $Y

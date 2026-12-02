@@ -29,6 +29,9 @@ import kotlin.math.abs
  * top antennae glow with the song (gold for liked songs), as in the main app. The bar stays while the song plays and
  * for 5 minutes after it's paused; holding Rosin down shows or hides it.
  *
+ * While Rosin is thinking or loading, a small "..." thought bubble shows over its right antenna (the orb's top corner
+ * when minimized), as in the main app (ThinkBubble).
+ *
  * Minimized (⋯ → Settings → Screen, the notification, or dropping Rosin on the shrink mark beside the ✕ while dragging):
  * Rosin is a small orb with a mic mark, out of the way of a game. Tap the orb to talk (tap again to send, as with
  * 🎙 Talk); Rosin answers out loud as usual and the orb's ring shows it listening, thinking and talking. Its words
@@ -72,6 +75,8 @@ class RosinOverlay(private val context: Context) {
     }
     private val ring = View(context).apply { background = ringBg; visibility = View.GONE }
     private val micMark = ImageView(context).apply { setImageResource(R.drawable.mini_mic); visibility = View.GONE }
+    // The "..." thought bubble over the right antenna (the orb's top right corner when minimized) while Rosin thinks or loads.
+    private val think = ThinkBubble(context)
     // The maximize mark at the orb's top corner: a tap on it brings full-size Rosin back (so do a double tap and a hold).
     private val maxMark = ImageView(context).apply { setImageResource(R.drawable.mini_max); visibility = View.GONE }
     private val box = android.widget.FrameLayout(context).apply {
@@ -80,6 +85,7 @@ class RosinOverlay(private val context: Context) {
         addView(rosin, android.widget.FrameLayout.LayoutParams(-1, -1))
         addView(micMark, android.widget.FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.BOTTOM or Gravity.END))
         addView(maxMark, android.widget.FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.TOP or Gravity.START))
+        addView(think, android.widget.FrameLayout.LayoutParams(dp(46f), dp(48f), Gravity.TOP or Gravity.END))
     }
     private var ringPulse: ObjectAnimator? = null
     private var ringState = ""
@@ -194,6 +200,9 @@ class RosinOverlay(private val context: Context) {
         ring.visibility = if (mini) View.VISIBLE else View.GONE
         micMark.visibility = if (mini) View.VISIBLE else View.GONE
         maxMark.visibility = if (mini) View.VISIBLE else View.GONE
+        (think.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+            lp.width = if (mini) dp(28f) else dp(46f); lp.height = if (mini) dp(29f) else dp(48f); think.layoutParams = lp
+        }
         box.contentDescription = if (mini) "Rosin, minimized. Tap to talk; double-tap, hold or tap the top corner for full size." else "Rosin. Tap to open the app."
         if (!mini) { ringPulse?.cancel(); ringPulse = null; ring.scaleX = 1f; ring.scaleY = 1f; ringState = "" }
         // The small orb holds still (its window is just the orb, so a bob would cut off its edge and mic mark).
@@ -295,6 +304,8 @@ class RosinOverlay(private val context: Context) {
 
         showMusic(s.optJSONObject("music"))
         ring(s)
+        // The thought bubble: thinking or loading (waking up, or the AI Pool loading its model), never while Rosin talks.
+        think.show((thinking || s.optBoolean("loading")) && !s.optBoolean("talking"))
 
         val talking = s.optBoolean("talking") || s.optBoolean("busy")
         val heard = s.optBoolean("listening") || s.optBoolean("heard")

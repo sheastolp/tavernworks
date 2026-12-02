@@ -77,7 +77,22 @@
   html.mini #bubble.below { bottom: auto; top: var(--bt, 104px); }
   html.mini #bubble.below::after { bottom: auto; top: -11px; border-width: 0 10px 11px; border-top-color: transparent; border-bottom-color: #8c2c14; }
   html.mini #bubble.below::before { bottom: auto; top: -8px; border-width: 0 8px 9px; border-top-color: transparent; border-bottom-color: #f3dcc0; }
+  /* The "..." thought bubble while Rosin is thinking or loading (as in the app, rosin.css #think): over Rosin's right
+     antenna at full size, on the orb's top right corner when minimized. */
+  .think { position: absolute; pointer-events: none; opacity: 0; transform: scale(.55); transform-origin: 16% 92%;
+           transition: opacity .22s ease-out, transform .22s ease-out; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .5)); z-index: 3; }
+  #think { left: 112px; top: -40px; width: 64px; height: 66px; }
+  #think-mini { right: 1px; top: 0; width: 30px; height: 31px; }
+  html.mini #think { display: none; }
+  .think.on { opacity: 1; transform: none; }
+  .think svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .think .cloud, .think .puff { fill: #f3dcc0; stroke: #8c2c14; stroke-width: 8; }
+  .think .dot { fill: #2a1308; opacity: .25; transform-box: fill-box; transform-origin: center; animation: think-dot 1.2s ease-in-out infinite; }
+  .think .d2 { animation-delay: .2s; } .think .d3 { animation-delay: .4s; }
+  .think:not(.on) .dot { animation-play-state: paused; }
+  @keyframes think-dot { 0%, 60%, 100% { opacity: .25; transform: none; } 30% { opacity: 1; transform: translateY(-35%); } }
   @media (prefers-reduced-motion: reduce) { #orb.listen #ring, #orb.talk #ring { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .think .dot { animation: none; opacity: 1; } .think { transition: none; } }
   @media (prefers-reduced-motion: reduce) { #rig, html.song-playing .gem-glow { animation: none; } #turn, #gaze img { transition: none; } }
 </style>
 </head>
@@ -90,9 +105,11 @@
       <div class="gem" aria-hidden="true"></div>
       <div class="gem-glow" aria-hidden="true"></div>
     </div>
+    <div id="think" class="think" aria-hidden="true"><svg viewBox="0 0 320 330"><circle class="puff" cx="52" cy="298" r="13"/><circle class="puff" cx="92" cy="246" r="21"/><path class="cloud" d="M90 150a40 40 0 0 1 10-75a55 55 0 0 1 90-30a50 50 0 0 1 80 25a40 40 0 0 1 20 75a35 35 0 0 1-50 45a45 45 0 0 1-80 5a40 40 0 0 1-70-45z"/><circle class="dot" cx="142" cy="124" r="15"/><circle class="dot d2" cx="192" cy="124" r="15"/><circle class="dot d3" cx="242" cy="124" r="15"/></svg></div>
   </div>
   <div id="orb" aria-hidden="true">
     <div id="ring"></div>
+    <div id="think-mini" class="think" aria-hidden="true"><svg viewBox="0 0 320 330"><circle class="puff" cx="52" cy="298" r="13"/><circle class="puff" cx="92" cy="246" r="21"/><path class="cloud" d="M90 150a40 40 0 0 1 10-75a55 55 0 0 1 90-30a50 50 0 0 1 80 25a40 40 0 0 1 20 75a35 35 0 0 1-50 45a45 45 0 0 1-80 5a40 40 0 0 1-70-45z"/><circle class="dot" cx="142" cy="124" r="15"/><circle class="dot d2" cx="192" cy="124" r="15"/><circle class="dot d3" cx="242" cy="124" r="15"/></svg></div>
     <div id="mic"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg></div>
   </div>
   <div id="music" aria-label="Spotify">
