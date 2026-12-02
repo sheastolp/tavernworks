@@ -135,8 +135,10 @@
   const kDbg = { resets: 0, why: "", miss: null };   // for the page tests: why the looks started over, and a teach that didn't count
   const restart = (why) => { if (kLooks.length) { kDbg.resets++; kDbg.why = why; } kLooks = []; kPrev = null; };
   H.tick(300, () => {
+    // A moment off (the laptop's word on the game coming and going, Watch blinking) keeps what Rosin has seen; more than
+    // five seconds without a look starts it over (the gap check below).
     if (!killWanted()) {
-      if (kLooks.length) restart(!momentsOn() ? "moments" : !isSheamus() ? "name" : !sharing() ? "sharing" : "not teaching or on");
+      if (kLooks.length && !momentsOn()) kDbg.why = "moments off a moment: " + JSON.stringify({ on: pl?.on, source: pl?.source, moments: pl?.moments, clips: B.clips?.state?.().settings?.on });
       return;
     }
     const f = B.watch?.frame?.();
