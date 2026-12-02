@@ -732,6 +732,10 @@ body.obs #discord, body.obs #btn-discord, html.buddy #discord, html.buddy #btn-d
 #discord .dc-vnow[data-state="in"] { color: #b9f0bb; }
 #discord .dc-warn:empty { display: none; }
 #discord optgroup { color: #e8c877; }
+#discord .dc-txopts { display: flex; flex-direction: column; gap: 8px; padding: 0 0 0 12px; border-left: 2px solid #3b2414; }
+#discord .dc-voice label { min-height: 44px; }
+#discord .dc-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+#discord .dc-row > * { flex: 1 1 120px; }
 /* Watch (rosin-watch.js): share the game's window; Rosin reads the board and can play along in chat. */
 #controls .watch-chip { align-self: center; min-height: 36px; padding: 4px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
   background: rgba(10, 24, 14, 0.92); border: 1px solid #6fbf73; color: #b9f0bb; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -57,7 +57,7 @@
 
 import http from "node:http";
 import { createHash, timingSafeEqual, randomUUID, randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, renameSync, statSync, existsSync, mkdirSync, unlinkSync, createReadStream, createWriteStream } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, renameSync, statSync, existsSync, mkdirSync, unlinkSync, readdirSync, createReadStream, createWriteStream } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { Readable } from "node:stream";
@@ -2690,8 +2690,13 @@ const DC_PER_USER_MS = 4000, DC_MAX_QUEUE = 30, DC_RECENT = 8, DC_SAY_MAX = 1900
 const DC_PER_HOUR = { n: Number(process.env.GATE_DISCORD_PER_HOUR || 240), ms: 60 * 60000 };
 const DC_DIRECT = /(^|\s)[@!]rosin\b|^(?:(?:hey|hi|yo|oi|ok|okay|so|and|well|hello|thanks|thank you|ty)\s+)?rosin\b(?:[\s,!?.:]|$)|\brosin\s*[?!]+\s*$/i;
 
-const dcSettings = { on: true, home: [], dms: "all", voice: { mode: "all", stay: null } };
+// voice: auto (join a voice channel by itself when people are in it, leave when they're gone), tx (write down what's
+// said), notice (say so in the channel's chat when it starts), txOpen ("link": anyone with the transcript link, "key":
+// only Sheamus's devices), keepDays (how long a transcript and its link last), open (the transcript being written).
+const VOICE_DEFAULTS = { mode: "all", stay: null, auto: true, tx: true, notice: true, txOpen: "link", keepDays: 30, open: null };
+const dcSettings = { on: true, home: [], dms: "all", voice: { ...VOICE_DEFAULTS } };
 try { if (DISCORD_FILE) Object.assign(dcSettings, JSON.parse(readFileSync(DISCORD_FILE, "utf8"))); } catch {}
+dcSettings.voice = { ...VOICE_DEFAULTS, ...(dcSettings.voice && typeof dcSettings.voice === "object" ? dcSettings.voice : {}) };
 const saveDiscord = () => saveFile(DISCORD_FILE, dcSettings);
 
 const dc = {
@@ -2794,13 +2799,14 @@ function dcGuild(g) {
   if (!g || g.unavailable) return;
   const channels = new Map();
   for (const c of [...(g.channels || []), ...(g.threads || [])]) channels.set(c.id, { id: c.id, name: String(c.name || "").slice(0, 60), type: c.type, pos: c.position, parent: c.parent_id || "" });
-  dc.guilds.set(g.id, { id: g.id, name: String(g.name || "a server").slice(0, 60), channels });
+  dc.guilds.set(g.id, { id: g.id, name: String(g.name || "a server").slice(0, 60), channels, afk: g.afk_channel_id || "" });
   for (const mem of g.members || []) vcMember(mem);
   vc.voices.delete(g.id);
   for (const v of g.voice_states || []) vcState(g.id, v);
   // Back into the voice channel it was in before a restart.
   const stay = dcSettings.voice.stay;
   if (stay && stay.guild === g.id && !vc.conn && voiceLib()) setTimeout(() => { if (!vc.conn && dcSettings.voice.stay === stay) vcJoin(stay.guild, stay.channel).catch((e) => console.error("discord voice rejoin:", e.message)); }, 1500);
+  setTimeout(vcAutoSoon, 2500);   // after that, people already in voice
 }
 function dcChannel(id) { for (const g of dc.guilds.values()) { const c = g.channels.get(id); if (c) return { g, c }; } return null; }
 function dcDispatch(t, d) {
@@ -2811,7 +2817,7 @@ function dcDispatch(t, d) {
     return;
   }
   if (t === "RESUMED") { dc.tries = 0; dcSet("online"); return; }
-  if (t === "GUILD_CREATE" || t === "GUILD_UPDATE") { if (t === "GUILD_UPDATE") { const old = dc.guilds.get(d.id); if (old) { old.name = String(d.name || old.name).slice(0, 60); dcBump(); } return; } dcGuild(d); dcBump(); return; }
+  if (t === "GUILD_CREATE" || t === "GUILD_UPDATE") { if (t === "GUILD_UPDATE") { const old = dc.guilds.get(d.id); if (old) { old.name = String(d.name || old.name).slice(0, 60); old.afk = d.afk_channel_id || ""; dcBump(); } return; } dcGuild(d); dcBump(); return; }
   if (t === "GUILD_DELETE") { if (!d.unavailable) { dc.guilds.delete(d.id); dcBump(); } return; }
   if (t === "CHANNEL_CREATE" || t === "CHANNEL_UPDATE" || t === "THREAD_CREATE" || t === "THREAD_UPDATE") {
     const g = d.guild_id && dc.guilds.get(d.guild_id);
@@ -3046,17 +3052,31 @@ async function dcWork() {
 // its laptop voice (Kokoro, the one picked in the app if it's a laptop voice). Discord's voice protocol, with its
 // end-to-end encryption, needs a few packages the rest of the gate doesn't; they live in discord-voice/ next to this
 // file (npm ci there, see README.md). Without them text chat works as before and ⋯ → Discord says what to install.
-//   Join: ⋯ → Discord → Voice, or Sheamus says "Rosin, join voice" in a text channel while he's in a voice channel.
-//   Leave: the panel, "Rosin, leave" out loud, "Rosin, leave voice" in text, or by itself after 2 minutes alone.
+//   Join: by itself when people are in a voice channel (⋯ → Discord → Voice, "Join voice on its own", on unless he
+//     turns it off), ⋯ → Discord → Voice, or Sheamus says "Rosin, join voice" in a text channel while he's in one.
+//     On its own it goes where Sheamus is, else where most people are, never the AFK channel or a stage.
+//   Leave: by itself once nobody else is there (10 s with joining on its own, else 2 minutes), the panel, "Rosin,
+//     leave" out loud or "Rosin, leave voice" in text. Sent off (or kicked), it doesn't come back to that channel on its
+//     own until everyone there has left it.
 //   "Rosin, stop" (or "shush") out loud cuts it off mid-sentence.
+//   Transcripts: while Rosin is in a channel it writes down who said what (and what it said). When it leaves, it posts
+//     a link to that transcript in the voice channel's own chat, if anyone said anything. The link holds its own
+//     code (tavernworks.dev/rosin/transcript/#id.code), so anyone it's shared with can read it, or only Sheamus's
+//     devices if he picks that in ⋯ → Discord. Transcripts stay on the laptop and are deleted after keepDays (30).
+//     GET /api/discord/transcript?id=…&peek=…   one transcript (its own code is enough, or also the key: txOpen "key")
+//     POST /api/discord/transcripts { drop? }  the list, behind the key, and deleting one
 const VOICE_DIR = process.env.GATE_VOICE_DIR || join(dirname(fileURLToPath(import.meta.url)), "discord-voice");
 const VC_ALONE_MS = Number(process.env.GATE_VOICE_ALONE_MS || 2 * 60000), VC_MAX_MS = 15000, VC_MIN_MS = 450, VC_SILENCE_MS = 900;
+const VC_EMPTY_MS = Number(process.env.GATE_VOICE_EMPTY_MS || 10000);   // joining on its own: how long it waits once everyone's gone
+const VC_AUTO_EVERY = Number(process.env.GATE_VOICE_AUTO_MS || 5000);   // how often it looks for people in voice
 const VC_NAMED = /\b(rosin|rosen|rozin|rosan|rossin|rosyn|rosie)\b/i;
 const VC_LEAVE = /\b(leave|go away|get out|disconnect|hop off|head out|log off)\b/i;
 const VC_ABOUT_VOICE = /\b(voice|vc|the call|call)\b/i;
 const VC_JOIN = /\b(join|come|hop|get|jump)\b.{0,16}\b(voice|vc|the call|call)\b/i;
 const VC_HUSH = /^\W*(?:(?:hey\s+)?(?:rosin|rosen|rozin)\W+)?(stop|shush|hush|quiet|shut up|enough|be quiet)\W*$/i;
 const VC_JUNK = /^\W*(?:thank you|thanks for watching|thank you for watching|thank you so much|you|bye|okay|uh+|um+|hmm+|mm+)?\W*$/i;
+// What Whisper makes up on a quiet bit: kept out of transcripts too. (A real "okay" or "bye" stays in the transcript.)
+const VC_MADE_UP = /^\W*(?:(?:thanks|thank you) for watching\W*|you|uh+|um+|hmm+|mm+)?\W*$/i;
 const VC_RUN = { n: 1, ms: 60000 };   // how often a failing voice server gets a fresh error line
 
 let vlib = null, vlibWhy = "", vlibAt = 0;
@@ -3072,8 +3092,8 @@ function voiceLib() {
   return vlib;
 }
 const vc = { conn: null, player: null, guild: "", channel: "", state: "off", error: "", listening: new Set(), queue: [], working: false,
-  adapters: new Map(), voices: new Map(), names: new Map(), bots: new Set(), aloneSince: 0 };
-if (!dcSettings.voice || typeof dcSettings.voice !== "object") dcSettings.voice = { mode: "all", stay: null };
+  adapters: new Map(), voices: new Map(), names: new Map(), bots: new Set(), aloneSince: 0,
+  dismissed: new Set(), skip: new Map(), learning: new Set(), autoAt: 0, tx: null };
 
 // Who is in which voice channel, from Discord's voice states.
 function vcState(gid, s) {
@@ -3113,8 +3133,10 @@ function vcDispatch(t, d) {
   vcState(d.guild_id, d);
   if (d.user_id === dc.me?.id) {
     vc.adapters.get(d.guild_id)?.onVoiceStateUpdate(d);
-    if (vc.conn && d.guild_id === vc.guild && d.channel_id && d.channel_id !== vc.channel) { vc.channel = d.channel_id; dcSettings.voice.stay = { guild: vc.guild, channel: vc.channel }; saveDiscord(); }
-  }
+    if (vc.conn && d.guild_id === vc.guild && d.channel_id && d.channel_id !== vc.channel) {   // someone moved Rosin
+      txEnd(); vc.channel = d.channel_id; dcSettings.voice.stay = { guild: vc.guild, channel: vc.channel }; saveDiscord(); txStart(vc.guild, vc.channel);
+    }
+  } else if (!vc.bots.has(d.user_id)) vcAutoSoon();
   if (vc.conn && d.guild_id === vc.guild) dcBump();
 }
 
@@ -3132,6 +3154,7 @@ async function vcJoin(gid, cid) {
   conn.on("error", (e) => console.error(new Date().toISOString(), "discord voice:", e.message));
   try { await V.entersState(conn, V.VoiceConnectionStatus.Ready, 25000); }
   catch {
+    vc.skip.set(cid, Date.now() + 10 * 60000);   // joining on its own doesn't keep knocking on a channel it can't get into
     if (vc.conn === conn) { vc.conn = null; try { conn.destroy(); } catch {} vc.state = "off"; vc.channel = ""; vc.error = "Rosin couldn't get into that voice channel. Check it's allowed to Connect and Speak there."; dcBump(true); }
     throw fail(502, "Rosin couldn't get into that voice channel. Check it's allowed to Connect and Speak there.");
   }
@@ -3148,8 +3171,10 @@ async function vcJoin(gid, cid) {
   });
   conn.on(V.VoiceConnectionStatus.Destroyed, () => { if (vc.conn === conn) vcGone(""); });
   vc.state = "in"; dcSettings.voice.stay = { guild: gid, channel: cid }; saveDiscord(); dcBump(true);
+  txStart(gid, cid);
 }
 function vcEnd(forget) {
+  txEnd();
   const conn = vc.conn; vc.conn = null;
   try { vc.player?.stop(true); } catch {}
   vc.player = null; vc.listening.clear(); vc.queue = []; vc.state = "off"; vc.channel = ""; vc.aloneSince = 0;
@@ -3157,9 +3182,172 @@ function vcEnd(forget) {
   if (forget) { dcSettings.voice.stay = null; saveDiscord(); }
   dcBump(true);
 }
-const vcGone = (why) => { vcEnd(true); vc.error = why || ""; };
+// Disconnected by someone (or kicked): out, and it doesn't come back to that channel on its own until it empties.
+const vcGone = (why) => { if (why && vc.channel) vc.dismissed.add(vc.channel); vcEnd(true); vc.error = why || ""; };
+// Sent off ("Rosin, leave", the panel's Leave): the same.
+function vcDismiss() { if (vc.conn && vc.channel) vc.dismissed.add(vc.channel); vcLeave(); }
 // keep: leaving only for now (moving channels, the bot reconnecting), so it comes back after a restart.
 function vcLeave(keep) { if (vc.conn) vcEnd(!keep); else if (!keep && dcSettings.voice.stay) { dcSettings.voice.stay = null; saveDiscord(); } }
+
+// ---------- joining by itself ----------
+// The voice channels with people in them (bots and Rosin aside), across its servers.
+function vcCrowds() {
+  const out = [], owner = links.discord?.ownerId;
+  for (const [gid, m] of vc.voices) {
+    const g = dc.guilds.get(gid); if (!g) continue;
+    const by = new Map();
+    for (const [u, cid] of m) {
+      if (u === dc.me?.id || vc.bots.has(u)) continue;
+      const x = by.get(cid) || { gid, cid, people: 0, owner: false, unknown: [] };
+      if (!vc.names.has(u)) x.unknown.push(u);   // not sure yet whether it's a bot
+      x.people++; if (u === owner) x.owner = true; by.set(cid, x);
+    }
+    for (const x of by.values()) { const c = g.channels.get(x.cid); if (c && c.type === 2 && x.cid !== g.afk) out.push(x); }
+  }
+  return out;
+}
+// Find out who someone in voice is (a person or a bot) before going in for them.
+function vcLearn(gid, uid) {
+  if (vc.learning.has(uid)) return;
+  vc.learning.add(uid);
+  discordApi(`/guilds/${gid}/members/${uid}`).then((mem) => vcMember(mem), () => vc.names.set(uid, "someone"))
+    .finally(() => { vc.learning.delete(uid); vcAutoSoon(); });
+}
+let vcAutoTimer = null;
+function vcAutoSoon() { clearTimeout(vcAutoTimer); vcAutoTimer = setTimeout(vcAuto, 400); }
+function vcAuto() {
+  const crowds = vcCrowds();
+  const busy = new Set(crowds.map((x) => x.cid));
+  for (const cid of vc.dismissed) if (!busy.has(cid)) vc.dismissed.delete(cid);   // emptied: welcome back next time
+  if (dcSettings.voice.auto === false || dcSettings.on === false || dc.state !== "online" || vc.conn || vc.state !== "off" || !voiceLib()) return;
+  const now = Date.now();
+  if (now - vc.autoAt < 3000) return vcAutoSoon();
+  const stay = dcSettings.voice.stay;
+  const pick = crowds.filter((x) => !vc.dismissed.has(x.cid) && !((vc.skip.get(x.cid) || 0) > now))
+    .sort((a, b) => (b.owner - a.owner) || ((stay && b.cid === stay.channel) - (stay && a.cid === stay.channel)) || (b.people - a.people))[0];
+  if (!pick) return;
+  if (pick.unknown.length) { for (const u of pick.unknown) vcLearn(pick.gid, u); return; }
+  vc.autoAt = now;
+  vcJoin(pick.gid, pick.cid).catch((e) => { vc.skip.set(pick.cid, Date.now() + 10 * 60000); console.error(new Date().toISOString(), "discord voice auto-join:", e.message); });
+}
+setInterval(vcAuto, VC_AUTO_EVERY).unref();
+
+// ---------- transcripts ----------
+// One per stay in a voice channel: who said what, when, and what Rosin said. Kept on the laptop (STATE_DIR), one file
+// each, read only when someone opens it; an index of them stays in memory.
+const TX_DIR = STATE_DIR ? join(STATE_DIR, "discord-transcripts") : "";
+const TX_PAGE = (process.env.GATE_TRANSCRIPT_PAGE || "https://tavernworks.dev/rosin/transcript/").replace(/#.*$/, "");
+const TX_RESUME_MS = 10 * 60000, TX_MAX_LINES = 6000, TX_POST_TRIES = 5;
+const txIndex = new Map();     // id -> the transcript without its lines
+const txKeepDays = () => Math.round(Math.min(365, Math.max(1, Number(dcSettings.voice.keepDays) || 30)));
+const txFile = (id) => TX_DIR && /^[a-f0-9]{16}$/.test(id) ? join(TX_DIR, id + ".json") : "";
+const txMeta = (t) => { const { lines, ...meta } = t; return { ...meta, count: lines ? lines.length : meta.count || 0 }; };
+const txLink = (t) => `${TX_PAGE}#${t.id}.${t.peek}`;
+if (TX_DIR) {
+  try { mkdirSync(TX_DIR, { recursive: true, mode: 0o700 }); } catch {}
+  try {
+    for (const f of readdirSync(TX_DIR)) {
+      if (!/^[a-f0-9]{16}\.json$/.test(f)) continue;
+      try { const t = JSON.parse(readFileSync(join(TX_DIR, f), "utf8")); if (t?.id) txIndex.set(t.id, txMeta(t)); } catch {}
+    }
+  } catch {}
+}
+function txLoad(id) {
+  if (vc.tx?.id === id) return vc.tx;
+  const f = txFile(id); if (!f) return null;
+  try { const t = JSON.parse(readFileSync(f, "utf8")); return t?.id === id ? t : null; } catch { return null; }
+}
+function txSave(t) { txIndex.set(t.id, txMeta(t)); const f = txFile(t.id); if (f) saveFile(f, t); }
+let txSaveTimer = null;
+const txSaveSoon = () => { if (txSaveTimer) return; txSaveTimer = setTimeout(() => { txSaveTimer = null; if (vc.tx) txSave(vc.tx); }, 2000); };
+function txDrop(id) {
+  if (vc.tx?.id === id) { vc.tx = null; dcSettings.voice.open = null; saveDiscord(); }
+  txIndex.delete(id); const f = txFile(id); if (f) try { unlinkSync(f); } catch {}
+}
+function txWhere(gid, cid) {
+  const g = dc.guilds.get(gid), c = g?.channels.get(cid);
+  return { serverName: g?.name || "a server", channelName: c?.name || "a voice channel" };
+}
+function txLine(t, uid, name, text, at, rosin = false) {
+  if (!t || t.end || t.lines.length >= TX_MAX_LINES) return;
+  t.lines.push({ at, name: String(name || "someone").slice(0, 40), text: String(text).slice(0, 1200), ...(rosin ? { rosin: true } : {}) });
+  if (!rosin && !t.people.includes(name)) t.people.push(String(name).slice(0, 40));
+  t.last = Date.now();
+  if (vc.tx === t) { txSaveSoon(); dcBump(); }
+}
+async function txSay(cid, content) {
+  if (!links.discord) throw fail(409, "No Discord bot is linked.");
+  return discordApi(`/channels/${cid}/messages`, { method: "POST", body: { content: String(content).slice(0, DC_SAY_MAX), allowed_mentions: { parse: [] }, flags: 1 << 2 } });
+}
+// In a channel: carry on the transcript it was writing there a moment ago (a restart, a blip), or start one.
+function txStart(gid, cid) {
+  if (dcSettings.voice.tx === false || vc.tx?.channel === cid) return;
+  const now = Date.now(), open = dcSettings.voice.open && txLoad(dcSettings.voice.open);
+  if (open && !open.end && open.channel === cid && now - (open.last || open.start) < TX_RESUME_MS) { vc.tx = open; dcBump(true); return; }
+  if (open && !open.end) txFinish(open);
+  const t = { id: randomBytes(8).toString("hex"), peek: randomBytes(16).toString("hex"), guild: gid, channel: cid, ...txWhere(gid, cid),
+    start: now, last: now, end: 0, people: [], lines: [], posted: false, tries: 0, postError: "" };
+  vc.tx = t; dcSettings.voice.open = t.id; saveDiscord(); txSave(t); dcBump(true);
+  if (dcSettings.voice.notice !== false) txSay(cid, "I'm in voice and writing down what's said here. When everyone's gone, I'll leave a link to the transcript in this chat.")
+    .catch((e) => console.error(new Date().toISOString(), "discord transcript notice:", e.message));
+}
+// Out of the channel: the transcript is done, and its link goes in the channel's chat.
+function txEnd() {
+  const t = vc.tx; if (!t) return;
+  vc.tx = null; clearTimeout(txSaveTimer); txSaveTimer = null;
+  if (dcSettings.voice.open === t.id) { dcSettings.voice.open = null; saveDiscord(); }
+  txFinish(t);
+}
+function txFinish(t) {
+  if (!t.end) t.end = Math.max(t.last || t.start, t.start);
+  if (!t.lines.length) { txDrop(t.id); dcBump(true); return; }   // nobody said anything: nothing to keep or post
+  t.lines.sort((a, b) => a.at - b.at);
+  txSave(t); dcBump(true);
+  txPost(t);
+}
+async function txPost(t) {
+  if (t.posted || t.tries >= TX_POST_TRIES || !links.discord) return;
+  const days = txKeepDays();
+  const n = t.lines.filter((l) => !l.rosin).length || t.lines.length;
+  const who = dcSettings.voice.txOpen === "key" ? " Only Sheamus can open it." : ` The link works for ${days} day${days === 1 ? "" : "s"}.`;
+  t.tries++;
+  try {
+    await txSay(t.channel, `Everyone's gone, so here's what was said in voice (${n} line${n === 1 ? "" : "s"}): ${txLink(t)}${who}`);
+    t.posted = true; t.postError = "";
+  } catch (e) { t.postError = String(e.message || "").slice(0, 160); console.error(new Date().toISOString(), "discord transcript link:", e.message); }
+  txSave(t); dcBump(true);
+}
+// Once a minute: finish a transcript left open by a restart, post links that didn't go out, delete old ones.
+setInterval(() => {
+  const now = Date.now(), keep = txKeepDays() * 86400000;
+  for (const m of [...txIndex.values()]) {
+    if (vc.tx?.id === m.id) continue;
+    if ((m.end || m.last || m.start) + keep < now) { txDrop(m.id); dcBump(); continue; }
+    if (!m.end && now - (m.last || m.start) >= TX_RESUME_MS) {
+      const t = txLoad(m.id); if (!t) { txDrop(m.id); continue; }
+      if (dcSettings.voice.open === t.id) { dcSettings.voice.open = null; saveDiscord(); }
+      txFinish(t); continue;
+    }
+    if (m.end && !m.posted && (m.tries || 0) < TX_POST_TRIES && links.discord) { const t = txLoad(m.id); if (t) txPost(t); }
+  }
+}, Number(process.env.GATE_TX_SWEEP_MS || 60000)).unref();
+function txList() {
+  return [...txIndex.values()].sort((a, b) => b.start - a.start).slice(0, 100).map((m) => ({ id: m.id, link: txLink(m), server: m.serverName, channel: m.channelName,
+    start: m.start, end: m.end, lines: m.count, people: m.people || [], posted: !!m.posted, postError: m.postError || "", live: vc.tx?.id === m.id }));
+}
+function txGet(req, url, res, origin) {
+  const id = String(url.searchParams.get("id") || ""), peek = String(url.searchParams.get("peek") || "");
+  const m = /^[a-f0-9]{16}$/.test(id) && txIndex.get(id);
+  if (!m || !m.peek || peek.length !== m.peek.length || !timingSafeEqual(Buffer.from(peek), Buffer.from(m.peek))) {
+    allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
+    return send(res, 404, { error: "This transcript isn't here. It may have been deleted, or its link was cut short." }, origin);
+  }
+  if (dcSettings.voice.txOpen === "key" && !(KEY_HASH && keyOk(req))) return send(res, 401, { error: "Only Sheamus's own devices can open this transcript.", locked: true }, origin);
+  const t = txLoad(id); if (!t) return send(res, 404, { error: "This transcript isn't here any more." }, origin);
+  const lines = t.lines.slice().sort((a, b) => a.at - b.at).map((l) => ({ at: l.at, name: l.name, text: l.text, ...(l.rosin ? { rosin: true } : {}) }));
+  return send(res, 200, { id: t.id, server: t.serverName, channel: t.channelName,
+    start: t.start, end: t.end, live: vc.tx?.id === t.id, people: t.people, lines, expires: (t.end || t.last || t.start) + txKeepDays() * 86400000 }, origin);
+}
 
 // ---------- hearing someone ----------
 function vcListen(conn, uid) {
@@ -3168,17 +3356,18 @@ function vcListen(conn, uid) {
   vc.listening.add(uid);
   const stream = conn.receiver.subscribe(uid, { end: { behavior: V.EndBehaviorType.AfterSilence, duration: VC_SILENCE_MS } });
   const dec = new Opus(48000, 2, Opus.Application.VOIP);
-  const pcm = []; let bytes = 0, fin = false;
+  let pcm = [], bytes = 0, fin = false, from = Date.now();
   const MAX = 48000 * 4 * VC_MAX_MS / 1000;
+  const heard = (part) => { const at = from, all = Buffer.concat(pcm); pcm = []; bytes = 0; from = Date.now();
+    if (vc.conn === conn && all.length) vcHeard(uid, all, at, part).catch((e) => console.error(new Date().toISOString(), "discord voice heard:", e.message)); };
   stream.on("data", (pkt) => {
-    if (bytes >= MAX) return;
     try { const b = Buffer.from(dec.decode(pkt)); pcm.push(b); bytes += b.length; } catch {}
-    if (bytes >= MAX) stream.destroy();   // a 15 s monologue: answer what's there
+    if (bytes >= MAX) heard(true);   // a long monologue: written down 15 s at a time, answered once it ends
   });
   const finish = () => {
     if (fin) return; fin = true;
     vc.listening.delete(uid); try { dec.delete(); } catch {}
-    if (vc.conn === conn && bytes) vcHeard(uid, Buffer.concat(pcm)).catch((e) => console.error(new Date().toISOString(), "discord voice heard:", e.message));
+    heard(false);
   };
   stream.on("end", finish); stream.on("close", finish); stream.on("error", finish);
 }
@@ -3223,21 +3412,29 @@ function vcTo48k(wav) {
   }
   return out;
 }
-async function vcHeard(uid, pcm) {
+async function vcHeard(uid, pcm, at = Date.now(), part = false) {
   if (pcm.length / 192 < VC_MIN_MS || vcLoud(pcm) < 150) return;   // a click, a breath, background hiss
+  const tx = vc.tx;
   let text = "";
   try { text = await whisperText(vcWav16k(pcm), "audio/wav", "wav"); }
   catch (e) { if (allowed("vc-err", VC_RUN)) { vc.error = String(e.message).slice(0, 160); dcBump(true); } return; }
   text = text.replace(/\s+/g, " ").trim().slice(0, 600);
-  if (!text || VC_JUNK.test(text) || !/[a-z]{2}/i.test(text) || !vc.conn) return;
+  if (!text || !/[a-z]/i.test(text)) return;
+  if (tx && !VC_MADE_UP.test(text)) txLine(tx, uid, await vcName(uid), text, at);
+  if (VC_JUNK.test(text) || !/[a-z]{2}/i.test(text) || !vc.conn) return;
   const name = await vcName(uid), owner = uid === links.discord?.ownerId;
+  if (part) {   // the first part of a long monologue: Rosin keeps it in mind and answers once it ends
+    const c = dcConvo("voice:" + vc.channel);
+    c.heard.push({ name, text, at }); c.heard = c.heard.filter((h) => Date.now() - h.at < DC_HEARD_MS).slice(-DC_HEARD);
+    return;
+  }
   dc.seen++;
   const named = VC_NAMED.test(text);
   if (VC_HUSH.test(text)) { try { vc.player?.stop(true); } catch {} vc.queue = []; return; }
   if (named && VC_LEAVE.test(text)) {
     vc.queue = [];
     await vcSpeak("Alright, I'm heading out. Holler if you need me.").catch(() => {});
-    vcLeave(); return;
+    vcDismiss(); return;
   }
   const c = dcConvo("voice:" + vc.channel);
   const line = { name, text, at: Date.now() };
@@ -3290,6 +3487,7 @@ async function vcWork() {
 async function vcSpeak(text) {
   const { V } = vlib, player = vc.player;
   if (!player) return;
+  if (vc.tx) txLine(vc.tx, dc.me?.id || "rosin", links.discord?.botName || "Rosin", text, Date.now(), true);
   const s = sync.values;
   const voice = typeof s.voice === "string" && s.voice.startsWith("laptop:") && TTS_VOICES.includes(s.voice.slice(7)) ? s.voice.slice(7) : TTS_VOICES[0];
   const speed = Math.min(1.5, Math.max(0.75, Number(s.rate) || 1));
@@ -3303,19 +3501,21 @@ async function vcSpeak(text) {
   await V.entersState(player, V.AudioPlayerStatus.Playing, 5000).catch(() => {});
   await V.entersState(player, V.AudioPlayerStatus.Idle, pcm.length / 192 + 15000).catch(() => {});
 }
-// Alone in the channel for a while: leave, and don't come back after a restart.
+// Alone in the channel for a while: leave, and don't come back after a restart. Joining on its own, it leaves soon after
+// the last person does (it comes back when someone does).
+const vcAloneMs = () => (dcSettings.voice.auto !== false ? Math.min(VC_ALONE_MS, VC_EMPTY_MS) : VC_ALONE_MS);
 setInterval(() => {
   if (vc.state !== "in") return;
   if (vcPeople().length) { vc.aloneSince = 0; return; }
   if (!vc.aloneSince) vc.aloneSince = Date.now();
-  else if (Date.now() - vc.aloneSince >= VC_ALONE_MS) vcLeave();
-}, Math.min(20000, Math.max(1000, VC_ALONE_MS / 4))).unref();
+  else if (Date.now() - vc.aloneSince >= vcAloneMs()) vcLeave();
+}, 1000).unref();
 // Sheamus, in text: "Rosin, join voice" (follows him into his voice channel) or "Rosin, leave voice".
 function vcFromText(m, text, owner) {
   if (!m.guild_id || !voiceLib()) return false;
   const inVoice = vc.voices.get(m.guild_id)?.get(m.author.id) || "";
   if (VC_LEAVE.test(text) && VC_ABOUT_VOICE.test(text) && vc.conn && (owner || (m.guild_id === vc.guild && inVoice === vc.channel))) {
-    vcLeave(); dcReply(m, "Heading out of voice."); return true;
+    vcDismiss(); dcReply(m, "Heading out of voice."); return true;
   }
   if (!owner || !VC_JOIN.test(text)) return false;
   if (!inVoice) { dcReply(m, "Hop in a voice channel first and I'll follow you in."); return true; }
@@ -3328,8 +3528,11 @@ function dcReply(m, content) {
 }
 function voiceShared() {
   const ready = !!voiceLib();
+  const v = dcSettings.voice;
   return { ready, why: ready ? "" : vlibWhy, state: vc.state, error: vc.error, guild: vc.guild && vc.state !== "off" ? vc.guild : "", channel: vc.state !== "off" ? vc.channel : "",
-    where: vc.state !== "off" ? vcWhere() : "", people: vc.state === "in" ? vcPeople().length : 0, mode: dcSettings.voice.mode === "named" ? "named" : "all" };
+    where: vc.state !== "off" ? vcWhere() : "", people: vc.state === "in" ? vcPeople().length : 0, mode: v.mode === "named" ? "named" : "all",
+    auto: v.auto !== false, tx: v.tx !== false, notice: v.notice !== false, txOpen: v.txOpen === "key" ? "key" : "link", keepDays: txKeepDays(),
+    writing: vc.tx ? { lines: vc.tx.lines.length, since: vc.tx.start } : null, transcripts: txIndex.size, persist: persists() };
 }
 
 // ---------- the routes ----------
@@ -3339,11 +3542,27 @@ async function discordRoute(kind, b) {
   if (kind === "reconnect") { if (!links.discord) throw fail(409, "No Discord bot is linked."); dc.content = true; dc.session = ""; dc.tries = 0; dcConnect(); return { ok: true }; }
   if (kind === "voice") {
     if (!links.discord) throw fail(409, "No Discord bot is linked.");
-    if (["all", "named"].includes(b.mode)) { dcSettings.voice.mode = b.mode; saveDiscord(); }
-    if (b.leave) vcLeave();
+    const v = dcSettings.voice;
+    if (["all", "named"].includes(b.mode)) v.mode = b.mode;
+    if (typeof b.auto === "boolean") v.auto = b.auto;
+    if (typeof b.notice === "boolean") v.notice = b.notice;
+    if (["link", "key"].includes(b.txOpen)) v.txOpen = b.txOpen;
+    if (b.keepDays != null && Number.isFinite(Number(b.keepDays))) v.keepDays = Math.round(Math.min(365, Math.max(1, Number(b.keepDays))));
+    if (typeof b.tx === "boolean" && b.tx !== (v.tx !== false)) {
+      v.tx = b.tx;
+      if (!b.tx) txEnd();   // what's written so far still gets its link
+      else if (vc.state === "in") txStart(vc.guild, vc.channel);
+    }
+    saveDiscord();
+    if (b.leave) vcDismiss();
     else if (b.join) await vcJoin(String(b.join.guild || ""), String(b.join.channel || ""));
+    if (typeof b.auto === "boolean") setTimeout(vcAuto, 50);
     bump();
     return { ok: true, voice: voiceShared() };
+  }
+  if (kind === "transcripts") {
+    if (b.drop) txDrop(String(b.drop));
+    return { ok: true, list: txList() };
   }
   if (kind === "settings") {
     if (typeof b.on === "boolean") dcSettings.on = b.on;
@@ -4168,6 +4387,12 @@ const server = http.createServer(async (req, res) => {
       if (!allowed("clipfile:" + clientIp(req), { n: 900, ms: 10 * 60 * 1000 })) return send(res, 429, { error: "Too many requests. Wait a few minutes." }, origin);
       return clipFile(req, url, res, origin);
     }
+    // A Discord voice chat's transcript, from the link Rosin posted: its own code is enough (or also the key, if
+    // Sheamus picked "Only my devices").
+    if (req.method === "GET" && url.pathname === "/api/discord/transcript") {
+      if (!allowed("txget:" + clientIp(req), { n: 300, ms: 10 * 60 * 1000 })) return send(res, 429, { error: "Too many requests. Wait a few minutes." }, origin);
+      return txGet(req, url, res, origin);
+    }
     // Everything past here needs the key.
     if (!KEY_HASH) return send(res, 503, { error: "The laptop's gate has no key set up yet, so it's closed. See the gate's README to add one.", locked: true }, origin);
     const badKey = "badkey:" + clientIp(req);
@@ -4274,7 +4499,7 @@ const server = http.createServer(async (req, res) => {
       if (!allowed("twlink:" + clientIp(req), SELF_ACTIONS)) return send(res, 429, { error: "Too many taps. Wait a few minutes." }, origin);
       return send(res, 200, await twitchLinkRoute(twKind, await readJson(req)), origin);
     }
-    const dcKind = /^\/api\/discord\/(link|unlink|settings|reconnect|voice)$/.exec(url.pathname)?.[1];
+    const dcKind = /^\/api\/discord\/(link|unlink|settings|reconnect|voice|transcripts)$/.exec(url.pathname)?.[1];
     if (dcKind && req.method === "POST") {
       if (!allowed("dclink:" + clientIp(req), SELF_ACTIONS)) return send(res, 429, { error: "Too many taps. Wait a few minutes." }, origin);
       return send(res, 200, await discordRoute(dcKind, await readJson(req)), origin);
