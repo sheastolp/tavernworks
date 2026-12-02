@@ -106,7 +106,12 @@ class NativeBridge(private val app: android.content.Context, private val web: We
     fun listen(id: Int, lang: String, interim: Boolean) {
         main.post {
             val a = RosinHost.activity
-            if (a == null) { emit(id, "start"); emit(id, "error", "not-allowed"); emit(id, "end"); return@post }
+            // With the app closed (the small orb's tap to talk): fine once the mic is allowed and the service has it.
+            if (a == null) {
+                if (RosinService.hasMic(app) && RosinService.micArmed) startRecognizer(id, lang, interim)
+                else { emit(id, "start"); emit(id, "error", "not-allowed"); emit(id, "end") }
+                return@post
+            }
             a.withMic { ok ->
                 if (!ok) { emit(id, "start"); emit(id, "error", "not-allowed"); emit(id, "end") }
                 else startRecognizer(id, lang, interim)
@@ -194,6 +199,17 @@ class NativeBridge(private val app: android.content.Context, private val web: We
     fun setFloating(on: Boolean) {
         RosinOverlay.setEnabled(app, on)
         main.post { RosinService.start(app) }   // refreshes floating Rosin and the notification's button
+    }
+
+    /** Whether floating Rosin is minimized to the small orb (the page's switch under ⋯ → Settings → Screen). */
+    @JavascriptInterface
+    fun minimized(): Boolean = RosinOverlay.minimized(app)
+
+    @JavascriptInterface
+    fun setMinimized(on: Boolean) {
+        RosinOverlay.setMinimized(app, on)
+        if (on) RosinOverlay.setEnabled(app, true)   // a minimized Rosin floats, as the small orb
+        main.post { RosinService.overlay?.followMini(); RosinService.start(app) }   // the orb, and the notification's buttons
     }
 
     // ---------- clips (rosin-clips.js): save a stream clip to Movies/Rosin, or share it to Instagram, YouTube… ----------

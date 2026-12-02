@@ -136,7 +136,9 @@ object RosinHost {
                 }
                 val wantsMic = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
                 val a = activity
-                if (!fromRosin || !wantsMic || a == null) { request.deny(); return }
+                if (!fromRosin || !wantsMic) { request.deny(); return }
+                // App closed (the small orb, "Listen for Rosin"): only if the mic is allowed and the service has it.
+                if (a == null) { if (RosinService.hasMic(app) && RosinService.micArmed) request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request.deny(); return }
                 a.withMic { ok -> if (ok) request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request.deny() }
             }
             // Pop-ups need the app's screen; with the app closed, answer them quietly instead of crashing.

@@ -1,5 +1,6 @@
 // Just Rosin on the desktop (buddy.html). Only Rosin itself takes the mouse: everywhere else, clicks reach the
 // desktop. Click Rosin to open the app, drag Rosin to move it. The bubble shows what Rosin says while it talks.
+// Minimized, Rosin is a small orb: click it to talk (again to send), drag it to move it, right-click for the menu.
 "use strict";
 const api = window.rosinBuddy;
 const img = document.getElementById("rosin");
@@ -63,6 +64,27 @@ music.addEventListener("click", (e) => {
   api.music(cmd);
 });
 
+// ---------- minimized: the small orb ----------
+const orb = document.getElementById("orb"), rig = document.getElementById("rig");
+let mini = false, miniOrb = { x: 0, y: 0 }, grown = false, wantWords = false;
+api.onMiniLayout((l) => {
+  mini = !!l.mini;
+  document.documentElement.classList.toggle("mini", mini);
+  if (!mini) { grown = false; bubble.classList.remove("below"); return; }
+  miniOrb = { x: Number(l.orb?.x) || 0, y: Number(l.orb?.y) || 0 };
+  grown = !!l.grown;
+  orb.style.left = miniOrb.x + "px"; orb.style.top = miniOrb.y + "px";
+  rig.style.setProperty("--ox", miniOrb.x + 48 - 75 + "px");
+  rig.style.setProperty("--oy", miniOrb.y + 48 - 75 + "px");
+  // The words go above the orb, or below it near the top of the screen, with the tail pointing at it.
+  bubble.classList.toggle("below", !!l.below);
+  bubble.style.setProperty("--bb", innerHeight - miniOrb.y - 8 + "px");
+  bubble.style.setProperty("--bt", miniOrb.y + 96 - 8 + "px");
+  bubble.style.setProperty("--tail", Math.max(16, Math.min(innerWidth - 32, miniOrb.x + 48 - 8)) + "px");
+  if (wantWords && grown) bubble.classList.add("on");
+});
+window.__miniTalk = () => api.send("talk");   // the app's self-test checks a click on the orb would talk
+
 // ---------- what Rosin is doing, from the app window ----------
 let lastWords = "", hideTimer = null, face = "normal";
 function tailOf(t, max) {
@@ -78,19 +100,30 @@ api.onState((s) => {
   if (f !== face) { face = f; img.src = gazeImg.src = `assets/faces/${f}.webp`; gaze.classList.toggle("on", OPEN_EYES.includes(f)); }
   const words = String(s.subs || "").replace(/\s+/g, " ").trim();
   const talking = (s.talking || s.busy) && !s.thinking && !s.listening && !s.heard && words;
-  if (talking) {
+  orb.classList.toggle("listen", !!(s.listening || s.heard));
+  orb.classList.toggle("think", !!s.thinking && !(s.listening || s.heard));
+  orb.classList.toggle("talk", !!talking);
+  // Minimized, the words show only while Rosin's voice is off; Rosin says them out loud otherwise.
+  const show = talking && (!mini || s.quiet);
+  if (show) {
     clearTimeout(hideTimer); hideTimer = null;
-    if (words !== lastWords) { lastWords = words; bubble.textContent = tailOf(words, 220); }
-    bubble.classList.add("on");
-  } else if (bubble.classList.contains("on") && !hideTimer) {
+    if (words !== lastWords) { lastWords = words; bubble.textContent = tailOf(words, mini ? 160 : 220); }
+    wantWords = true;
+    if (mini && !grown) api.send("grow");   // shown once the window has room (onMiniLayout)
+    else bubble.classList.add("on");
+  } else if (wantWords && !hideTimer) {
     // Linger a moment after the last word, then go.
-    hideTimer = setTimeout(() => { hideTimer = null; lastWords = ""; bubble.classList.remove("on"); }, 1500);
+    hideTimer = setTimeout(() => {
+      hideTimer = null; lastWords = ""; wantWords = false; bubble.classList.remove("on");
+      if (mini) api.send("shrink");
+    }, 1500);
   }
 });
 
 // ---------- the mouse: only on Rosin and the music bar ----------
 let over = false, press = null;
 function onRosin(x, y) {
+  if (mini) { const cx = miniOrb.x + 48, cy = miniOrb.y + 48; return (x - cx) ** 2 + (y - cy) ** 2 <= 36 * 36; }
   const r = img.getBoundingClientRect();   // the bob moves it a little; close enough
   const cx = r.left + r.width / 2, cy = r.top + r.height * 0.5, rx = r.width * 0.44, ry = r.height * 0.46;
   return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
@@ -122,7 +155,7 @@ window.addEventListener("pointermove", (e) => {
 window.addEventListener("pointerup", (e) => {
   if (!press) return;
   const p = press; press = null;
-  api.send(p.moved ? "drag-end" : "open");
+  api.send(p.moved ? "drag-end" : mini ? "talk" : "open");
   setOver(onRosin(e.clientX, e.clientY) || onBar(e.clientX, e.clientY));
 });
 window.addEventListener("contextmenu", (e) => { e.preventDefault(); if (onRosin(e.clientX, e.clientY)) api.send("menu"); });

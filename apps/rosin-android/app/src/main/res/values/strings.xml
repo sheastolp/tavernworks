@@ -2,5 +2,6 @@
 <resources>
     <string name="notif_channel">Rosin is on</string>
     <string name="notif_text">Rosin is floating on your screen. Tap to open.</string>
+    <string name="notif_text_mini">Rosin is a small orb on your screen. Tap the orb to talk.</string>
     <string name="notif_text_hidden">Rosin is listening for the laptop and chatting. Tap to open.</string>
 </resources>

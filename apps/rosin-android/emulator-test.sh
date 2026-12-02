@@ -38,6 +38,7 @@ a install -r "$APK"
 a shell wm size 720x1440; a shell wm density 320
 a shell appops set $PKG SYSTEM_ALERT_WINDOW allow
 a shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+a shell pm grant $PKG android.permission.RECORD_AUDIO 2>/dev/null || true
 a shell am start -n $PKG/.MainActivity
 for i in 1 2 3 4 5 6; do sleep 5; alive || { echo "!!!! emulator lost ${i}x5 s after opening Rosin"; finish 1; }; done
 sleep 10
@@ -119,10 +120,48 @@ echo "---- resumed activity after tapping Rosin:"
 a shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -3
 echo "---- Rosin's windows:"
 a shell dumpsys window windows | grep -E "Window #" | grep -i "$PKG" | head -10
-# Close floating Rosin by dropping it on the ✕ that shows at the bottom middle while it's dragged.
+# Minimize: drop Rosin on the shrink mark left of the ✕ (it shows while Rosin is dragged). Rosin goes back to its
+# spot as a small orb with a mic mark, with no music bar or bubble; a tap on it starts listening, a hold brings
+# full-size Rosin back.
 a shell input keyevent KEYCODE_HOME
 sleep 5
 CX=$(( W / 2 )); CY=$(( H - (32 + 72) * D / 160 ))
+MX=$(( CX - 128 * D / 160 ))
+ROSINW() { a shell dumpsys window windows | tr -d '\r' | grep -A40 -E "Window #.*Window\{[0-9a-f]+ u0 $PKG\}" | grep -oiE "frame=\[-?[0-9]+,-?[0-9]+\]\[-?[0-9]+,-?[0-9]+\]" | head -1 | sed -E 's/.*\[(-?[0-9]+),(-?[0-9]+)\]\[(-?[0-9]+),(-?[0-9]+)\]/\3 \1/' | awk '{print $1-$2}'; }
+FULLW=$(ROSINW); echo "---- Rosin's window width at full size: ${FULLW:-unknown}"
+a shell input swipe $X $Y $MX $CY 1500
+sleep 3
+shot 5b-mini-whole
+shot 5c-mini $X $Y
+NOV=$(WIN); MINIW=$(ROSINW)
+echo "---- after dropping Rosin on the shrink mark: $NOV floating window(s), Rosin ${MINIW:-unknown} px wide (expect 1, about $(( 64 * D / 160 )))"
+[ "$NOV" -ge 1 ] || { echo "!!!! Rosin went away instead of minimizing"; finish 1; }
+if [ -n "$MINIW" ] && [ "$MINIW" -gt $(( 80 * D / 160 )) ]; then echo "!!!! Rosin didn't shrink to the small orb"; finish 1; fi
+echo "---- the notification's buttons while minimized (expect Full size):"
+a shell dumpsys notification --noredact | tr -d '\r' | grep -A60 "pkg=$PKG" | grep -oE "(Full size|Minimize|Hide from screen|Show on screen|Switch off)" | sort -u
+a shell am start -n $PKG/.MainActivity --es rosin.test_music "'Song While Small'"
+sleep 3
+a shell input keyevent KEYCODE_HOME
+sleep 3
+NOV=$(WIN); echo "---- floating windows with a song on while minimized (expect 1, no music bar): $NOV"
+[ "$NOV" -le 1 ] || { echo "!!!! the music bar showed on the small orb"; finish 1; }
+a shell input tap $X $Y
+sleep 3
+alive || { echo "!!!! the emulator stopped answering after a tap on the small orb"; finish 1; }
+a shell pidof $PKG >/dev/null || { echo "!!!! Rosin stopped after a tap on the small orb"; finish 1; }
+shot 5d-mini-tapped $X $Y
+echo "---- after tapping the small orb (expect no Rosin app screen; the orb listens):"
+a shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -3
+a shell dumpsys activity services $PKG | grep -E "isForeground|foregroundServiceType|types=" | head -4
+a shell input tap $X $Y
+sleep 6
+a shell input swipe $X $Y $X $Y 1500
+sleep 3
+shot 5e-full-again $X $Y
+BACKW=$(ROSINW); echo "---- after holding the small orb: Rosin ${BACKW:-unknown} px wide (expect ${FULLW:-full size})"
+if [ -n "$BACKW" ] && [ -n "$FULLW" ] && [ "$BACKW" -lt "$FULLW" ]; then echo "!!!! holding the small orb didn't bring full-size Rosin back"; finish 1; fi
+sleep 2
+# Close floating Rosin by dropping it on the ✕ that shows at the bottom middle while it's dragged.
 a shell input swipe $X $Y $CX $CY 1500
 sleep 3
 shot 6-closed

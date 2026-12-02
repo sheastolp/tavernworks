@@ -1630,6 +1630,7 @@
                field("Twitch channel", chanIn), twChk, awakeChk, newBtn);
   // In the Android app: Rosin floating over other apps (and the home screen) can be switched off here.
   const RN = window.RosinNative;
+  let screenAnchor = awakeChk;   // the "Screen" rows go after "Keep screen on"
   if (RN && typeof RN.setFloating === "function") {
     const [floatChk, floatBox] = check("Float over other apps");
     try { floatBox.checked = !!RN.floating(); } catch {}
@@ -1637,7 +1638,24 @@
       try { RN.setFloating(floatBox.checked); R.status(floatBox.checked ? "Rosin floats over your other apps when you leave the app." : "Rosin won't float over other apps."); }
       catch { floatBox.checked = !floatBox.checked; R.status("The app couldn't change that. Update the app.", true); }
     });
-    awakeChk.after(floatChk);
+    awakeChk.after(floatChk); screenAnchor = floatChk;
+  }
+  // In the apps: Rosin shrunk to a small orb in the corner, out of the way of a game, still hearing you (tap the
+  // orb, Ctrl+Alt+T on Windows, or "Listen for Rosin") and still answering out loud. Android: RosinNative;
+  // Windows: RosinDesk (apps/rosin-desktop/preload.js).
+  const MINI = (RN && typeof RN.setMinimized === "function") ? RN : (window.RosinDesk && typeof window.RosinDesk.setMinimized === "function" ? window.RosinDesk : null);
+  if (MINI) {
+    const [miniChk, miniBox] = check("Minimize Rosin (a small orb: tap it to talk, Rosin still answers out loud)");
+    const readMini = () => { try { miniBox.checked = !!MINI.minimized(); } catch {} };
+    readMini();
+    window.addEventListener("rosin-mini", readMini);   // changed from the orb, the tray or the notification
+    miniBox.addEventListener("change", () => {
+      try {
+        MINI.setMinimized(miniBox.checked);
+        R.status(miniBox.checked ? "Rosin shrinks to a small orb when you leave the app. Tap the orb to talk; hold it (right-click on Windows) for full size." : "Rosin is full size again.");
+      } catch { miniBox.checked = !miniBox.checked; R.status("The app couldn't change that. Update the app.", true); }
+    });
+    screenAnchor.after(miniChk);
   }
   function fillModels() {
     modelSel.replaceChildren(...(models.length ? models : [{ name: "" }]).map((m) => new Option(labelOf(m) || "No models (laptop asleep?)", m.name)));

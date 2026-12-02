@@ -2,6 +2,9 @@
 <!-- Just Rosin on the desktop: Rosin alone, no box, with a speech bubble above it while it talks, and while Spotify
      has a song on, a music bar under it and the top antennae glowing with the song (gold for liked songs).
      Clicks pass through everywhere except Rosin. Click Rosin to open the app, drag Rosin to move it.
+     Minimized (html.mini): Rosin is a small orb with a mic mark and a ring that shows it listening, thinking and
+     talking. Click it to talk, drag it to move it, right-click it for full size. Its words show beside it only while
+     Rosin's voice is off; the window grows for them (main.js placeBuddy) and the orb stays put.
      What Rosin says comes from the app window, where Rosin's brain (the tavernworks.dev page) runs. -->
 <html lang="en">
 <head>
@@ -50,6 +53,31 @@
   #bubble::after, #bubble::before { content: ""; position: absolute; left: 50%; border: solid transparent; border-bottom: 0; }
   #bubble::after { bottom: -11px; margin-left: -10px; border-width: 11px 10px 0; border-top-color: #8c2c14; }
   #bubble::before { bottom: -8px; margin-left: -8px; border-width: 9px 8px 0; border-top-color: #f3dcc0; z-index: 1; }
+  /* ---------- minimized: the small orb ---------- */
+  #orb { position: absolute; left: 0; top: 0; width: 96px; height: 96px; display: none; pointer-events: none; }
+  html.mini #orb { display: block; }
+  html.mini #music { display: none !important; }
+  #ring { position: absolute; left: 16px; top: 16px; width: 64px; height: 64px; box-sizing: border-box; border-radius: 50%;
+          background: radial-gradient(circle at 50% 45%, rgba(60, 34, 20, .92), rgba(20, 12, 8, .92));
+          border: 3px solid rgba(255, 191, 63, .55); box-shadow: 0 2px 8px rgba(0, 0, 0, .45); transition: border-color .2s, box-shadow .2s; z-index: 0; }
+  #orb.listen #ring { border-color: #6fe3a0; box-shadow: 0 0 0 3px rgba(111, 227, 160, .35), 0 2px 8px rgba(0, 0, 0, .45); animation: pulse 1.1s ease-in-out infinite; }
+  #orb.think #ring { border-color: #ffbf3f; }
+  #orb.talk #ring { border-color: #ff8a3d; box-shadow: 0 0 0 3px rgba(255, 138, 61, .35), 0 2px 8px rgba(0, 0, 0, .45); animation: pulse .8s ease-in-out infinite; }
+  html.hover #orb #ring { box-shadow: 0 0 12px rgba(255, 150, 60, .8); }
+  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  #mic { position: absolute; left: 62px; top: 62px; width: 22px; height: 22px; border-radius: 50%; background: #2a1308;
+         border: 1.5px solid #ffbf3f; display: flex; align-items: center; justify-content: center; z-index: 2; }
+  #orb.listen #mic { background: #1d5a39; border-color: #6fe3a0; }
+  #mic svg { width: 13px; height: 13px; fill: #f6e7d2; }
+  /* Rosin itself, shrunk into the ring: the same rig, so its eye and the song's glow still work. */
+  html.mini #rig { animation: none; left: var(--ox, 0px); top: var(--oy, 0px); bottom: auto; margin-left: 0;
+                   transform: translateY(-3px) scale(.4); transform-origin: 75px 75px; z-index: 1; }
+  html.mini #bubble { left: 8px; right: 8px; width: auto; max-width: none; transform: none; font-size: 14px; bottom: var(--bb, 104px); }
+  html.mini #bubble::after, html.mini #bubble::before { left: var(--tail, 50%); }
+  html.mini #bubble.below { bottom: auto; top: var(--bt, 104px); }
+  html.mini #bubble.below::after { bottom: auto; top: -11px; border-width: 0 10px 11px; border-top-color: transparent; border-bottom-color: #8c2c14; }
+  html.mini #bubble.below::before { bottom: auto; top: -8px; border-width: 0 8px 9px; border-top-color: transparent; border-bottom-color: #f3dcc0; }
+  @media (prefers-reduced-motion: reduce) { #orb.listen #ring, #orb.talk #ring { animation: none; } }
   @media (prefers-reduced-motion: reduce) { #rig, html.song-playing .gem-glow { animation: none; } #turn, #gaze img { transition: none; } }
 </style>
 </head>
@@ -62,6 +90,10 @@
       <div class="gem" aria-hidden="true"></div>
       <div class="gem-glow" aria-hidden="true"></div>
     </div>
+  </div>
+  <div id="orb" aria-hidden="true">
+    <div id="ring"></div>
+    <div id="mic"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg></div>
   </div>
   <div id="music" aria-label="Spotify">
     <div id="song"></div>
