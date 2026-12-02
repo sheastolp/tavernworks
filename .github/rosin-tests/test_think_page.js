@@ -45,14 +45,17 @@ async function open(browser, s, gateDelay = 0) {
 }
 
 const look = (page) => page.evaluate(() => {
-  const t = document.getElementById("think"), r = t?.getBoundingClientRect();
+  const t = document.getElementById("think"), r = t?.getBoundingClientRect(), c = t?.querySelector("svg")?.getBBox && (() => {
+    const b = [...t.querySelectorAll(".cloud, .puff")].map((e) => e.getBoundingClientRect());
+    return { left: Math.min(...b.map((x) => x.left)), top: Math.min(...b.map((x) => x.top)), right: Math.max(...b.map((x) => x.right)), bottom: Math.max(...b.map((x) => x.bottom)) }; })();
   const rect = (el) => { if (!el) return null; const cs = getComputedStyle(el); if (cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? b : null; };
   const hit = (a, b) => !!(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
   const ctrl = rect(document.getElementById("controls")), badge = rect(document.getElementById("badge"));
   return t && {
     opacity: +getComputedStyle(t).opacity, w: Math.round(r.width), h: Math.round(r.height),
     inside: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1,
-    clearOfControls: !hit(r, ctrl), clearOfBadge: !hit(r, badge),
+    // The drawn cloud and puffs, not the empty corners of the bubble's box.
+    clearOfControls: !hit(c, ctrl), clearOfBadge: !hit(c, badge),
     loading: document.getElementById("rosin").classList.contains("loading"),
   };
 });

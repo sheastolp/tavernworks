@@ -116,7 +116,9 @@ html.song-playing body.lite .part[data-part^="antenna"] { filter: none; }
          transition: opacity 0.22s ease-out, transform 0.22s ease-out; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5)); }
 #rosin.thinking:not(.talk) #think, #rosin.loading:not(.talk) #think { opacity: 1; transform: none; }
 /* Phone on its side: Rosin is small and the badge sits over its top left, so the bubble floats out to the right. */
-@media (orientation: landscape) and (max-height: 500px) { #think { right: -34%; top: 10%; } }
+@media (orientation: landscape) and (max-height: 500px) { #think { right: -42%; top: 10%; } }
+/* A narrow OBS spot (the sudoku corner): the badge spans the top, so the bubble sits a little lower. */
+@media (max-width: 300px) { #think { top: 9%; } }
 #think svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #think .cloud, #think .puff { fill: #f3dcc0; stroke: #8c2c14; stroke-width: 7; }
 #think .dot { fill: #2a1308; opacity: 0.25; transform-box: fill-box; transform-origin: center;
