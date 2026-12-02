@@ -92,6 +92,16 @@ async function device(browser, { w, h, mob, ua, chat, start = "/rosin/", android
   await page.waitForTimeout(800);
   return { ctx, page };
 }
+// What the page sent to /api/clips/settings, and what came back, for a failure's details.
+function watchSettings(p) {
+  p.net = [];
+  const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(2);
+  p.on("request", (r) => { if (/\/api\/clips\/settings/.test(r.url())) p.net.push(`${at()} ${r.method()} ${r.postData() || ""}`); });
+  p.on("requestfailed", (r) => { if (/\/api\/clips\/settings/.test(r.url())) p.net.push(`${at()} failed ${r.failure()?.errorText}`); });
+  p.on("response", (r) => { if (/\/api\/clips\/settings/.test(r.url())) p.net.push(`${at()} ${r.status()}`); });
+  p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") p.net.push(`${at()} console ${m.text().slice(0, 200)}`); });
+  return p;
+}
 async function openClips(page) {
   await page.evaluate(() => { if (document.getElementById("clips").hidden) { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-clips").click(); } });
   await wait(400);
@@ -127,6 +137,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     for (const s of sizes) {
       const chat = first ? fakeChat() : null;
       const { ctx, page: p } = await device(browser, { ...s, chat });
+      watchSettings(p);
       ok(await until(() => p.evaluate(() => !!document.getElementById("btn-clips") && !document.getElementById("btn-clips").hidden)), `${s.name}: ⋯ has ✂️ Clips`);
       ok(await p.evaluate(() => document.getElementById("btn-clips").parentNode.id === "menu-video"), `${s.name}: ✂️ Clips sits in ⋯ → Video`);
       await openClips(p);
@@ -186,7 +197,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
         await box.locator("input").check();
         ok(await until(async () => (await clipsApi("list")).settings.rosin === true), "phone: a setting goes to the laptop");
         await p.selectOption("#clips .cl-picks select >> nth=0", "45");
-        ok(await until(async () => (await clipsApi("list")).settings.before === 45), "phone: clip length goes to the laptop", await p.evaluate(() => JSON.stringify([[...document.querySelectorAll("#clips .cl-picks select")].map((x) => x.value), window.RosinBrain.clips.state().settings, document.getElementById("status")?.textContent])));
+        ok(await until(async () => (await clipsApi("list")).settings.before === 45), "phone: clip length goes to the laptop", await p.evaluate(() => JSON.stringify([[...document.querySelectorAll("#clips .cl-picks select")].map((x) => x.value), window.RosinBrain.clips.state().settings, document.getElementById("status")?.textContent])) + " " + JSON.stringify(p.net));
         const f3 = await fits(p);
         ok(!f3.bad.length && !f3.hscroll, "phone: the settings fit", JSON.stringify(f3));
         await shot(p, "phone-settings");

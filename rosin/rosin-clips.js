@@ -10,12 +10,16 @@
  *   - his own "Clip that" tap here, or "Rosin, clip that"
  *   - Minecraft moments while he plays Minecraft, Bedrock or Java (rosin-minecraft.js: his death screen, chat's RIPs,
  *     Ctrl+Alt+K); clips made then are labelled with the game
+ *   - game moments in any other game, Dying Light or any little game (rosin-game.js: chat's RIPs or "clip it",
+ *     Ctrl+Alt+K); clips made then are labelled with the game too
  * Once Twitch has saved that part of the stream, the laptop cuts it two ways: tall 1080x1920 (Reels, Shorts, TikTok)
  * and wide (YouTube, X). Rosin writes a title and a caption with the Twitch link.
  *
  * ⋯ → ✂️ Clips: watch each one, Save it (the phone's Movies/Rosin in the Android app, a download elsewhere), Share it
  * (the share sheet, straight to Instagram or YouTube), copy the caption, edit, keep, delete, or put it on the 📺 YouTube
- * Waiting list. Nothing is posted anywhere by Rosin: every upload is his own tap. Only one device marks chat's moments
+ * Waiting list. Open clips folder shows where saved clips went: Videos\Rosin Clips in File Explorer on the Windows app,
+ * Movies/Rosin on the Android app, the browser's Downloads elsewhere.
+ * Nothing is posted anywhere by Rosin: every upload is his own tap. Only one device marks chat's moments
  * (the one answering chat). Hidden in OBS, and only for Sheamus.
  */
 (() => {
@@ -30,6 +34,8 @@
   const RN = window.RosinNative;
   const nativeSave = !!(RN && typeof RN.saveVideo === "function");
   const nativeShare = !!(RN && typeof RN.shareVideo === "function");
+  const RD = window.RosinDesk;   // the Rosin Windows app (apps/rosin-desktop/preload.js)
+  const deskSave = !!(RD && typeof RD.openClips === "function");   // 1.1.0 on: saved clips go to Videos\Rosin Clips
 
   let st = { loaded: false, why: "", items: [], settings: null, tools: {}, twitch: {}, youtube: false };
   const videos = new Map();
@@ -151,10 +157,14 @@
     else line = `${s?.on ? "Auto clipping is on" : "Auto clipping is off"}${st.twitch.channel ? " for #" + st.twitch.channel : ""}. Tall clips fit Instagram Reels, YouTube Shorts and TikTok; wide ones fit YouTube.`;
     out.push(el("p", st.why ? "cl-note cl-bad" : "cl-dim", line));
     const row = el("div", "cl-btns");
-    row.append(button("Clip that", clipThat, "cl-primary"), button(setOpen ? "Hide settings" : "Settings", () => { setOpen = !setOpen; draw(); }));
+    row.append(button("Clip that", clipThat, "cl-primary"), button("Open clips folder", openFolder, "cl-folder"),
+      button(setOpen ? "Hide settings" : "Settings", () => { setOpen = !setOpen; draw(); }));
     out.push(row);
+    if (folderNote) out.push(el("p", "cl-note cl-folder-note", folderNote));
     const mcLine = B.minecraft?.state?.()?.on ? B.minecraft.line() : "";
     if (mcLine) out.push(el("p", "cl-note cl-mc", mcLine));
+    const gmLine = !mcLine && B.game?.line ? B.game.line() : "";
+    if (gmLine) out.push(el("p", "cl-note cl-gm", gmLine));
     if (tapNote) out.push(el("p", "cl-note", tapNote));
     if (setOpen && s) out.push(settingsBox(s));
     return out;
@@ -170,9 +180,9 @@
     const sub = el("div", "cl-sub");
     sub.append(tick("When chat suddenly gets busy", "busy"), tick("When I, a mod or a VIP types !clip", "command"),
       tick("Raids, 5+ gifted subs, 100+ bit cheers", "events"), tick("When Rosin laughs or gasps at chat", "rosin"),
-      tick("Minecraft moments: my deaths, chat's RIPs", "game"));
+      tick("Game moments: chat's RIPs, my Minecraft deaths", "game"));
     sub.hidden = !s.on;
-    box.append(sub, tick('Rosin says "Clipped!" in chat after !clip', "say"));
+    box.append(sub, tick("Notice what game I'm playing", "games"), tick('Rosin says "Clipped!" in chat after !clip', "say"));
     const pick = (label, k, vals, fmt) => {
       const sel = el("select"); sel.setAttribute("aria-label", label);
       for (const v of vals) { const o = el("option", "", fmt(v)); o.value = v; o.selected = s[k] === v; sel.append(o); }
@@ -323,10 +333,42 @@
         const a = el("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.rel = "noopener";
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 60 * SEC);
-        notes.set(it.id, "Saved. Post it from your Downloads in Instagram, YouTube or anywhere.");
+        notes.set(it.id, deskSave ? "Saving to Videos\\Rosin Clips… Open clips folder shows it."
+          : "Saved. Post it from your Downloads in Instagram, YouTube or anywhere.");
+        if (deskSave) savingIds.push(it.id);
       }
     } catch (e) { errs.set(it.id, e.message || "Couldn't save it."); }
     busyIds.delete(it.id); draw();
+  }
+  // The Windows app says when a saved clip has landed in Videos\Rosin Clips (main.js), oldest save first.
+  const savingIds = [];
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || e.origin !== location.origin || !e.data?.__rosinClipSaved) return;
+    const id = savingIds.shift(), d = e.data;
+    const msg = d.ok ? `Saved to ${d.dir || "Videos\\Rosin Clips"}. Open clips folder shows it.` : "That save didn't finish. Try Save again.";
+    if (id) { notes.set(id, msg); errs.delete(id); } else folderNote = msg;
+    if (!panel.hidden) draw();
+  });
+
+  // Open clips folder: where saved clips are, on this device.
+  let folderNote = "";
+  async function openFolder() {
+    if (deskSave) {
+      try { const r = await RD.openClips(); folderNote = r?.ok ? r.msg || "Opened Videos\\Rosin Clips." : r?.msg || "Couldn't open the folder."; }
+      catch (e) { folderNote = "Couldn't open the folder: " + (e.message || e); }
+    } else if (RN && typeof RN.openClipsFolder === "function") {
+      const r = await native((id) => RN.openClipsFolder(id));
+      folderNote = r.msg || (r.ok ? "Opened Movies/Rosin." : "Couldn't open it. Saved clips are in Movies/Rosin: open it in Files or Gallery.");
+    } else if (nativeSave) {
+      folderNote = "Saved clips are in Movies/Rosin: open it in Files or Gallery. The newest Rosin app opens it from here.";
+    } else if (RD) {
+      folderNote = "Clips you Save go to Downloads for now. Rosin Windows app 1.1.0 opens a Rosin Clips folder from here.";
+    } else {
+      folderNote = ["phone", "tablet"].includes(H.device())
+        ? "Clips you Save go to this browser's Downloads: open Files, then Downloads. A browser page can't open a folder itself."
+        : "Clips you Save go to this browser's Downloads: Ctrl+J shows them. A browser page can't open a folder itself.";
+    }
+    draw();
   }
   async function shareClip(it, shape) {
     busyIds.add(it.id); errs.delete(it.id); notes.delete(it.id); draw();
@@ -374,5 +416,5 @@
     } });
   H.extraPrompt.push(() => isSheamus() && st.settings ? "When Sheamus asks you to clip something on stream, use clip_that. Clips land in ⋯ → ✂️ Clips for him to save or share; you never post them anywhere." : "");
   window.addEventListener("rosin-synced", (e) => { if (e.detail?.k === "name") drawBadge(); });
-  B.clips = { refresh, open: openPanel, clipThat, state: () => ({ ...st }), call, redraw: () => { if (!panel.hidden && !panel.contains(document.activeElement?.matches?.("select, input, textarea") ? document.activeElement : null)) draw(); } };
+  B.clips = { refresh, open: openPanel, clipThat, openFolder, state: () => ({ ...st }), call, redraw: () => { if (!panel.hidden && !panel.contains(document.activeElement?.matches?.("select, input, textarea") ? document.activeElement : null)) draw(); } };
 })();

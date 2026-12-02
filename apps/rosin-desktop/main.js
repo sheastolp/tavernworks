@@ -22,7 +22,7 @@
 //   Ctrl+Alt+Y   type to Rosin (opens the app and puts the cursor in the text box)
 //   While Fortnite runs (the treasure chest counter, rosin/rosin-fortnite.js):
 //   Ctrl+Alt+C   one more chest      Ctrl+Alt+X   take one back      Ctrl+Alt+N   a new match
-//   While Minecraft runs (Bedrock or Java, rosin/rosin-minecraft.js):
+//   While any game runs (Dying Light, Minecraft, Fortnite or any other, rosin/rosin-game.js):
 //   Ctrl+Alt+K   clip that (the last half minute or so goes to ⋯ → Video → Clips)
 //
 // Fortnite: every few seconds the app reads Windows' list of running programs (tasklist, the same list Task Manager
@@ -31,6 +31,13 @@
 // Minecraft the same way: Bedrock Edition is Minecraft.Windows.exe (from the Microsoft Store or the Xbox app, Preview
 // too); Java Edition is javaw.exe, and only a javaw.exe whose window title says Minecraft counts (the same list, with
 // window titles, asked for javaw.exe alone).
+// Any other game (games.js): every 8 seconds a hidden PowerShell lists the programs that have a window open, with
+// where each was started from (Task Manager's "Open file location"). One started from a game library (Steam, Epic,
+// GOG, the Xbox app, itch.io and the like) is a game, named by its library folder, so Dying Light on Steam and any
+// small game are known by name. Again only the list: the game, its files and its memory are never opened or read.
+//
+// Clips saved in the app (⋯ → Video → Clips → Save) go straight to Videos\Rosin Clips on this PC, and "Open clips
+// folder" opens that folder in File Explorer.
 //
 // The laptop key is entered once under ⋯ → Laptop key, the same as in a browser, and stays in this app's
 // own storage on this PC.
@@ -577,7 +584,8 @@ const BEDROCK_RX = /^minecraft\.windows\.exe$/i;                 // Bedrock Edit
 const MC_LAUNCHER_RX = /^minecraft(?:launcher)?\.exe$/i;          // the Minecraft Launcher on its own
 const JAVA_RX = /^javaw?\.exe$/i;
 const JAVA_TITLE_RX = /minecraft|lunar client|badlion|feather client/i;
-const game = { fortnite: false, epic: false, minecraft: "", mcLauncher: false, at: 0, keys: false, clipKey: false, javaAt: 0, java: false };
+const game = { fortnite: false, epic: false, minecraft: "", mcLauncher: false, any: null, at: 0, keys: false, clipKey: false, javaAt: 0, java: false };
+const GAMES = require("./games.js");
 const csvNames = (out) => String(out).split(/\r?\n/).map((l) => (l.match(/^"([^"]+)"/) || [])[1] || "").filter(Boolean);
 // Java Edition runs as javaw.exe like any Java program, so the window title decides. Asked for at most every 10 s,
 // and only for javaw.exe / java.exe (the full list with titles is slow).
@@ -608,7 +616,7 @@ function checkGame() {
       const changed = fortnite !== game.fortnite || epic !== game.epic || minecraft !== game.minecraft || mcLauncher !== game.mcLauncher;
       game.fortnite = fortnite; game.epic = epic; game.minecraft = minecraft; game.mcLauncher = mcLauncher;
       chestKeys(fortnite);
-      clipKey(!!minecraft);
+      clipKey(!!minecraft || fortnite || !!game.any);
       // The page hears it when it changes and every 20 seconds anyway, so the laptop knows the app is still there.
       if (changed || Date.now() - game.at > 20000) { game.at = Date.now(); sendGame(); }
     };
@@ -617,8 +625,45 @@ function checkGame() {
   });
 }
 function sendGame() {
-  if (win && !win.isDestroyed()) win.webContents.send("rosin-game", { fortnite: game.fortnite, epic: game.epic, minecraft: game.minecraft, mcLauncher: game.mcLauncher });
+  if (win && !win.isDestroyed()) win.webContents.send("rosin-game", { fortnite: game.fortnite, epic: game.epic, minecraft: game.minecraft, mcLauncher: game.mcLauncher,
+    any: game.any ? { name: game.any.name, store: game.any.store, exe: game.any.exe } : null });
 }
+// Any game: the hidden PowerShell (games.js) writes one line every 8 seconds; it's started again if it ever stops.
+let gamePs = null, gamePsTries = 0, gameAnyAt = 0;
+function watchGames() {
+  if (process.platform !== "win32" || gamePs || quitting) return;
+  const { spawn } = require("child_process");
+  const enc = Buffer.from(GAMES.PS_SCRIPT, "utf16le").toString("base64");
+  let ps;
+  try { ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-EncodedCommand", enc], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }); }
+  catch { return; }
+  gamePs = ps;
+  let buf = "";
+  ps.stdout.on("data", (c) => {
+    buf += c.toString("utf8");
+    let n;
+    while ((n = buf.indexOf("\n")) >= 0) {
+      const got = GAMES.parseLine(buf.slice(0, n).trim()); buf = buf.slice(n + 1);
+      if (!got) continue;
+      gamePsTries = 0; gameAnyAt = Date.now();
+      const g = GAMES.pickGame(got.list, got.fg);
+      const was = game.any ? game.any.name : "";
+      game.any = g;
+      clipKey(!!game.minecraft || game.fortnite || !!g);
+      if ((g ? g.name : "") !== was) { game.at = Date.now(); sendGame(); }
+    }
+    if (buf.length > 1e6) buf = "";
+  });
+  ps.on("exit", () => {
+    if (gamePs === ps) gamePs = null;
+    if (quitting) return;
+    gamePsTries++;
+    setTimeout(watchGames, Math.min(5 * 60000, 10000 * gamePsTries));
+  });
+  ps.on("error", () => {});
+}
+// No word from PowerShell for a while (stopped, or the PC slept): forget the game rather than keep the old one.
+setInterval(() => { if (game.any && Date.now() - gameAnyAt > 45000) { game.any = null; clipKey(!!game.minecraft || game.fortnite); sendGame(); } }, 15000);
 // The chest hotkeys are only taken while Fortnite runs, so Ctrl+Alt+C, X and N work as usual in other apps.
 function chestKeys(on) {
   if (on === game.keys) return;
@@ -629,14 +674,27 @@ function chestKeys(on) {
     else { try { globalShortcut.unregister(k); } catch {} }
   }
 }
-// Ctrl+Alt+K clips the moment, only while Minecraft runs (it's free in every other app).
+// Ctrl+Alt+K clips the moment, only while a game runs (it's free in every other app). Minecraft's own clip says so.
 function clipKey(on) {
   if (on === game.clipKey) return;
   game.clipKey = on;
   const k = "CommandOrControl+Alt+K";
-  if (on) { try { globalShortcut.register(k, () => { if (win && !win.isDestroyed()) win.webContents.send("rosin-clip", "minecraft"); }); } catch {} }
+  if (on) { try { globalShortcut.register(k, () => { if (win && !win.isDestroyed()) win.webContents.send("rosin-clip", game.minecraft ? "minecraft" : "game"); }); } catch {} }
   else { try { globalShortcut.unregister(k); } catch {} }
 }
+
+// ---------- the clips folder: Videos\Rosin Clips ----------
+const clipsDir = () => path.join(app.getPath("videos"), "Rosin Clips");
+const CLIP_FILE_RX = /^rosin-clip-[\w.-]+\.mp4$/i;
+ipcMain.handle("rosin-open-clips", async (e) => {
+  if (!win || e.sender !== win.webContents) return { ok: false, msg: "" };
+  try {
+    fs.mkdirSync(clipsDir(), { recursive: true });
+    const err = await shell.openPath(clipsDir());
+    return err ? { ok: false, msg: err } : { ok: true, msg: clipsDir() };
+  } catch (x) { return { ok: false, msg: x.message }; }
+});
+ipcMain.handle("rosin-clips-dir", (e) => (win && e.sender === win.webContents ? clipsDir() : ""));
 
 app.on("second-instance", (_e, argv) => { if (!finishSpotify(argv)) openApp(); });   // opening Rosin again opens the app
 
@@ -661,6 +719,18 @@ app.whenReady().then(() => {
     (permission === "media" || permission === "speaker-selection" || permission === "display-capture" || permission === "clipboard-sanitized-write" || LOCAL_NET.has(permission)) && isRosinUrl(origin));
   // ⋯ → Watch → "Share the game window": Rosin's page asks to see one window, and Sheamus picks which in a big,
   // touch-friendly list (picker.html). Nothing is shared until he taps one; only tavernworks.dev can ask.
+  // A clip saved from ⋯ → Video → Clips goes straight to Videos\Rosin Clips (no Save As box); anything else downloads as usual.
+  ses.on("will-download", (_e, item, wc) => {
+    const name = item.getFilename();
+    if (!CLIP_FILE_RX.test(name) || !isRosinUrl(wc?.getURL?.() || "")) return;
+    try {
+      fs.mkdirSync(clipsDir(), { recursive: true });
+      let to = path.join(clipsDir(), name), n = 1;
+      while (fs.existsSync(to)) to = path.join(clipsDir(), name.replace(/\.mp4$/i, ` (${++n}).mp4`));
+      item.setSavePath(to);
+      item.once("done", (_x, state) => { try { wc.send("rosin-clip-saved", { ok: state === "completed", file: path.basename(to), dir: clipsDir() }); } catch {} });
+    } catch {}
+  });
   ses.setDisplayMediaRequestHandler((request, callback) => {
     const from = request.frame?.url || request.securityOrigin || "";
     let answered = false;
@@ -688,6 +758,7 @@ app.whenReady().then(() => {
 
   checkGame();
   setInterval(checkGame, 5000);
+  watchGames();
   // A reloaded page hears at once instead of waiting for the next change.
   win.webContents.on("did-finish-load", () => setTimeout(sendGame, 1500));
 });
@@ -768,6 +839,6 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
   quitting = true; app.quit();
 }, 25000));
 
-app.on("before-quit", () => { quitting = true; });
+app.on("before-quit", () => { quitting = true; try { gamePs?.kill(); } catch {} });
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => {});   // lives in the tray until Quit

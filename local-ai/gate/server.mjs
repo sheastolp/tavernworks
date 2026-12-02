@@ -1938,7 +1938,7 @@ function twitchShared() {
 function syncSnapshot() {
   return { rev: sync.rev, persist: persists(), values: sync.values, site: sync.site, twitch: twitchShared(),
     spotify: links.spotify ? { linked: true, clientId: links.spotify.clientId, by: links.spotify.by || "", at: links.spotify.at || 0 } : { linked: false },
-    discord: discordShared(), stage: stageShared(), chests: chestShared(), minecraft: mcShared() };
+    discord: discordShared(), stage: stageShared(), chests: chestShared(), minecraft: mcShared(), playing: gameShared() };
 }
 const cleanKey = (k) => String(k || "").slice(0, 40);
 function syncValue(v) {
@@ -4122,12 +4122,17 @@ function ytFile(req, url, res, origin) {
 // unless kept. Instagram has no upload API for personal accounts, so posting there is his, from the phone's share sheet.
 //   POST /api/clips/list                 the clips, the settings, and what the laptop has (ffmpeg, yt-dlp, Twitch)
 //   POST /api/clips/mark { reason, by, note, at }   mark a moment (reason: command, event, rosin, game, tap)
-//   POST /api/clips/settings { on, busy, command, events, rosin, game, mc, before, after, say, keepDays }
+//   POST /api/clips/settings { on, busy, command, events, rosin, game, games, mc, before, after, say, keepDays }
 //   POST /api/clips/game { minecraft, launcher, label }   the Windows app: is Minecraft running (bedrock, java or "")
+//   POST /api/clips/game { any: { name, store, exe } | null, label }   the Windows app: the game he's playing, any game
 // Minecraft (Bedrock or Java Edition): while he plays, every clip says so (the title and caption know the game), and
 // the page marks Minecraft moments (reason "game"): his death screen seen in ⋯ → Watch, a wave of F / RIP in chat,
 // and Ctrl+Alt+K on the Windows app. Minecraft mode ("mc") is auto (the Windows app sees it running, or OBS's live
 // scene says Minecraft), on or off. Nothing reads or touches the game itself.
+// Any other game (Dying Light, Fortnite, small games): the Windows app names the game he has open (a program started from
+// Steam, Epic, GOG, the Xbox app, itch.io…), and when it can't (a console, the phone, the app closed) the Twitch category
+// does, if it's a game. Every clip says what he was playing, the title and caption know it, and the page marks game
+// moments for any game: a wave of F / RIP in chat and Ctrl+Alt+K. "games" (on by default) switches the naming off.
 //   POST /api/clips/edit { id, title, caption }   POST /api/clips/keep { id, keep }   POST /api/clips/drop { id }
 //   POST /api/clips/retry { id }          try a failed one again
 //   POST /api/clips/youtube { id, shape } put the tall or wide cut on the YouTube list (still waits for his tap there)
@@ -4136,8 +4141,8 @@ const CLIP_FILE = STATE_DIR && join(STATE_DIR, "clips.json");
 const CLIP_DIR = join(STATE_DIR || tmpdir(), "clips");
 const CLIP_MAX = 60;
 const CLIP_REASONS = ["busy", "command", "event", "rosin", "game", "tap"];
-const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, game: true, mc: "auto", before: 30, after: 15, say: true, keepDays: 14 };
-const ac = { items: [], settings: { ...CLIP_DEFAULTS }, making: false, vods: null, vodsAt: 0, lastSay: 0, game: null };
+const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, game: true, games: true, mc: "auto", before: 30, after: 15, say: true, keepDays: 14 };
+const ac = { items: [], settings: { ...CLIP_DEFAULTS }, making: false, vods: null, vodsAt: 0, lastSay: 0, game: null, play: null, cat: null };
 try {
   if (CLIP_FILE && existsSync(CLIP_FILE)) {
     const j = JSON.parse(readFileSync(CLIP_FILE, "utf8"));
@@ -4156,7 +4161,7 @@ const clipsChanged = () => { saveClips(); bump(); };
 for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => { if (clipSaveTimer) clipSaveNow(); process.exit(0); });
 function clipSettingsFrom(b, base) {
   const s = { ...base };
-  for (const k of ["on", "busy", "command", "events", "rosin", "game", "say"]) if (typeof b[k] === "boolean") s[k] = b[k];
+  for (const k of ["on", "busy", "command", "events", "rosin", "game", "games", "say"]) if (typeof b[k] === "boolean") s[k] = b[k];
   if (["auto", "on", "off"].includes(b.mc)) s.mc = b.mc;
   if ([15, 20, 30, 45, 60].includes(Number(b.before))) s.before = Number(b.before);
   if ([10, 15, 20, 30].includes(Number(b.after))) s.after = Number(b.after);
@@ -4173,7 +4178,7 @@ function clipLabel(r) {
   if (r.kind === "event") return r.note || "a stream event";
   if (r.kind === "busy") return `chat got busy (${r.note})`;
   if (r.kind === "rosin") return r.note || "Rosin reacted";
-  if (r.kind === "game") return r.note || "a Minecraft moment";
+  if (r.kind === "game") return r.note || "a game moment";
   return `${r.by ? r.by + " asked" : "you asked"}${r.note ? ` (${r.note})` : ""}`;
 }
 
@@ -4193,12 +4198,54 @@ function mcShared() {
     name: on ? MC_EDITIONS[edition] || "Minecraft" : "", moments: ac.settings.game !== false };
 }
 function mcGame(b) {
-  const before = JSON.stringify(mcShared());
-  const m = String(b.minecraft || "").toLowerCase();
-  ac.game = { minecraft: MC_EDITIONS[m] ? m : "", launcher: b.launcher === true, label: String(b.label || "the Windows app").replace(/[\u0000-\u001f]/g, " ").slice(0, 40), at: Date.now() };
-  const now = mcShared();
+  const before = JSON.stringify([mcShared(), gameShared()]);
+  const label = String(b.label || "the Windows app").replace(/[\u0000-\u001f]/g, " ").slice(0, 40);
+  if ("minecraft" in b) {   // Minecraft's own report (rosin-minecraft.js)
+    const m = String(b.minecraft || "").toLowerCase();
+    ac.game = { minecraft: MC_EDITIONS[m] ? m : "", launcher: b.launcher === true, label, at: Date.now() };
+  }
+  if ("any" in b) {         // any game (rosin-game.js): its name, or null for none
+    const a = b.any && typeof b.any === "object" ? b.any : null;
+    const name = a ? playName(a.name) : "";
+    ac.play = { name, store: a ? playName(a.store).slice(0, 20) : "", label, at: Date.now() };
+  }
+  const now = [mcShared(), gameShared()];
   if (JSON.stringify(now) !== before) bump();   // every device's sync hears it
-  return { ok: true, minecraft: now };
+  return { ok: true, minecraft: now[0], playing: now[1] };
+}
+
+// ---- any game: what is he playing? ----
+// Minecraft first (its own mode), then the game the Windows app names, then the Twitch category if it's a game.
+const playName = (t) => String(t || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+// Twitch categories that aren't games, so a clip isn't "playing Just Chatting".
+const NOT_GAME_CATS = /^(?:just chatting|music|art|talk shows? & podcasts|asmr|irl|travel & outdoors|food & drink|makers & crafting|beauty & body art|science & technology|software and game development|special events|sports|fitness & health|pools, hot tubs, and beaches|animals, aquariums, and zoos|politics|crypto|always on|co-working & studying|games \+ demos|retro|i'm only sleeping|writing & reading|dj)$/i;
+function gameShared() {
+  const mc = mcShared(), on = ac.settings.games !== false;
+  if (mc.on) return { on: true, name: mc.name, source: "minecraft", from: mc.from, store: "", moments: ac.settings.game !== false, naming: on };
+  const p = ac.play, fresh = !!p && Date.now() - p.at < GAME_FRESH_MS;
+  if (on && fresh && p.name) return { on: true, name: p.name, source: "app", from: p.label, store: p.store, moments: ac.settings.game !== false, naming: on };
+  const c = ac.cat, catFresh = !!c && Date.now() - c.at < 15 * 60000;
+  if (on && catFresh && c.name && !NOT_GAME_CATS.test(c.name)) return { on: true, name: c.name, source: "twitch", from: "", store: "", moments: ac.settings.game !== false, naming: on };
+  return { on: false, name: "", source: "", from: "", store: "", moments: ac.settings.game !== false, naming: on, app: fresh };
+}
+// The Twitch category, looked up when a clip is marked (at most once every two minutes), for a clip with no game yet.
+async function clipCategory() {
+  if (ac.cat && Date.now() - ac.cat.at < 2 * 60000) return ac.cat.name;
+  try {
+    const who = await ytTwitchWho();
+    const c = (await helix("/channels?" + qs({ broadcaster_id: who.id }), { as: who.as })).data?.[0];
+    const before = JSON.stringify(gameShared());
+    ac.cat = { name: playName(c?.game_name), at: Date.now() };
+    if (JSON.stringify(gameShared()) !== before) bump();
+  } catch { ac.cat = { name: ac.cat?.name || "", at: Date.now() - 60000 }; }   // try again in a minute
+  return ac.cat.name;
+}
+const gameNow = () => { const g = gameShared(); return g.on && g.naming !== false ? g.name : ""; };
+function clipGameLater(it) {
+  if (it.game || ac.settings.games === false) return;
+  clipCategory().then((name) => {
+    if (!it.game && name && !NOT_GAME_CATS.test(name) && ac.items.includes(it)) { it.game = name; clipsChanged(); }
+  }).catch(() => {});
 }
 
 // A moment worth a clip. Marks close together become one clip, a bit longer.
@@ -4214,8 +4261,9 @@ function clipMark(m) {
     near.reasons = [...(near.reasons || []), clipLabel(reason)].slice(-6);
     near.end = Math.min(near.start + 120000, Math.max(near.end, at + s.after * 1000));
     near.secs = Math.round((near.end - near.start) / 1000);
-    if (!near.game) { const mc = mcShared(); if (mc.on) near.game = mc.name; }
+    if (!near.game) near.game = gameNow();
     clipsChanged();
+    clipGameLater(near);
     return { ok: true, item: clipShow(near), merged: true };
   }
   // Not a flood: at most one automatic clip a minute and 20 in six hours (his own taps always count).
@@ -4223,12 +4271,12 @@ function clipMark(m) {
   if (kind !== "tap" && (recent.some((x) => now - x.made < 60000) || recent.length >= 20)) return { ok: false, why: "busy" };
   const it = { id: randomUUID().slice(0, 10), at, made: now, ch, state: "waiting", step: "Waiting for Twitch to save that part of the stream…", reasons: [clipLabel(reason)],
     start: at - s.before * 1000, end: at + s.after * 1000, secs: s.before + s.after, tries: 0, next: now + 3 * 60000, peek: randomBytes(12).toString("hex"), files: {}, title: "", caption: "" };
-  const mc = mcShared();
-  if (mc.on) it.game = mc.name;   // the title and caption know what he was playing
+  it.game = gameNow();   // the title and caption know what he was playing
   ac.items.push(it);
   while (ac.items.length > CLIP_MAX) { const i = ac.items.findIndex((x) => !x.kept && x.state !== "making"); if (i < 0) break; clipForget(ac.items[i]); ac.items.splice(i, 1); }
   clipsChanged();
-  console.log(new Date().toISOString(), `clips: marked a moment in #${ch} (${clipLabel(reason)})`);
+  clipGameLater(it);   // nothing known from the PC: the Twitch category, if it's a game
+  console.log(new Date().toISOString(), `clips: marked a moment in #${ch} (${clipLabel(reason)})${it.game ? " in " + it.game : ""}`);
   return { ok: true, item: clipShow(it) };
 }
 
@@ -4334,14 +4382,14 @@ async function clipsRoute(kind, b) {
   const tools = () => ytToolCheck();
   if (kind === "list") return { items: ac.items.slice().reverse().map(clipShow), settings: ac.settings, tools: tools(), persist: persists(),
     twitch: { linked: !!(links.host || links.twitch), channel: twitchHere.status?.channel || String(syncVal("channel") || "") }, youtube: !!GOOGLE && gHas("youtube"),
-    minecraft: mcShared() };
+    minecraft: mcShared(), playing: gameShared() };
   if (kind === "game") return mcGame(b);
   if (kind === "mark") {
     const r = clipMark({ kind: b.reason, by: b.by, note: b.note, at: b.at });
     if (r.ok && !r.merged && b.reason === "command") clipSay(`Clipped! Rosin cuts it once Twitch saves that part of the stream.`);
     return r;
   }
-  if (kind === "settings") { ac.settings = clipSettingsFrom(b, ac.settings); clipsChanged(); return { ok: true, settings: ac.settings, minecraft: mcShared() }; }
+  if (kind === "settings") { ac.settings = clipSettingsFrom(b, ac.settings); clipsChanged(); return { ok: true, settings: ac.settings, minecraft: mcShared(), playing: gameShared() }; }
   const it = ac.items.find((x) => x.id === String(b.id || ""));
   if (!it) throw fail(404, "That clip isn't here any more.");
   if (kind === "edit") {
@@ -4410,7 +4458,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, transcripts: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, anygame: true, transcripts: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {

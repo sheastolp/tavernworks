@@ -27,12 +27,18 @@ window.addEventListener("message", (e) => {
 
 // Fortnite and Minecraft (main.js reads Windows' list of running programs), the chest hotkeys and the Minecraft
 // clip hotkey, passed to the page (rosin/rosin-fortnite.js, rosin/rosin-minecraft.js) as window messages.
+// Any other game too (main.js and games.js: a program started from Steam, Epic, GOG, the Xbox app, itch.io…), by name.
 ipcRenderer.on("rosin-game", (_e, g) => {
   const minecraft = g?.minecraft === "bedrock" || g?.minecraft === "java" ? g.minecraft : "";
-  window.postMessage({ __rosinGame: true, game: { fortnite: !!g?.fortnite, epic: !!g?.epic, minecraft, mcLauncher: !!g?.mcLauncher } }, location.origin);
+  const a = g?.any && typeof g.any.name === "string" ? { name: g.any.name.slice(0, 60), store: String(g.any.store || "").slice(0, 20), exe: String(g.any.exe || "").slice(0, 60) } : null;
+  window.postMessage({ __rosinGame: true, game: { fortnite: !!g?.fortnite, epic: !!g?.epic, minecraft, mcLauncher: !!g?.mcLauncher, any: a } }, location.origin);
 });
 ipcRenderer.on("rosin-clip", (_e, what) => {
-  if (what === "minecraft") window.postMessage({ __rosinClip: "minecraft" }, location.origin);
+  if (what === "minecraft" || what === "game") window.postMessage({ __rosinClip: what }, location.origin);
+});
+// A clip saved from ⋯ → Video → Clips landed in Videos\Rosin Clips (main.js), for rosin-clips.js to say so.
+ipcRenderer.on("rosin-clip-saved", (_e, d) => {
+  window.postMessage({ __rosinClipSaved: true, ok: !!d?.ok, file: String(d?.file || ""), dir: String(d?.dir || "") }, location.origin);
 });
 ipcRenderer.on("rosin-chest", (_e, what) => {
   if (["add", "undo", "match"].includes(what)) window.postMessage({ __rosinChest: what }, location.origin);
@@ -43,6 +49,9 @@ ipcRenderer.on("rosin-chest", (_e, what) => {
 let mini = false;
 const miniChanged = () => webFrame.executeJavaScript(`window.dispatchEvent(new Event("rosin-mini"))`).catch(() => {});
 contextBridge.exposeInMainWorld("RosinDesk", {
+  // ⋯ → Video → Clips → Open clips folder: Videos\Rosin Clips in File Explorer. Answers { ok, msg }.
+  openClips: () => ipcRenderer.invoke("rosin-open-clips"),
+  clipsDir: () => ipcRenderer.invoke("rosin-clips-dir"),
   minimized: () => mini,
   setMinimized: (on) => { mini = !!on; ipcRenderer.send("rosin-desktop", mini ? "mini-on" : "mini-off"); },
 });
