@@ -94,7 +94,9 @@
 
   // ---------- stream: raids, subs, cheers, follows, and quiet chat ----------
   const tw = () => H.twitch();
-  const onStream = () => tw().on && !I.modOnly;
+  // Live on Twitch right now (rosin-web.js): off stream there's no chat to thank, welcome or start topics with.
+  const live = () => { try { return H.streaming ? !!H.streaming() : tw().on; } catch { return tw().on; } };
+  const onStream = () => tw().on && !I.modOnly && live();
   let lastChatAt = 0;
   const batch = { subs: [], gifts: [], cheers: [], follows: [], timer: 0 };
   function flushBatch() {
@@ -271,7 +273,7 @@
 
   // Small talk on stream waits until chat has actually gone quiet, and stays off with "start a topic" unticked.
   // Hosting alone, Rosin fills a quiet chat sooner (40 s) and starts topics even with that box unticked.
-  H.chatterHolds.push(() => tw().on && (I.modOnly || (!I.topics && !leads()) || (tw().connected && Date.now() - lastChatAt < (soloOn() ? 40 : leads() ? 60 : 90) * SEC)));
+  H.chatterHolds.push(() => tw().on && live() && (I.modOnly || (!I.topics && !leads()) || (tw().connected && Date.now() - lastChatAt < (soloOn() ? 40 : leads() ? 60 : 90) * SEC)));
   H.chatterTopics.push(() => {
     if (!onStream() || (!I.topics && !leads())) return [];
     const quiet = lastChatAt ? Math.round((Date.now() - lastChatAt) / MIN) : 0;
@@ -353,7 +355,7 @@
   const nextGap = () => { const g = SCREEN_GAP[I.level]; return g ? (g[0] + Math.random() * (g[1] - g[0])) * MIN : Infinity; };
   let screenAt = Date.now() + nextGap();
   function screenCue() {
-    const air = H.onAir(), host = air && seat();
+    const air = live() && H.onAir(), host = air && seat();
     return `This isn't from anyone: here's a picture of what's on Sheamus's screen right now${air ? ", which the viewers can see too" : ""}. ${host ? "Make one short, fun comment about it, like a host watching along with the viewers." : "Make one short, fun comment about it to Sheamus, like a co-host watching along with him."} Don't describe the whole picture, and never read out names, messages, numbers or other private text you can see. One or two short sentences, starting with a face tag. If you can't make out the picture, just make a little joke about squinting at it.${sudokuNow() ? " It's Sheamus's stream sudoku: a 9x9 numbers puzzle the viewers fill in from chat, not a jigsaw." : ""}`;
   }
   // The stream's sudoku is on screen: the sudoku scene is live, or the sudoku page is open in OBS. Colored cells can pass for jigsaw pieces in a picture.
@@ -517,7 +519,7 @@
     wordsField.hidden = onlyChk.hidden = !I.mod;
     const t = tw();
     streamNote.textContent = !t.on ? "These start once Twitch chat is on under ⋯ → Stream → Twitch (Twitch channel and Answer this Twitch chat)."
-      : "Rosin reads chat without signing in, so it never times out or bans anyone: a flagged line shows up here as a card, and you tap to open that viewer's Twitch card or copy the command. Follows only show up when your chat bot thanks the follower in chat."
+      : (live() ? "" : "You're not live right now, so these wait until you are. ") + "Rosin reads chat without signing in, so it never times out or bans anyone: a flagged line shows up here as a card, and you tap to open that viewer's Twitch card or copy the command. Follows only show up when your chat bot thanks the follower in chat."
         + (R.OBS || H.device() === "obs" ? " Cards don't show inside OBS: tick “Only flag chat” on your phone or another screen to see them there." : "");
     obsBox.hidden = I.screen !== "obs"; shareBtn.hidden = I.screen !== "share";
     shareBtn.textContent = share.video ? "Stop sharing" : "Share a screen or window";
@@ -558,6 +560,7 @@
   lookBtn.addEventListener("click", async () => { lookBtn.disabled = true; lookBtn.textContent = "Checking…"; await checkGoogle(true); lookBtn.disabled = false; lookBtn.textContent = "Check now"; draw(); });
   closeBtn.addEventListener("click", () => { panel.hidden = true; openBtn.setAttribute("aria-expanded", "false"); H.fit(); openBtn.focus(); });
   H.tick(30 * SEC, () => { if (!panel.hidden) draw(); });
+  window.addEventListener("rosin-live", () => { if (!panel.hidden) draw(); });
   if (I.screen === "obs") H.later(3 * SEC, obsConnect);
   draw();
 

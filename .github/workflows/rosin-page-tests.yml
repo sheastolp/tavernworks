@@ -84,6 +84,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_seat_page.js
+      - name: The laptop knows when Sheamus is live
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_live_gate.js
+      - name: Off stream, Rosin is an everyday companion
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_offline_page.js
       - name: Song changes have no time holds
         if: always()
         working-directory: .github/rosin-tests

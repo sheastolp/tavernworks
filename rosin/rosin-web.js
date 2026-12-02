@@ -62,7 +62,42 @@
   // The host seat (Sheamus's word, Dec 2: "Rosin needs to talk to me unless in the host seat"): Rosin hosting alone, or
   // set as the main host with Twitch chat on (on every device, the OBS overlay too). Out of it Rosin is his co-host and
   // talks to him: chat and the viewers only hear from it when it answers their own line.
-  const inSeat = () => { try { return soloOn() || !!(host.main() && S.twitchOn && S.channel); } catch { return soloOn(); } };
+  const inSeat = () => { try { return soloOn() || !!(host.main() && S.twitchOn && S.channel && streaming()); } catch { return soloOn(); } };
+  // Is Sheamus live on Twitch right now? (Sheamus, Dec 2: "When im not actively streaming, dont talk like there is a chat
+  // or stream".) Off stream Rosin is his everyday companion: no chat, viewers, stream or hosting talk, whatever's switched on.
+  // Who can tell: OBS on this device (its WebSocket, rosin-obs.js, says when it's streaming), the laptop (it asks Twitch
+  // once a minute and shares the answer with every device), or rosin-host.js asking through his linked channel when the
+  // laptop's gate is older. When none of them can, a viewer's line in his chat in the last 15 minutes counts as live.
+  const LIVE_FRESH = 3 * 60000, VIEWER_LIVE = 15 * 60000;
+  const live = { obs: null, gate: null, gateAt: 0, host: null, hostAt: 0, viewerAt: 0, was: null, startedAt: 0 };
+  function streamingWhy() {
+    const now = Date.now();
+    if (live.obs === true) return [true, "obs"];   // OBS is sending the stream (Twitch can take a minute to notice)
+    if (live.gate !== null && now - live.gateAt < LIVE_FRESH) return [live.gate, "twitch"];
+    if (live.host !== null && now - live.hostAt < LIVE_FRESH) return [live.host, "twitch"];
+    if (live.obs === false) return [false, "obs"];
+    return [!!(S.twitchOn && S.channel) && now - live.viewerAt < VIEWER_LIVE, "guess"];
+  }
+  function streaming() { try { return streamingWhy()[0]; } catch { return false; } }
+  // source: "obs" | "gate" | "host"; on: true, false, or null (can't tell). Tells the other parts when it flips.
+  function setLive(source, on, extra = {}) {
+    const v = on == null ? null : !!on;
+    if (source === "obs") live.obs = v;
+    else if (source === "gate") { live.gate = v; live.gateAt = v === null ? 0 : Date.now() - Math.max(0, Number(extra.age) || 0); }
+    else if (source === "host") { live.host = v; live.hostAt = v === null ? 0 : Date.now(); }
+    if (extra.startedAt) live.startedAt = extra.startedAt;
+    liveCheck();
+  }
+  function liveCheck() {
+    const now = streaming();
+    if (now === live.was) return;
+    const before = live.was; live.was = now;
+    window.dispatchEvent(new CustomEvent("rosin-live", { detail: { on: now, before, why: streamingWhy()[1] } }));
+  }
+  window.addEventListener("rosin-sync-state", (e) => {
+    const l = e.detail?.twitch?.live;
+    if (l && typeof l === "object" && "on" in l) setLive("gate", l.on, { age: l.age, startedAt: l.startedAt });
+  });
   const held = (list) => list.some((f) => { try { return f(); } catch { return false; } });
   let noTools = false;   // the chosen model turned tools down
   const liveExtras = () => extraTools.filter((t) => { try { return t.on(); } catch { return false; } });
@@ -172,6 +207,7 @@
   const KA = window.KeepAwake;
   const tick = (ms, fn) => { if (KA) return KA.ticker(ms, fn); const t = setInterval(fn, ms); return () => clearInterval(t); };
   const later = (ms, fn) => { if (KA) return KA.after(ms, fn); const t = setTimeout(fn, ms); return () => clearTimeout(t); };
+  tick(30000, liveCheck);   // what can tell goes stale after a few minutes, so the answer can change on its own
   KA?.hold("rosin");      // so Chrome doesn't freeze or discard the tab while Rosin's open
   const gopts = (o = {}) => (window.GateKey ? window.GateKey.opts(o) : o);
   // Copy a bit of text from a button tap. The Windows app (Electron) turns down the newer clipboard call, so the old way
@@ -215,9 +251,16 @@
   }
   // Out of the host seat, wherever an audience can hear (OBS, or Twitch chat on), who Rosin talks to: Sheamus.
   function seatNote() {
-    if (inSeat() || !(deviceNow() === "obs" || R.OBS || (S.twitchOn && S.channel))) return "";
+    if (inSeat() || !streaming()) return "";
     const him = S.name && !/^(stoned\s*)?sheamus$/i.test(S.name.trim()) ? S.name.trim().slice(0, 40).replace(/[()]/g, "") : "Sheamus";
     return `you're the co-host right now, not the host, so talk to ${him}, not to Twitch chat or the viewers, even when you speak up on your own; turn to a viewer only to answer their own [Twitch chat] line, and then just to them`;
+  }
+  // Off stream: no stream, chat or viewers to talk about or to, whatever's switched on. A viewer who still writes in his
+  // chat gets an answer, but only them.
+  function offNote() {
+    if (streaming()) return "";
+    const tw = S.twitchOn && S.channel ? " If a [Twitch chat] line comes in anyway, answer just that person, briefly." : "";
+    return "Sheamus isn't streaming right now, so there's no stream, chat or viewers around: talk just to the person you're with, like an everyday companion, and don't bring up chat, viewers, the stream, hosting, raids or clips unless they do." + tw;
   }
   // The app's note at the end of the newest message: the time and the device, the two things that change.
   function turnNote() {
@@ -227,7 +270,7 @@
     // Only a mood set by hand goes to the model (Auto follows Rosin's own replies, so telling it back would only feed itself).
     const mood = S.moodAuto ? "" : S.mood < 0.35 ? "; " + MOODS.calm : S.mood > 0.65 ? "; " + MOODS.lively : "";
     const onCall = callMode.on ? "; " + ON_CALL : "";
-    const alone = soloOn() ? (solo.note() || "") : hostLead() ? (host.note() || "") : seatNote();
+    const alone = soloOn() ? (solo.note() || "") : hostLead() ? (host.note() || "") : seatNote() || offNote();
     const bits = turnBits.map((f) => { try { return f() || ""; } catch { return ""; } }).filter(Boolean).map((b) => "; " + b).join("");
     // It goes before what they said, not after: models echo the last words they were given.
     return `((${when}, ${deviceNote()}${onCall}${mood}${alone ? "; " + alone : ""}${bits}))\n\n`;
@@ -1495,6 +1538,8 @@
           const seen = { kind: "chat", id: tags.id, login, user: tags["display-name"] || login, text: msg, tags, badges, bot: isBot(login), flagged: false, quiet };
           window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: seen }));
           tw.seen++; tw.lastMsg = { user: seen.user, text: msg.slice(0, 200), at: Date.now() }; twEvent();
+          // Someone other than Sheamus, his bots or Rosin talking in his chat: if nothing else can tell, he's likely live.
+          if (!seen.bot && !extraBots.has(login) && !badges.includes("broadcaster") && login !== String(S.channel || "").toLowerCase()) { live.viewerAt = Date.now(); liveCheck(); }
           if (listCmd || quiet) continue;
           // Sheamus's own line (Twitch marks the broadcaster) that's a music command ("rosin next song", "skip this song",
           // "play Song by Artist") is done at once, as if he'd said it to Rosin here. Never a viewer's, never Rosin's own posts.
@@ -1648,7 +1693,7 @@
     const who = S.name ? S.name.trim().slice(0, 40) : "whoever's around";
     const said = history.filter((m) => !m.idle);
     const fresh = said.length && Date.now() - (said[said.length - 1].at || 0) < 3 * 3600000;
-    const twitch = S.twitchOn && S.channel && tw.ws?.readyState === 1;
+    const twitch = S.twitchOn && S.channel && tw.ws?.readyState === 1 && streaming();
     const alone = soloOn();   // hosting on its own: nobody to ask but chat
     const topics = [
       "share a random passing thought, the kind you'd have while a bit stoned",
@@ -1662,14 +1707,14 @@
     if (fresh) topics.push("come back to something from earlier in the conversation", "come back to something from earlier in the conversation");
     // Out of the host seat Rosin talks to Sheamus, so only the host turns to the viewers and chat on its own.
     const seat = inSeat();
-    if (seat && device === "obs") topics.push("say something fun to the viewers watching the stream", "ask the stream a playful question");
+    if (seat && device === "obs" && streaming()) topics.push("say something fun to the viewers watching the stream", "ask the stream a playful question");
     if (seat && twitch) topics.push(`say something to the viewers in #${S.channel}'s Twitch chat`, "ask Twitch chat a fun question they can answer");
     for (const f of chatterTopics) { try { topics.push(...(f() || [])); } catch {} }
     let i = Math.floor(Math.random() * topics.length);
     if (i === lastTopic) i = (i + 1) % topics.length;
     lastTopic = i;
     const before = history.filter((m) => m.idle).slice(-5).map((m) => `"${m.content.replace(/\[[a-z]+\]\s*/g, "").slice(0, 120)}"`);
-    const size = { tiny: "One short sentence, under 12 words", short: "One short sentence", stream: seat ? "One or two short sentences the viewers will enjoy" : "One or two short sentences" }[deviceInfo().len] || "One or two short sentences";
+    const size = { tiny: "One short sentence, under 12 words", short: "One short sentence", stream: seat && streaming() ? "One or two short sentences the viewers will enjoy" : "One or two short sentences" }[deviceInfo().len] || "One or two short sentences";
     return `Nobody has said anything for a bit, so ${topics[i]}. ${size}, starting with a face tag.` +
       (before.length ? ` Say something new, not like these: ${before.join(" ")}` : "");
   }
@@ -1976,6 +2021,9 @@
     onAir: () => deviceNow() === "obs" || R.OBS || !!(S.twitchOn && S.channel),
     // In the host seat (hosting alone, or main host with Twitch on): only then does Rosin turn to chat on its own.
     inSeat: () => inSeat(), seatNote: () => seatNote(), chatterCue: () => chatterCue(),
+    // Live on Twitch right now (see streaming() above); setLive(source, on) for OBS and rosin-host.js to report what they see.
+    streaming: () => streaming(), liveWhy: () => streamingWhy()[1], liveStartedAt: () => live.startedAt, setLive,
+    liveFromGate: () => live.gate !== null && Date.now() - live.gateAt < LIVE_FRESH,
     deviceLen: () => deviceInfo().len, name: () => S.name.trim(),
     speakUp, heardFrom, holds, chatterHolds, chatterTopics, solo, host, holdChat: null, syncSettings: () => syncSettings(),
     dropChat: (drop) => { tw.pending = tw.pending.filter((p) => !drop(p)); },

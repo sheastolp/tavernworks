@@ -105,6 +105,7 @@ const fits = (page, id) => page.evaluate((id) => {
 }, id);
 async function rosin(browser, s, { said, obsHere = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: s.w, height: s.h }, isMobile: !!s.mob, hasTouch: !!s.mob || /Edg/.test(s.ua || ""), userAgent: s.ua });
+  await ctx.addInitScript(require("./live_init.js"));   // he's live: these are about the stream
   const sent = [];
   await toGate(ctx, said, sent);
   if (obsHere) await fakeObs(ctx);

@@ -50,7 +50,7 @@ function model(body) {
   return { content: "[happy] Aye, welcome in." };
 }
 
-async function device(browser, { w, h, mob, ua, chat, asks, start = "/rosin/", seed = {} }) {
+async function device(browser, { w, h, mob, ua, chat, asks, start = "/rosin/", seed = {} , live = true }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!mob, hasTouch: !!mob || /Edg/.test(ua || ""), userAgent: ua });
   const HD = { "Access-Control-Allow-Origin": SITE, "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "*" };
   await ctx.route(TAILNET + "/**", async (r) => {
@@ -67,6 +67,7 @@ async function device(browser, { w, h, mob, ua, chat, asks, start = "/rosin/", s
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   if (chat) await chat.attach(ctx);
+  if (live) await ctx.addInitScript(require("./live_init.js"));   // he's live unless a check says otherwise
   await ctx.addInitScript(([KEY, extra]) => {
     if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1");
     localStorage.setItem("tavernworks.gateKey", KEY);

@@ -35,7 +35,9 @@
   const tw = () => H.twitch();
   // The device that answers chat is the one that decides by itself (the others follow "Take over now" only).
   const answering = () => tw().on && (!H.answerHere || H.answerHere()) && !H.holdChat?.();
-  const watching = () => S.auto && !OBSVIEW && answering();
+  // Only while he's actually live (rosin-web.js asks Twitch and OBS): off stream there's no stream to carry.
+  const live = () => { try { return H.streaming ? !!H.streaming() : true; } catch { return true; } };
+  const watching = () => S.auto && !OBSVIEW && answering() && live();
   // The mic level also runs while Rosin is the main host (rosin-host.js), so it waits while he talks.
   const metering = () => watching() || (!OBSVIEW && answering() && !!B.host?.lead?.());
   const det = { lastVoice: Date.now(), loud: [], mic: null, micStarting: false, micErr: "", micId: null, obsMuted: null, obsMutedAt: 0, obsIgnore: false, obsInputs: null, obsTried: 0, dbg: { ticks: 0, suspended: 0, busy: 0, ignored: 0, loud: 0, hits: 0, rms: 0, rmsMax: 0, floor: 0, ctx: "" } };
@@ -140,6 +142,9 @@
     const [on, w] = decide();
     if (on !== hosting) switchTo(on, w); else if (on && w !== why) { why = w; draw(); }
   });
+  // The stream ended while he'd asked Rosin to take over: that ends with it, so off stream Rosin talks to him again and
+  // the next stream doesn't start with Rosin hosting alone.
+  window.addEventListener("rosin-live", (e) => { if (e.detail && e.detail.on === false && e.detail.before === true && S.now) back(); });
   // Talking or typing to Rosin means he's here (unless he asked Rosin to take over, or he's muted in OBS).
   window.addEventListener("rosin-turn", () => { det.lastVoice = Date.now(); });
 
@@ -178,7 +183,7 @@
     const l = line; l.trying = true;
     try { if (await H.speakUp(l.cue)) { if (line === l) line = null; } } catch {} finally { l.trying = false; }
   });
-  const onAir = () => H.onAir();
+  const onAir = () => H.onAir() && live();
   function switchTo(on, w) {
     const was = since;
     hosting = on; why = w;
@@ -296,6 +301,7 @@
     const ini = B.initiative, obsOk = !!ini?.obs?.().ok;
     watchP.textContent = !S.auto ? "Rosin hosts alone only when you tap I'm stepping away or say so."
       : !tw().on ? "It takes over by itself once Twitch chat is on (⋯ → Stream → Twitch)."
+      : !live() ? "You're not live right now, so Rosin stays with you. It takes over by itself only while you're streaming."
       : !watching() ? "The device that answers Twitch chat watches for you to go quiet."
       : (det.mic ? "Listening to how loud your mic is (the one picked under ⋯ → Settings → Listening). Nothing is recorded or sent."
         : det.micErr || (tapped ? "Starting the mic…" : "Tap anywhere on the page so Rosin can open the mic."))
@@ -312,6 +318,7 @@
   const shown = () => !!section.offsetParent;
   H.tick(5 * SEC, () => { if (shown()) draw(); });
   window.addEventListener("rosin-twitch-state", () => { if (shown()) draw(); });
+  window.addEventListener("rosin-live", () => { if (shown()) draw(); });
   // A setting changed on another of his devices (rosin-sync.js already saved it here).
   window.addEventListener("rosin-synced", (e) => {
     const { k, v } = e.detail || {};

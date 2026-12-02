@@ -75,6 +75,17 @@
     }
     return out;
   }
+  // Is OBS sending the stream? Only read, never started or stopped. Once on connect, then OBS's StreamStateChanged.
+  async function readStreaming() {
+    try { const r = await request("GetStreamStatus"); if (typeof r.outputActive === "boolean") liveFromObs(r.outputActive); } catch {}
+  }
+  // Only what this OBS said is taken back when it goes (never what another part of Rosin knows).
+  let toldLive = false;
+  function liveFromObs(on) {
+    if (on === null && !toldLive) return;
+    toldLive = on !== null;
+    try { H.setLive?.("obs", on); } catch {}
+  }
   let readSoon = null;
   const reread = () => { clearTimeout(readSoon); readSoon = setTimeout(() => readObs().catch(() => {}), 150); };
   function connect() {
@@ -90,19 +101,22 @@
         if (m.d?.authentication && !pass) { me.err = "OBS asks for a password. Enter the one from OBS's WebSocket Server Settings."; ws.close(); return; }
         // Scenes (4) and scene items (128) events, so the buttons follow what happens in OBS.
         // Inputs (8) too, so a browser source that's added, renamed or pointed elsewhere shows up.
-        ws.send(JSON.stringify({ op: 1, d: { rpcVersion: 1, authentication: await authFor(m.d, pass), eventSubscriptions: 4 | 8 | 128 } }));
-      } else if (m.op === 2) { me.ready = true; me.tries = 0; me.err = ""; readObs().catch((e) => { me.err = e.message; draw(); }); bridge(); }
+        // Outputs (64) too, only to read whether OBS is streaming: Rosin talks like it's on stream only while it is.
+        ws.send(JSON.stringify({ op: 1, d: { rpcVersion: 1, authentication: await authFor(m.d, pass), eventSubscriptions: 4 | 8 | 64 | 128 } }));
+      } else if (m.op === 2) { me.ready = true; me.tries = 0; me.err = ""; readObs().catch((e) => { me.err = e.message; draw(); }); bridge(); readStreaming(); }
       else if (m.op === 7) {
         const w = me.wait.get(m.d?.requestId); if (!w) return;
         me.wait.delete(m.d.requestId);
         m.d.requestStatus?.result ? w.ok(m.d.responseData || {}) : w.no(new Error(m.d.requestStatus?.comment || "OBS said no (" + (m.d.requestStatus?.code || "?") + ")."));
       } else if (m.op === 5) {
         const t = m.d?.eventType || "";
+        if (t === "StreamStateChanged" && typeof m.d?.eventData?.outputActive === "boolean") liveFromObs(m.d.eventData.outputActive);
         if (/^(CurrentProgramSceneChanged|SceneListChanged|SceneCreated|SceneRemoved|SceneNameChanged|SceneItem|InputCreated|InputRemoved|InputNameChanged|InputSettingsChanged)/.test(t)) reread();
       }
     };
     ws.onclose = (ev) => {
       const was = me.ready;
+      liveFromObs(null);   // OBS can't tell any more: Twitch (through the laptop) still can
       if (was) sayGone();
       me.ready = false; me.ws = null;
       for (const w of me.wait.values()) w.no(new Error("OBS closed the connection."));
@@ -119,6 +133,7 @@
     clearTimeout(me.timer); me.timer = null;
     if (me.ws) { me.ws.onclose = null; try { me.ws.close(); } catch {} }
     if (me.ready) sayGone();
+    liveFromObs(null);
     me.ws = null; me.ready = false;
     if (inflight) inflight.abort("off");   // the laptop stops counting OBS as connected right away, not after its wait
     if (clear) { me.scene = ""; me.scenes = []; me.items = []; me.browsers = []; me.err = ""; }

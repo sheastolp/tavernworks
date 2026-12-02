@@ -9,6 +9,7 @@ let pass = 0, fail = 0; const okAll = (c, n, x = "") => { c ? (pass++, console.l
   for (const [size, viewport, mob] of [["phone", { width: 360, height: 740 }, true], ["Legion Go 2", { width: 1280, height: 800 }, false]]) {
   const ok = (c, n, x = "") => okAll(c, size + ": " + n, x);
   const ctx = await browser.newContext({ viewport, isMobile: mob, hasTouch: true });
+  await ctx.addInitScript(require("./live_init.js"));   // he's live: these are about the stream
   const calls = []; let item = "t0", playing = true;
   await ctx.route("https://sdk.scdn.co/**", (r) => r.fulfill({ contentType: "text/javascript", body: "" }));
   await ctx.route("https://api.spotify.com/**", (r) => {
