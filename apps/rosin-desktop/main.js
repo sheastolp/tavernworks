@@ -22,6 +22,8 @@
 //   Ctrl+Alt+Y   type to Rosin (opens the app and puts the cursor in the text box)
 //   While Fortnite runs (the treasure chest counter, rosin/rosin-fortnite.js):
 //   Ctrl+Alt+C   one more chest      Ctrl+Alt+X   take one back      Ctrl+Alt+N   a new match
+//   The count shows in a small badge beside Rosin (and the small orb), over the game, while Fortnite mode is on and for
+//   two hours after the last chest.
 //   While any game runs (Dying Light, Minecraft, Fortnite or any other, rosin/rosin-game.js):
 //   Ctrl+Alt+K   clip that (the last half minute or so goes to ⋯ → Video → Clips)
 //
@@ -444,11 +446,17 @@ ipcMain.on("rosin-state", (e, s) => {
   lastState = {
     face: String(s.face || "normal").slice(0, 20), subs: String(s.subs || "").slice(-600),
     talking: !!s.talking, thinking: !!s.thinking, busy: !!s.busy, listening: !!s.listening, heard: !!s.heard,
-    music: cleanMusic(s.music), musicBarOff: !!settings.musicBarOff, quiet: !!s.quiet,
+    music: cleanMusic(s.music), musicBarOff: !!settings.musicBarOff, quiet: !!s.quiet, chests: cleanChests(s.chests),
   };
   if (buddy && !buddy.isDestroyed()) buddy.webContents.send("rosin-state", lastState);
 });
 
+// Fortnite's chest count (rosin/rosin-fortnite.js), shown in a small badge beside just-Rosin and the small orb.
+function cleanChests(c) {
+  if (!c || typeof c !== "object") return null;
+  const n = (v) => Math.max(0, Math.min(9999, Math.floor(Number(v) || 0)));
+  return { on: !!c.on, match: n(c.match), stream: n(c.stream), best: n(c.best) };
+}
 // The song Spotify has on in the app (rosin-spotify.js, window.RosinMusic.now()), for the glow and the music bar.
 function cleanMusic(m) {
   if (!m || typeof m !== "object" || !m.title) return null;

@@ -47,6 +47,7 @@ const srv = http.createServer(async (req, res) => {
     const h = Math.floor(mock.vodSecs / 3600), m = Math.floor(mock.vodSecs / 60) % 60, s = mock.vodSecs % 60;
     return send(200, { data: [{ id: "777", title: "Sudoku and pokey mon night", created_at: iso(mock.vodAt || VOD_START), duration: `${h}h${m}m${s}s`, url: "https://www.twitch.tv/videos/777" }] });
   }
+  if (p === "/helix/streams" && mock.offline != null) return send(200, { data: mock.offline ? [] : [{ id: "1", user_login: "stonedsheamus", type: "live" }] });
   if (p === "/helix/chat/messages") { mock.said.push(JSON.parse(body)); return send(200, { data: [{ message_id: "x", is_sent: true }] }); }
   if (p.startsWith("/yt/channels")) return send(200, { items: [{ id: "UCtest", snippet: { title: "Stoned Sheamus" }, statistics: { subscriberCount: "1" }, contentDetails: { relatedPlaylists: { uploads: "UU" } } }] });
   send(404, { error: { message: "mock: no route " + p } });
@@ -166,6 +167,17 @@ const gateNow = async () => { const r = await fetch(G + "/health"); return Date.
     const C = r.j.item;
     r = await api("mark", { reason: "nonsense" });
     ok(r.j.ok, "an unknown reason counts as a tap", r.j);
+
+    // Not streaming: Twitch says offline, so a clip says so at once instead of waiting hours for nothing.
+    mock.offline = true; await wait(2300);
+    const nBefore = (await list()).items.length;
+    r = await api("mark", { reason: "tap", by: "Sheamus", note: "Fortnite, Ctrl+Alt+K" });
+    ok(r.j.ok === false && r.j.why === "offline" && /not live on Twitch/.test(r.j.error || ""), "off stream, a clip says he isn't live", r.j);
+    ok((await list()).items.length === nBefore, "and nothing waits on the list", nBefore);
+    mock.offline = false; await wait(2300);
+    r = await api("mark", { reason: "tap", by: "Sheamus" });
+    ok(r.j.ok, "live again, clips work", r.j);
+    mock.offline = null;
 
     // A restart keeps the clips; one being cut goes back to waiting.
     const before = (await list()).items.length;

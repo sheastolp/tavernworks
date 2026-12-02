@@ -121,6 +121,14 @@ const op = (b) => post("/api/chests", b);
     await wait(3600);
     r = await get("/api/chests");
     ok(r.j.on === false && r.j.running === null, "no word from the Windows app for a minute: Fortnite mode off", r.j);
+    // The app's game list (any game) says Fortnite though its own Fortnite report never came: the counter still shows.
+    r = await post("/api/clips/game", { any: { name: "Fortnite", store: "Epic Games", exe: "FortniteClient-Win64-Shipping.exe" }, label: "Legion Go 2" });
+    r = await get("/api/chests");
+    ok(r.j.on === true && r.j.playing === "app", "the app's game list saying Fortnite turns Fortnite mode on too", r.j);
+    r = await post("/api/clips/game", { any: { name: "Dying Light", store: "Steam" }, label: "Legion Go 2" });
+    r = await get("/api/chests");
+    ok(r.j.on === false && !r.j.playing, "another game: Fortnite mode off", r.j);
+    await post("/api/clips/game", { any: null, label: "Legion Go 2" });
     r = await op({ op: "mode", mode: "on" });
     ok(r.j.on === true, "switched on by hand: on with no app", r.j);
 

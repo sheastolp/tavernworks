@@ -117,6 +117,7 @@ const status = (p) => p.evaluate(() => document.getElementById("status")?.textCo
       await api("/api/chests", { op: "mode", mode: "auto" });
       await api("/api/chests", { op: "say", on: true });
       await api("/api/chests/game", { fortnite: false, epic: false });
+      await api("/api/chests", { op: "stream", kind: "tap" });   // a fresh stream: no chest lately, so nothing to keep in sight
       const chat = first ? fakeChat() : null;
       const { ctx, page: p } = await device(browser, s, { chat });
       ok(await until(() => p.evaluate(() => !!window.RosinBrain?.fortnite?.state())), `${s.name}: Rosin has the chest count`);
@@ -130,6 +131,14 @@ const status = (p) => p.evaluate(() => document.getElementById("status")?.textCo
       await p.locator(".fn-chip .fn-add").click();
       ok(await until(async () => (await count()).match === m0 + 1), `${s.name}: +1 chest on the chip counts one`, await count());
       ok(await until(async () => /Chests 1/.test(await p.locator(".fn-chip .fn-count").textContent())), `${s.name}: the chip says 1`);
+      ok(/1 this stream/.test(await p.locator(".fn-chip .fn-count").textContent()), `${s.name}: and this stream's count under it`, await p.locator(".fn-chip .fn-count").textContent());
+      ok(await p.locator("#btn-chests").evaluate((b) => !b.hidden && /Chests 1/.test(b.textContent)), `${s.name}: ⋯ has a Chests button with the count`);
+      ok(await p.locator(".fn-chip .fn-clip").isVisible(), `${s.name}: the chip has a Clip button`);
+      await p.evaluate(() => { window.__clipped = []; window.RosinBrain.game.clip = (w) => window.__clipped.push(w); });
+      await p.locator(".fn-chip .fn-clip").click();
+      ok(await until(() => p.evaluate(() => window.__clipped.length === 1)), `${s.name}: the Clip button asks for a clip`);
+      const shown = await p.evaluate(() => window.RosinBrain.fortnite.shown());
+      ok(shown && shown.on === true && shown.match === 1 && shown.stream === 1, `${s.name}: the Windows app gets the count to show beside Rosin`, shown);
       await fromApp(p, { __rosinChest: "add" });
       ok(await until(async () => (await count()).match === 2), `${s.name}: the Windows app's Ctrl+Alt+C counts one`, await count());
       await fromApp(p, { __rosinChest: "undo" });
@@ -210,6 +219,14 @@ const status = (p) => p.evaluate(() => document.getElementById("status")?.textCo
         ok(await until(async () => (await count()).mode === "auto"), "phone: back to Auto");
         void H;
       }
+      // Fortnite closes: the count stays in sight (no +1 or Clip) so he can still see the total.
+      await fromApp(p, { __rosinGame: true, game: { fortnite: false, epic: false } });
+      ok(await until(async () => !(await count()).on), `${s.name}: Fortnite closed: Fortnite mode goes off`, await count());
+      ok(await until(() => p.evaluate(() => !window.RosinBrain.fortnite.state()?.on)), `${s.name}: the page hears it`);
+      ok(await chipShown(p), `${s.name}: the chest count stays on screen after the game`);
+      ok(await p.evaluate(() => document.querySelector(".fn-chip .fn-add").hidden && document.querySelector(".fn-chip .fn-clip").hidden), `${s.name}: without +1 or Clip`);
+      ok(await p.evaluate(() => !document.getElementById("btn-chests").hidden), `${s.name}: ⋯ still has Chests`);
+      ok((await p.evaluate(() => window.RosinBrain.fortnite.shown()))?.on === false, `${s.name}: the Windows app still gets the count`);
       ok(!p.errors.length, `${s.name}: no page errors`, p.errors.join(" | "));
       await ctx.close();
       first = false;

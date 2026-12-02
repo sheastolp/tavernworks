@@ -5,6 +5,7 @@
      Minimized (html.mini): Rosin is a small orb with a mic mark and a ring that shows it listening, thinking and
      talking. Click it to talk, drag it to move it, right-click it for full size. Its words show beside it only while
      Rosin's voice is off; the window grows for them (main.js placeBuddy) and the orb stays put.
+     While Fortnite mode is on (and two hours after the last chest), a small badge beside Rosin shows the chest count.
      What Rosin says comes from the app window, where Rosin's brain (the tavernworks.dev page) runs. -->
 <html lang="en">
 <head>
@@ -77,7 +78,19 @@
   html.mini #bubble.below { bottom: auto; top: var(--bt, 104px); }
   html.mini #bubble.below::after { bottom: auto; top: -11px; border-width: 0 10px 11px; border-top-color: transparent; border-bottom-color: #8c2c14; }
   html.mini #bubble.below::before { bottom: auto; top: -8px; border-width: 0 8px 9px; border-top-color: transparent; border-bottom-color: #f3dcc0; }
-  @media (prefers-reduced-motion: reduce) { #orb.listen #ring, #orb.talk #ring { animation: none; } }
+  /* Fortnite's chest count (rosin-fortnite.js, through the app): a small badge beside Rosin, over the game. Minimized,
+     a gold number on the orb's corner. It never takes the mouse. */
+  #chests { position: absolute; left: 4px; bottom: 84px; display: none; flex-direction: column; align-items: center; padding: 4px 10px;
+            border-radius: 14px; border: 1.5px solid #e0a84a; background: rgba(36, 24, 10, .9); color: #f5c873; pointer-events: none;
+            font: 700 14px/1.15 "Segoe UI", system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0, 0, 0, .45); z-index: 3; }
+  #chests.on { display: flex; }
+  #chests small { font-size: 11px; font-weight: 600; opacity: .85; }
+  #chests.bump { animation: bump .6s ease-out; }
+  @keyframes bump { 0% { transform: scale(1); } 30% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  html.mini #chests { left: var(--cx, 2px); top: var(--cy, 2px); bottom: auto; min-width: 26px; height: 26px; padding: 0 6px; box-sizing: border-box;
+                      justify-content: center; border-radius: 13px; font-size: 14px; }
+  html.mini #chests small, html.mini #chests .full { display: none; }
+  @media (prefers-reduced-motion: reduce) { #orb.listen #ring, #orb.talk #ring { animation: none; } #chests.bump { animation: none; } }
   @media (prefers-reduced-motion: reduce) { #rig, html.song-playing .gem-glow { animation: none; } #turn, #gaze img { transition: none; } }
 </style>
 </head>
@@ -95,6 +108,7 @@
     <div id="ring"></div>
     <div id="mic"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg></div>
   </div>
+  <div id="chests" role="status" aria-live="polite"><div><span class="full">Chests </span><b id="chests-n">0</b></div><small id="chests-s"></small></div>
   <div id="music" aria-label="Spotify">
     <div id="song"></div>
     <div class="row">

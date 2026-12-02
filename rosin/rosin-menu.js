@@ -3,7 +3,7 @@
  * Every other rosin-*.js file still makes its own button (H.quick.append) and settings rows (H.more.append), exactly as
  * before. This file only moves them, once they exist, into:
  *
- *   top row (one tap):  Host, I'm back (only while Rosin hosts alone), Watch, Music
+ *   top row (one tap):  Host, I'm back (only while Rosin hosts alone), Watch, Chests (only around Fortnite), Music
  *   groups (tap to open one at a time, the last one opened stays open on this device):
  *     Stream ›    Twitch, OBS, Pages, Words, Stream window, Discord
  *     Video ›     Clip, Clips, YouTube (AI video waits for the AI Pool split and isn't in the menu)
@@ -29,7 +29,7 @@
     { key: "video", label: "Video", ids: ["btn-clip", "btn-clips", "btn-yt"] },
     { key: "rosin", label: "Rosin", ids: ["btn-faces", "btn-compass", "btn-initiative", "btn-changes", "btn-mail"] },
   ];
-  const TOP = ["btn-host", "btn-imback", "btn-watch", "btn-music"];
+  const TOP = ["btn-host", "btn-imback", "btn-watch", "btn-chests", "btn-music"];
   const GROUP_OF = {};
   for (const g of GROUPS) for (const id of g.ids) GROUP_OF[id] = g.key;
 
