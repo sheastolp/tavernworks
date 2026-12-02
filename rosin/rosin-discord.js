@@ -147,7 +147,7 @@
       item.append(el("p", "dc-where", `#${t.channel} in ${t.server} · ${when}${t.live ? " · still going" : ""}`),
         el("p", "dc-said", `${t.lines} ${t.lines === 1 ? "line" : "lines"}${t.people.length ? ", " + t.people.join(", ") : ""}${t.postError ? ". The link couldn't be posted: " + t.postError : ""}`));
       const row = el("div", "dc-row");
-      if (/^https:\/\/[^\s]+#[a-f0-9]{16}\.[a-f0-9]{32}$/.test(t.link || "")) {
+      if (/^(?:https:\/\/|http:\/\/127\.0\.0\.1[:/])\S+#[a-f0-9]{16}\.[a-f0-9]{32}$/.test(t.link || "")) {   // http only for a test gate on this machine
         const a = el("a", "dc-button", "Open"); a.href = t.link; a.target = "_blank"; a.rel = "noopener noreferrer"; row.append(a);
       }
       const del = el("button", "", "Delete"); del.type = "button";
