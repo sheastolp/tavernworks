@@ -161,6 +161,7 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.joi
         await wait(900 + i * 400);   // he presses a second or so after the kill
         await fromApp(p, { __rosinClip: "game" });
         await wait(2400);
+        console.log("  teach", i + 1, JSON.stringify(await p.evaluate(() => window.RosinBrain.game.kills.debug())));
         if (i < 2) ok(await until(async () => (await chipText(p)) === `Teaching ${i + 1}/3`), `Legion: kill ${i + 1} shown`, [await chipText(p), await status(p)]);
         if (i === 0) { await wait(3000); await sign(p, "parkour"); await wait(2500); }   // parkour XP between kills
       }

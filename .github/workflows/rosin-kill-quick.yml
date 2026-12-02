@@ -1,0 +1,39 @@
+# Temporary, for the rosin-game-kills branch only: runs just the kill tests (removed before merging).
+name: Rosin kill tests (quick)
+on:
+  push:
+    branches: ["rosin-game-kills"]
+permissions:
+  contents: read
+jobs:
+  kills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Playwright
+        working-directory: .github/rosin-tests
+        run: |
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Start the site
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          nohup python3 -m http.server 8099 --bind 127.0.0.1 > "$RUNNER_TEMP/site.log" 2>&1 &
+          for i in $(seq 30); do curl -sf -o /dev/null http://127.0.0.1:8099/rosin/ && break; sleep 1; done
+      - name: Any game kills (drawn frames)
+        working-directory: .github/rosin-tests
+        run: node test_kill_eyes.js
+      - name: Any game kills in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_kill_page.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kill-shots
+          path: ${{ runner.temp }}/shots

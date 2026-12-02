@@ -132,11 +132,16 @@
   if (B.watch) { const was = B.watch.fast; B.watch.fast = () => (typeof was === "function" && !!was()) || killWanted(); }
 
   let kLooks = [], kPrev = null, kLastAt = 0, kShape = 0, lastKill = 0, killRun = [], killRest = 0, shapeWarned = "";
+  const kDbg = { resets: 0, why: "", miss: null };   // for the page tests: why the looks started over, and a teach that didn't count
+  const restart = (why) => { if (kLooks.length) { kDbg.resets++; kDbg.why = why; } kLooks = []; kPrev = null; };
   H.tick(300, () => {
-    if (!killWanted()) { kLooks = []; kPrev = null; return; }
+    if (!killWanted()) {
+      if (kLooks.length) restart(!momentsOn() ? "moments" : !isSheamus() ? "name" : !sharing() ? "sharing" : "not teaching or on");
+      return;
+    }
     const f = B.watch?.frame?.();
     if (!f || !f.img || f.at === kLastAt || Date.now() - f.at > 4 * SEC) return;
-    if (kLastAt && f.at - kLastAt > 5 * SEC) { kLooks = []; kPrev = null; }   // a gap: start the history over
+    if (kLastAt && f.at - kLastAt > 5 * SEC) restart("gap");   // a gap: start the history over
     kLastAt = f.at;
     let L;
     try { L = KE.look(f.img, kPrev); } catch { return; }
@@ -185,6 +190,7 @@
       if (teach !== k) return;
       const looks = kLooks.filter((L) => L.at >= at - 4 * SEC && L.at <= at + 1.5 * SEC).map((L) => ({ sc: L.sc, col: L.col, at: L.at / SEC }));
       if (looks.filter((L) => L.sc).length < 3) {
+        kDbg.miss = { inWindow: looks.length, scored: looks.filter((L) => L.sc).length, all: kLooks.length, at, last: kLastAt };
         note = "Rosin couldn't see the game moving just then, so that one didn't count. Keep the game shared in ⋯ → Watch, and press right after a kill.";
         R.status(note, true); draw(); return;
       }
@@ -288,5 +294,6 @@
   // Watch starting or stopping changes what the kill lines say.
   H.tick(5 * SEC, () => { const sh = sharing(); if (sh !== draw.sharing) { draw.sharing = sh; draw(); } });
   B.game = { state: () => pl, line, note: () => note, clip: clipNow, report, killBox, kills: { teaching, start: teachStart, stop: teachStop, press: teachPress,
-    pause: killsPause, forget: killsForget, sign: () => mine(), lastKill: () => lastKill, looks: () => kLooks.length } };
+    pause: killsPause, forget: killsForget, sign: () => mine(), lastKill: () => lastKill, looks: () => kLooks.length, debug: () => ({ ...kDbg, looks: kLooks.length,
+    scored: kLooks.filter((L) => L.sc).length, moving: kLooks.slice(-5).map((L) => Math.round(L.moving * 100) / 100) }) } };
 })();
