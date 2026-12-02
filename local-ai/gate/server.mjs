@@ -4399,7 +4399,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, transcripts: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
