@@ -11,7 +11,7 @@
  * a short video to save or share. Nothing is posted anywhere: saving and sharing only happen on a tap. The
  * player and the clip button are hidden in OBS, and Drive videos are never shown while on air.
  *
- * 🪄 AI video under ⋯ is the slot for making new videos with AI. The FX705's GTX 1650 can't run a video model, so
+ * 🪄 AI video is the slot for making new videos with AI. Its button is left out of ⋯ for now (Sheamus, Nov 30). The FX705's GTX 1650 can't run a video model, so
  * it waits for the AI Pool split: until the laptop's gate has a video backend (GATE_VIDEO_URL), it says so and does
  * nothing else. Once one is connected, it takes a description and shows the finished video to save.
  */
@@ -321,7 +321,7 @@
     recorder.start(500);
     clipBtn.textContent = "⏹ Stop clip"; clipBtn.setAttribute("aria-pressed", "true");
     R.status(opts.note || ("Recording a clip of Rosin. Ask it something: it stops after Rosin answers, or tap ⏹."
-      + (r0.voiceNote ? " Only a laptop voice is recorded, so pick one under ⋯ for sound." : "")));
+      + (r0.voiceNote ? " Only a laptop voice is recorded, so pick one under ⋯ → Settings → Voice for sound." : "")));
     return true;
   }
   function stopClip() {
@@ -367,7 +367,7 @@
     try {
       const r = await fetch(H.GATE + "/api/video/status", H.gopts({ signal: H.timeout(8000) }));
       if (r.status === 404) return { ready: false, why: NEEDS_SPLIT };   // a gate from before the slot
-      if (r.status === 401) return { ready: false, why: "The laptop key is missing or wrong. Check it under ⋯." };
+      if (r.status === 401) return { ready: false, why: "The laptop key is missing or wrong. Check it under ⋯ → Settings." };
       const j = await r.json().catch(() => ({}));
       return j.ready ? { ready: true } : { ready: false, why: j.connected ? (j.why || "The video backend isn't answering.") : NEEDS_SPLIT };
     } catch { return { ready: false, why: "Can't reach the AI laptop right now." }; }
@@ -407,10 +407,11 @@
       closeCard(); R.status(e.name === "TimeoutError" || e.name === "AbortError" ? "The video took too long, so I stopped waiting." : e.message, true);
     } finally { stop(); making = false; }
   }
-  H.quick.append(makeBtn);
+  // Not in the ⋯ menu until the AI Pool split can make videos (Sheamus asked to drop it, Nov 30). To bring it back:
+  // H.quick.append(makeBtn);
 
   // What Rosin knows about videos. Fixed per setting, so the laptop's cache still holds.
-  H.extraPrompt?.push(() => H.onAir() ? "" : "To show a video, end your reply with [video: link], with the link exactly as it appeared in this turn's search or Drive results or in what the person said (a Drive file is [video: drive:FILE_ID]). The app plays it in a player, and only if the link really came from there, so never make one up: if you didn't find one, say so. When someone sends you a video, the app hands you frames from it and what's said in it. You can't make new videos with AI yet: that waits for the AI Pool split, and then the AI video option in the menu will do it.");
+  H.extraPrompt?.push(() => H.onAir() ? "" : "To show a video, end your reply with [video: link], with the link exactly as it appeared in this turn's search or Drive results or in what the person said (a Drive file is [video: drive:FILE_ID]). The app plays it in a player, and only if the link really came from there, so never make one up: if you didn't find one, say so. When someone sends you a video, the app hands you frames from it and what's said in it. You can't make new videos with AI yet.");
 
   B.video = { check, watch, describe, show, close: closeCard, startClip, stopClip, recording: () => !!rec, ready: videoReady, make };
 })();

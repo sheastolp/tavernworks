@@ -1,6 +1,10 @@
 package dev.tavernworks.rosin
 
+import android.content.ContentValues
 import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -102,7 +106,12 @@ class NativeBridge(private val app: android.content.Context, private val web: We
     fun listen(id: Int, lang: String, interim: Boolean) {
         main.post {
             val a = RosinHost.activity
-            if (a == null) { emit(id, "start"); emit(id, "error", "not-allowed"); emit(id, "end"); return@post }
+            // With the app closed (the small orb's tap to talk): fine once the mic is allowed and the service has it.
+            if (a == null) {
+                if (RosinService.hasMic(app) && RosinService.micArmed) startRecognizer(id, lang, interim)
+                else { emit(id, "start"); emit(id, "error", "not-allowed"); emit(id, "end") }
+                return@post
+            }
             a.withMic { ok ->
                 if (!ok) { emit(id, "start"); emit(id, "error", "not-allowed"); emit(id, "end") }
                 else startRecognizer(id, lang, interim)
@@ -190,6 +199,91 @@ class NativeBridge(private val app: android.content.Context, private val web: We
     fun setFloating(on: Boolean) {
         RosinOverlay.setEnabled(app, on)
         main.post { RosinService.start(app) }   // refreshes floating Rosin and the notification's button
+    }
+
+    /** Whether floating Rosin is minimized to the small orb (the page's switch under ⋯ → Settings → Screen). */
+    @JavascriptInterface
+    fun minimized(): Boolean = RosinOverlay.minimized(app)
+
+    @JavascriptInterface
+    fun setMinimized(on: Boolean) {
+        RosinOverlay.setMinimized(app, on)
+        if (on) RosinOverlay.setEnabled(app, true)   // a minimized Rosin floats, as the small orb
+        main.post { RosinService.overlay?.followMini(); RosinService.start(app) }   // the orb, and the notification's buttons
+    }
+
+    // ---------- clips (rosin-clips.js): save a stream clip to Movies/Rosin, or share it to Instagram, YouTube… ----------
+    // The WebView can't download or use the share sheet, so the page hands the clip's address here. Only the laptop's
+    // clip files (/api/clips/file) are fetched; the answer goes back as window.__rosinClips(id, ok, message).
+    private fun clipUrlOk(url: String): Boolean = try {
+        val u = java.net.URL(url)
+        (u.protocol == "https" || u.protocol == "http") && u.path == "/api/clips/file"
+    } catch (_: Exception) { false }
+
+    private fun clipName(name: String): String {
+        val n = name.replace(Regex("[^A-Za-z0-9._-]"), "").take(80)
+        return if (n.endsWith(".mp4")) n else "rosin-clip.mp4"
+    }
+
+    private fun fetchClip(url: String, into: java.io.OutputStream) {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 15000; c.readTimeout = 60000
+        try {
+            if (c.responseCode != 200) throw java.io.IOException("The laptop answered ${c.responseCode}.")
+            c.inputStream.use { it.copyTo(into) }
+        } finally { c.disconnect() }
+    }
+
+    private fun clipDone(id: Int, ok: Boolean, msg: String) =
+        main.post { web.evaluateJavascript("window.__rosinClips && window.__rosinClips($id, $ok, ${JSONObject.quote(msg)})", null) }
+
+    @JavascriptInterface
+    fun canSaveVideo(): Boolean = Build.VERSION.SDK_INT >= 29
+
+    @JavascriptInterface
+    fun saveVideo(id: Int, url: String, name: String) {
+        if (!clipUrlOk(url)) { clipDone(id, false, "That isn't a clip from your laptop."); return }
+        Thread {
+            try {
+                if (Build.VERSION.SDK_INT < 29) throw IllegalStateException("This phone's Android is too old to save straight to Movies. Use Share instead.")
+                val r = app.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, clipName(name))
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Rosin")
+                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                }
+                val uri = r.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: throw java.io.IOException("Android wouldn't make the file.")
+                try { r.openOutputStream(uri)!!.use { fetchClip(url, it) } } catch (e: Exception) { r.delete(uri, null, null); throw e }
+                values.clear(); values.put(MediaStore.Video.Media.IS_PENDING, 0); r.update(uri, values, null, null)
+                clipDone(id, true, "Saved to Movies/Rosin on this phone.")
+            } catch (e: Exception) { clipDone(id, false, e.message ?: "Couldn't save it.") }
+        }.start()
+    }
+
+    @JavascriptInterface
+    fun shareVideo(id: Int, url: String, name: String, text: String) {
+        if (!clipUrlOk(url)) { clipDone(id, false, "That isn't a clip from your laptop."); return }
+        Thread {
+            try {
+                val dir = java.io.File(app.cacheDir, "clips").apply { mkdirs() }
+                dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L) it.delete() }
+                val f = java.io.File(dir, clipName(name))
+                java.io.FileOutputStream(f).use { fetchClip(url, it) }
+                val uri = androidx.core.content.FileProvider.getUriForFile(app, app.packageName + ".files", f)
+                val send = Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (text.isNotBlank()) send.putExtra(Intent.EXTRA_TEXT, text.take(2200))
+                val chooser = Intent.createChooser(send, "Share the clip")
+                main.post {
+                    try {
+                        val a = RosinHost.activity
+                        if (a != null) a.startActivity(chooser) else app.startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        clipDone(id, true, "")
+                    } catch (e: Exception) { clipDone(id, false, e.message ?: "Couldn't open the share sheet.") }
+                }
+            } catch (e: Exception) { clipDone(id, false, e.message ?: "Couldn't share it.") }
+        }.start()
     }
 
     fun shutdown() {

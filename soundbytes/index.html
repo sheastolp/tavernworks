@@ -2,335 +2,50 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link rel="canonical" href="https://tavernworks.dev/soundbytes/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sound Bytes · Tavernworks</title>
-<meta name="description" content="Sound Bytes — tavern-themed sound effects for your Twitch stream, fired from chat through GuildScribe and played in OBS.">
-<meta property="og:title" content="Sound Bytes · Tavernworks">
-<meta property="og:description" content="Nat 20 fanfares, sad trombones and dragon roars, fired from Twitch chat through GuildScribe.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔊</text></svg>">
+<title>Sound Bytes (retired) · Tavernworks</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Sound Bytes has been retired.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔇</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#15100c; --bg2:#1e1611; --card:#241a13; --line:#3a2a1d;
-    --text:#f1e6d6; --muted:#b9a68f; --gold:#e0a84a; --gold2:#f5c873;
-    --ember:#c9572b; --green:#7fb069; --twitch:#9146ff;
-  }
+  :root{--bg:#15100c;--bg2:#1e1611;--card:#241a13;--line:#3a2a1d;--text:#f1e6d6;--muted:#b9a68f;--gold:#e0a84a;--gold2:#f5c873}
   *{box-sizing:border-box;margin:0;padding:0}
-  html{scroll-behavior:smooth}
   body{
-    font-family:Inter,system-ui,sans-serif;color:var(--text);line-height:1.6;
-    background:
-      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(224,168,74,.18), transparent 70%),
-      radial-gradient(ellipse 60% 40% at 50% 110%, rgba(201,87,43,.12), transparent 70%),
-      var(--bg);
-    min-height:100vh;
+    font-family:Inter,system-ui,sans-serif;color:var(--text);line-height:1.6;min-height:100vh;
+    background:radial-gradient(ellipse 80% 50% at 50% -10%, rgba(224,168,74,.18), transparent 70%),var(--bg);
+    display:flex;flex-direction:column;
   }
   a{color:inherit;text-decoration:none}
-  .wrap{max-width:960px;margin:0 auto;padding:0 16px}
-
+  .wrap{width:100%;max-width:640px;margin:0 auto;padding:0 16px;flex:1;display:flex;flex-direction:column}
   nav{padding:22px 0 0}
-  .back{font-size:14px;color:var(--muted);transition:.15s}
+  .back{font-size:14px;color:var(--muted)}
   .back:hover{color:var(--gold2)}
-
-  header{padding:48px 0 32px;text-align:center}
-  .orb{font-size:64px;line-height:1;filter:drop-shadow(0 0 24px rgba(224,168,74,.45))}
-  .sign{
-    display:inline-block;font-family:Cinzel,serif;font-size:13px;letter-spacing:.3em;
-    color:var(--gold);border:1px solid var(--line);padding:6px 16px;border-radius:999px;
-    background:rgba(0,0,0,.25);margin:20px 0 18px
-  }
+  main{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:40px 0}
+  .orb{font-size:56px;line-height:1;filter:drop-shadow(0 0 24px rgba(224,168,74,.35))}
   h1{
-    font-family:Cinzel,serif;font-weight:800;font-size:clamp(34px,8.5vw,72px);line-height:1.05;
-    background:linear-gradient(180deg,var(--gold2),var(--gold) 55%,#a8722a);
-    -webkit-background-clip:text;background-clip:text;color:transparent
+    font-family:Cinzel,serif;font-weight:800;font-size:clamp(30px,8vw,52px);line-height:1.1;margin-top:18px;
+    background:linear-gradient(180deg,var(--gold2),var(--gold) 55%,#a8722a);-webkit-background-clip:text;background-clip:text;color:transparent
   }
-  .tag{margin:16px auto 0;color:var(--muted);font-size:18px;max-width:620px}
-  .tag b{color:var(--text);font-weight:600}
-  .badges{margin-top:22px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-  .pill{font-size:11px;font-weight:600;letter-spacing:.05em;padding:4px 11px;border-radius:999px;white-space:nowrap}
-  .live{background:rgba(127,176,105,.15);color:var(--green)}
-  .beta{background:rgba(88,101,242,.18);color:#a5adff}
-  .plain{background:rgba(255,255,255,.05);color:var(--muted)}
-
-  .divider{
-    display:flex;align-items:center;gap:14px;margin:52px 0 22px;
-    font-family:Cinzel,serif;color:var(--gold);letter-spacing:.15em;font-size:15px;text-align:center
-  }
-  .divider::before,.divider::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent)}
-
-  .board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:14px}
-  .pad{
-    position:relative;text-align:left;font:inherit;color:inherit;cursor:pointer;
-    background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:16px;
-    padding:18px;display:flex;flex-direction:column;gap:6px;transition:.15s;overflow:hidden
-  }
-  .pad:hover{border-color:var(--gold);transform:translateY(-3px);box-shadow:0 10px 30px rgba(0,0,0,.35)}
-  .pad:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
-  .pad .icon{font-size:30px;line-height:1}
-  .pad h3{font-family:Cinzel,serif;font-size:17px;color:var(--gold2)}
-  .pad p{color:var(--muted);font-size:13.5px;flex:1}
-  .pad code{font-size:12.5px}
-  .pad .bar{position:absolute;left:0;bottom:0;height:3px;width:0;background:linear-gradient(90deg,var(--gold),var(--gold2))}
-  .pad.playing{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2),0 0 26px rgba(245,200,115,.25)}
-  .pad.playing .bar{animation:fill var(--len,1s) linear forwards}
-  @keyframes fill{to{width:100%}}
-  .boardnote{color:var(--muted);font-size:13.5px;margin-top:12px;text-align:center}
-
-  .scroll{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px}
-  .scroll > p{color:var(--muted)}
-  .scroll > p + p{margin-top:12px}
-  .scroll b{color:var(--text);font-weight:600}
-  code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;color:var(--gold2)}
-
-  .steps{display:flex;flex-direction:column;gap:16px}
-  .step{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:16px;padding:22px}
-  .step h3{font-family:Cinzel,serif;font-size:18px;color:var(--gold2);display:flex;align-items:center;gap:12px;margin-bottom:8px}
-  .step h3 .n{
-    width:30px;height:30px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;font-size:14px;
-    color:var(--bg);background:linear-gradient(180deg,var(--gold2),var(--gold))
-  }
-  .step > p{color:var(--muted);font-size:14.5px}
-  .step > p + p{margin-top:8px}
-  .step ol{color:var(--muted);font-size:14.5px;margin:8px 0 0 20px;display:flex;flex-direction:column;gap:4px}
-
-  .fields{display:flex;flex-wrap:wrap;gap:14px 20px;margin-top:14px;align-items:flex-end}
-  label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
-  label.check{flex-direction:row;align-items:center;gap:8px;padding-bottom:10px}
-  input[type=text]{
-    font:500 15px Inter,system-ui,sans-serif;color:var(--text);background:#0f0b08;border:1px solid var(--line);
-    border-radius:10px;padding:10px 12px;width:min(100%,260px)
-  }
-  input[type=text]:focus{outline:none;border-color:var(--gold)}
-  input[type=range]{accent-color:var(--gold);width:180px}
-  input[type=checkbox]{accent-color:var(--gold);width:16px;height:16px}
-
-  .copyrow{display:flex;gap:8px;align-items:stretch;margin-top:12px}
-  .copyrow code{
-    flex:1;min-width:0;font-size:13px;color:var(--text);background:#0f0b08;border:1px solid var(--line);
-    border-radius:8px;padding:9px 10px;overflow-wrap:anywhere
-  }
-  .copyrow code .k{color:var(--gold2)}
-  .copy{flex-shrink:0;font:600 13px Inter,system-ui,sans-serif;color:var(--text);background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer;transition:.15s}
-  .copy:hover{border-color:var(--gold)}
-  .copy.done{border-color:var(--green);color:var(--green)}
-  .copy:disabled{opacity:.45;cursor:not-allowed}
-  .linkbtn{display:inline-block;margin-top:10px;font-size:13.5px;color:var(--gold2)}
-  .linkbtn:hover{text-decoration:underline}
-
-  .cmdlist{display:flex;flex-direction:column;gap:2px;margin-top:6px}
-  .cmdlist .copyrow{margin-top:8px}
-  .cmdlist .copyrow .ic{flex-shrink:0;width:30px;display:grid;place-items:center;font-size:20px}
-
-  .faq details{border-bottom:1px solid var(--line);padding:14px 0}
-  .faq details:first-child{padding-top:0}
-  .faq details:last-child{border-bottom:0;padding-bottom:0}
-  .faq summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px}
-  .faq summary::-webkit-details-marker{display:none}
-  .faq summary::after{content:"+";color:var(--gold);font-weight:400;font-size:20px;line-height:1}
-  .faq details[open] summary::after{content:"−"}
-  .faq details p{color:var(--muted);font-size:14.5px;margin-top:8px}
-
-  [data-orrery-cast][hidden]{display:none}
-  .chat{display:flex;flex-direction:column;gap:10px;font-size:14.5px}
-  .chat div{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:10px;padding:10px 14px;color:var(--muted);overflow-wrap:anywhere}
-  .chat .u{color:#9b7bd8;font-weight:600}
-  .chat .b{color:var(--gold2);font-weight:600}
-  .chat .fx{border-style:dashed;text-align:center;color:var(--gold2)}
-
-  footer{text-align:center;color:var(--muted);font-size:13px;padding:56px 0 40px}
+  .note{margin:22px auto 0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;color:var(--muted);font-size:16px;max-width:520px}
+  .note b{color:var(--text);font-weight:600}
+  .home{display:inline-block;margin-top:26px;font:600 15px Inter,system-ui,sans-serif;color:var(--bg);background:linear-gradient(180deg,var(--gold2),var(--gold));padding:12px 22px;border-radius:999px;min-height:44px}
+  footer{text-align:center;color:var(--muted);font-size:13px;padding:24px 0 32px}
   footer span{color:var(--gold)}
-  footer a:hover{color:var(--gold2)}
 </style>
 </head>
 <body>
 <div class="wrap">
-
   <nav><a class="back" href="/">← Back to the tavern</a></nav>
-
-  <header>
-    <div class="orb">🔊</div>
-    <div class="sign">THE BOTS</div>
-    <h1>Sound Bytes</h1>
-    <p class="tag">Tavern sound effects for your stream. Chat types <b>!sound nat20</b>, GuildScribe answers, and the sound plays on stream through an OBS browser source. Built right into GuildScribe.</p>
-    <div class="badges">
-      <span class="pill beta">BETA</span>
-      <span class="pill plain">TWITCH CHAT</span>
-      <span class="pill plain">OBS BROWSER SOURCE</span>
-      <span class="pill plain">NO DOWNLOADS</span>
-    </div>
-  </header>
-
-  <div class="divider">THE SOUNDBOARD</div>
-  <div class="board" id="board"></div>
-  <p class="boardnote">Click any sound to hear it. Every sound is played live by your browser, so there are no files to download or host.</p>
-
-  <div class="divider">ON STREAM</div>
-  <div class="scroll chat" data-orrery-cast hidden>
-    <div><span class="u"><span data-person="tobin-ashby" data-handle></span>:</span> !sound nat20</div>
-    <div><span class="b">GuildScribeBot:</span> 🔊 nat20 <span data-person="tobin-ashby" data-handle></span> rolled a NATURAL 20! The bards are already writing the song.</div>
-    <div class="fx">🌟 <b>Natural 20</b> fanfare plays on stream, with a card on screen</div>
-  </div>
-
-  <div class="divider" id="setup">SET IT UP</div>
-  <div class="steps">
-    <div class="step">
-      <h3><span class="n">1</span>Make sure GuildScribe is in your channel</h3>
-      <p>Sound Bytes is part of GuildScribe and switched on from the start. If GuildScribe isn't in your chat yet, <a class="linkbtn" style="margin:0" href="https://guildscribe.tavernworks.dev/connect" target="_blank" rel="noopener">raise the banner here</a>.</p>
-    </div>
-
-    <div class="step">
-      <h3><span class="n">2</span>Get your overlay link</h3>
-      <p>Type your Twitch channel name. The link updates as you change the settings. It's the same Sound Bytes source a mod gets from <code>!overlays</code> in chat.</p>
-      <div class="fields">
-        <label>Twitch channel<input type="text" id="channel" placeholder="yourchannel" autocomplete="off" spellcheck="false"></label>
-        <label>Volume <span id="vol-out">70%</span><input type="range" id="volume" min="0" max="100" step="5" value="70"></label>
-        <label class="check"><input type="checkbox" id="caption" checked>Show a card on screen</label>
-      </div>
-      <div class="copyrow"><code id="overlay-url">Type your channel name above</code><button class="copy" type="button" id="copy-url" disabled>Copy</button></div>
-      <a class="linkbtn" id="test-link" href="https://guildscribe.tavernworks.dev/overlays" target="_blank" rel="noopener" hidden>▶ Open a test (plays the Nat 20 fanfare)</a>
-      <p style="margin-top:10px">Using GuildScribe's <b>Full stream theme</b>? Sound Bytes is already built into every scene, so skip this source (or add <code>&amp;sounds=0</code> to the theme link), or every sound will play twice.</p>
-    </div>
-
-    <div class="step">
-      <h3><span class="n">3</span>Add it to OBS</h3>
-      <ol>
-        <li>In your scene, add a <b>Browser</b> source and paste the link as the URL.</li>
-        <li>Set the size to <b>1920 × 1080</b> (or your canvas size). The page is see-through until a sound plays.</li>
-        <li>Tick <b>Control audio via OBS</b> so the sounds show up in your mixer.</li>
-      </ol>
-    </div>
-
-    <div class="step">
-      <h3><span class="n">4</span>Let chat play</h3>
-      <p>There's nothing to set up in chat. Anyone can play a sound:</p>
-      <div class="cmdlist">
-        <div class="copyrow"><span class="ic">🔊</span><code><span class="k">!sound &lt;name&gt;</span> plays a sound, like <span class="k">!sound roar</span></code></div>
-        <div class="copyrow"><span class="ic">📜</span><code><span class="k">!sound</span> or <span class="k">!sounds</span> lists every sound</code></div>
-        <div class="copyrow"><span class="ic">⏳</span><code><span class="k">!sound cooldown 30</span> (mods) sets the gap between sounds; <span class="k">!sound cooldown off</span> turns it off</code></div>
-      </div>
-      <p style="margin-top:14px">The cooldown is shared by the whole channel and starts at 15 seconds (up to 10 minutes). Mods and the broadcaster skip it. Fireball is <code>!sound kaboom</code>, since “fireball” is a spell in GuildScribe's Endless Delve; <code>!sound fireball</code> works too, and casts it there as well.</p>
-    </div>
-  </div>
-
-  <div class="divider">QUESTIONS AT THE BAR</div>
-  <div class="scroll faq">
-    <details>
-      <summary>How does it work?</summary>
-      <p>When someone types <code>!sound nat20</code>, GuildScribe posts a line that starts with <code>🔊 nat20</code>. The overlay reads your chat the same way a viewer does, without logging in, and plays the sound when one of GuildScribe's own messages starts with <code>🔊</code> and a sound name. Viewers typing <code>🔊</code> themselves does nothing.</p>
-    </details>
-    <details>
-      <summary>Can I make my own commands for sounds?</summary>
-      <p>Yes. Any GuildScribe custom command whose response starts with <code>🔊</code> and a sound name plays it. <code>!dndbot add crit 🔊 nat20 CRITICAL HIT from {user}!</code> plays the Nat 20 fanfare on <code>!crit</code>. Give it its own cooldown with <code>!dndbot cooldown crit 30</code>. If you make your own <code>!sound</code> command, yours wins over the built-in one.</p>
-    </details>
-    <details>
-      <summary>Can a sound play without a command?</summary>
-      <p>Yes, with a GuildScribe trigger, which fires on a word anywhere in chat: <code>!trigger add gg 🔊 coins {user} tips the bard!</code> Give it a cooldown with <code>!trigger cooldown gg 60</code>.</p>
-    </details>
-    <details>
-      <summary>What if a lot of people fire sounds at once?</summary>
-      <p>The channel cooldown keeps <code>!sound</code> in check, and chat is told how long until the next one. Sounds that do get through wait their turn and play one after another. Up to five can wait in line; anything past that is skipped so the stream doesn't turn into a cacophony.</p>
-    </details>
-    <details>
-      <summary>Can I hide the on-screen card, or turn Sound Bytes off?</summary>
-      <p>Untick <b>Show a card on screen</b> above before copying the link, and the overlay plays sound only. To turn Sound Bytes off altogether, switch off <b>Sound Bytes</b> on your GuildScribe dashboard: <code>!sound</code> goes quiet and the overlay stays empty.</p>
-    </details>
-    <details>
-      <summary>Video Support: Sharing and Recording Clips</summary>
-      <p>Send Rosin a video next to 📷 to watch frames and listen to audio for answers. Rosin can also show videos found online or in your Drive, and record short clips of itself for you to save. While Rosin cannot create brand-new AI video, it curates existing treasures to keep the stream lively.</p>
-    </details>
-    <details>
-      <summary>Nothing plays in OBS. What do I check?</summary>
-      <p>Open the test link above in OBS's browser source first: if the fanfare plays, the audio side works. Make sure <b>Control audio via OBS</b> is ticked and the source isn't muted in the mixer. If <code>!sound</code> gets no answer in chat, check that Sound Bytes is switched on in your GuildScribe dashboard. Add <code>&amp;debug=1</code> to the link to keep the connection status on screen.</p>
-    </details>
-  <div class="divider">ROBIN ANDROID APP INTERFACE</div>
-  <div class="scroll faq">
-    <details>
-      <summary>How do I get the Rosin Android App on my phone?</summary>
-      <p>Download the Rosin Android App from the Google Play Store to bring the tavern to your mobile device. The app connects directly to your stream's chat and sound board, allowing you to trigger sounds, view the overlay, and interact with Rosin on the go. Look for the "Rosin" icon in the app drawer or search for "Tavernworks Rosin" to find it.</p>
-    </details>
-    <details>
-      <summary>What features does the Rosin Android App offer?</summary>
-      <p>The app provides a seamless bridge between your mobile device and the live stream. It supports touch gestures for easy navigation, displays real-time chat messages, and plays sound effects directly from the stream. You can also use the app to control the overlay settings and receive notifications for important events like natural 20s or dragon roars.</p>
-    </details>
-  </div>
-  <footer><a href="/">Tavernworks</a> · <span>tavernworks.dev</span> · Homebrewed by Stoned Sheamus<br><a href="/overlays/">Overlays</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a></footer>
+  <main>
+    <div class="orb">🔇</div>
+    <h1>Sound Bytes has been retired</h1>
+    <p class="note">The Sound Bytes page and soundboard are <b>no longer offered</b> on Tavernworks.</p>
+    <div><a class="home" href="/">See what's brewing in the tavern</a></div>
+  </main>
+  <footer><a href="/">Tavernworks</a> · <span>tavernworks.dev</span> · Homebrewed by Stoned Sheamus</footer>
 </div>
-<script src="/orrery-db.js"></script>
-</div>
-<script src="/orrery-db.js"></script>
-<script src="/orrery-cast.js"></script>
-<script src="sounds.js"></script>
-<script>
-(function () {
-  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-  const store = {
-    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
-  };
-
-  // The soundboard.
-  const board = document.getElementById("board");
-  board.innerHTML = SoundBytes.list.map((s) =>
-    `<button class="pad" type="button" data-id="${s.id}" style="--len:${s.len}s">` +
-    `<span class="icon">${s.icon}</span><h3>${esc(s.name)}</h3><p>${esc(s.blurb)}</p>` +
-    `<code>!sound ${s.cmd}</code><span class="bar"></span></button>`).join("");
-  board.addEventListener("click", (e) => {
-    const pad = e.target.closest(".pad");
-    if (!pad) return;
-    SoundBytes.play(pad.dataset.id, 0.7).then((len) => {
-      pad.classList.remove("playing");
-      void pad.offsetWidth; // restart the progress bar
-      pad.classList.add("playing");
-      clearTimeout(pad._t);
-      pad._t = setTimeout(() => pad.classList.remove("playing"), len * 1000);
-    });
-  });
-
-  // Copy buttons.
-  const copy = (btn, text) => {
-    navigator.clipboard.writeText(text).then(() => {
-      const was = btn.textContent;
-      btn.textContent = "Copied";
-      btn.classList.add("done");
-      setTimeout(() => { btn.textContent = was; btn.classList.remove("done"); }, 1500);
-    });
-  };
-
-  // The overlay link builder.
-  const $ = (id) => document.getElementById(id);
-  const channel = $("channel"), volume = $("volume"), caption = $("caption");
-  const urlBox = $("overlay-url"), copyUrl = $("copy-url"), testLink = $("test-link");
-  channel.value = store.get("soundbytes.channel") || "";
-  volume.value = store.get("soundbytes.volume") || "70";
-  caption.checked = store.get("soundbytes.caption") !== "0";
-
-  function update() {
-    const name = channel.value.trim().replace(/^.*twitch\.tv\//i, "").replace(/^[@#]/, "").replace(/[/?#].*$/, "").toLowerCase();
-    $("vol-out").textContent = volume.value + "%";
-    store.set("soundbytes.channel", channel.value.trim());
-    store.set("soundbytes.volume", volume.value);
-    store.set("soundbytes.caption", caption.checked ? "1" : "0");
-    const ok = /^[a-z0-9_]{3,25}$/.test(name);
-    copyUrl.disabled = !ok;
-    testLink.hidden = !ok;
-    if (!ok) {
-      urlBox.textContent = name ? "That doesn't look like a Twitch channel name" : "Type your channel name above";
-      return;
-    }
-    const q = new URLSearchParams({ channel: name, panel: "sounds", volume: volume.value });
-    if (!caption.checked) q.set("caption", "0");
-    const url = "https://guildscribe.tavernworks.dev/overlay?" + q;
-    urlBox.textContent = url;
-    copyUrl.dataset.copy = url;
-    testLink.href = url + "&test=nat20&debug=1";
-  }
-  [channel, volume, caption].forEach((el) => el.addEventListener("input", update));
-  copyUrl.addEventListener("click", () => copy(copyUrl, copyUrl.dataset.copy));
-  update();
-})();
-</script>
 </body>
 </html>

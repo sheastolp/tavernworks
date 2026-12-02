@@ -5,7 +5,7 @@
  *   - "Share the game window" asks the browser (or the Windows app) for one window or screen. Only that window is seen,
  *     only on this device: Rosin reads the board from it here (rosin-watch-read.js) and no picture leaves the device,
  *     except a still Sheamus asks about ("what's on screen?") when the laptop's model can see.
- *   - "Play along in chat" types moves like "B7 4" in Twitch chat from the chat account linked under ⋯ → Twitch
+ *   - "Play along in chat" types moves like "B7 4" in Twitch chat from the chat account linked under ⋯ → Stream → Twitch
  *     (Rosin's own bot account), at a viewer's pace. It only plays cells the classic rules settle right now (a number
  *     that's the only one left in a cell, or the only place for a number in a row, column or box): those are right on
  *     every board the game deals, variants too. Before playing it reads the board twice a moment apart and they must
@@ -180,7 +180,7 @@
   const poster = () => B.sync?.state?.().poster || { linked: false };
   // What Rosin plays from: the shared window, else the sudoku in OBS.
   const cur = () => W.stream ? { board: W.board && Date.now() - W.readAt <= 5 * SEC ? W.board : null, unsure: W.unsure, from: "share" }
-    : { board: O.board && !O.paused && Date.now() - O.seenAt <= 10 * SEC ? O.board : null, unsure: [], from: "obs" };
+    : { board: O.board && !O.paused && Date.now() - O.seenAt <= 10 * SEC ? O.board : null, unsure: [], variant: O.variant, from: "obs" };
   // Sheamus's rule: answers go in chat only while the live OBS scene's name says sudoku. null: OBS isn't connected.
   const sceneNow = () => { const v = B.obs?.view?.(); return v && v.live ? String(v.scene || "") : null; };
   const onSudokuScene = () => /sudoku/i.test(sceneNow() || "");
@@ -188,11 +188,11 @@
     if (!S.play) return "Play along is off.";
     if (!W.stream && !O.live) return "Open the sudoku in OBS with the ⋯ → Pages link, or share a game window.";
     if (!W.stream && O.old) return "Refresh the sudoku's browser source in OBS once, so it can tell Rosin the board.";
-    if (!tw().on) return "Turn on Twitch chat under ⋯ → Twitch first.";
-    if (!poster().linked) return "Link Rosin's own chat account under ⋯ → Twitch first.";
+    if (!tw().on) return "Turn on Twitch chat under ⋯ → Stream → Twitch first.";
+    if (!poster().linked) return "Link Rosin's own chat account under ⋯ → Stream → Twitch first.";
     if (!W.stream && !answersChat()) return "Another of your devices answers Twitch chat, so Rosin plays from that one. Tick Play along there.";
     const sc = sceneNow();
-    if (sc === null) return "Connect OBS under ⋯ → OBS, so Rosin can check the sudoku scene is live before it plays.";
+    if (sc === null) return "Connect OBS under ⋯ → Stream → OBS, so Rosin can check the sudoku scene is live before it plays.";
     if (!/sudoku/i.test(sc)) return `OBS is on ${sc || "a scene with no name"}. Rosin only plays while the scene's name says sudoku.`;
     if (!W.stream && O.paused) return "The sudoku is paused.";
     if (!cur().board) return "Waiting for a clear look at the board.";
@@ -205,7 +205,7 @@
     const now = Date.now();
     if (now - P.lastAt < P.nextGap) return;
     const c = cur();
-    const moves = RD.sureMoves(c.board, c.unsure).filter((m) => !P.posted.has(m.cell));
+    const moves = RD.sureMoves(c.board, c.unsure, c.variant).filter((m) => !P.posted.has(m.cell));
     if (!moves.length) return;
     // Like a viewer: easy finds first now and then, otherwise anywhere on the board.
     const pick = moves[Math.floor(Math.random() * moves.length)];
@@ -243,11 +243,11 @@
   H.extraContext.push((text) => {
     if ((!W.stream && !obsOn()) || !S.look) return "";
     const g = W.stream ? W.board : O.board, fresh = g && (W.stream ? Date.now() - W.readAt < 15 * SEC : true);
-    const moves = fresh ? RD.sureMoves(g, W.stream ? W.unsure : []) : [];
+    const moves = fresh ? RD.sureMoves(g, W.stream ? W.unsure : [], W.stream ? "" : O.variant) : [];
     const mine = P.log.filter((l) => !l.kind).slice(-3).map((l) => l.text);
     return (W.stream ? "[App: Sheamus is sharing a window with you (" + String(W.label || "a window").slice(0, 60).replace(/[\[\]]/g, "") + "). "
       : "[App: You can see the sudoku on Sheamus's stream (in OBS). ")
-      + (fresh ? `It shows a sudoku board with ${g.filter(Boolean).length} of 81 cells filled; ${moves.length} cell${moves.length === 1 ? " is" : "s are"} settled by the rules right now.` : "You can't make out a sudoku board on it right now.")
+      + (fresh ? `It shows a 9x9 sudoku, a numbers puzzle (never a jigsaw), with ${g.filter(Boolean).length} of 81 cells filled; ${moves.length} cell${moves.length === 1 ? " is" : "s are"} settled by the rules right now.` : "You can't make out a sudoku board on it right now.")
       + (S.play && P.playedThis ? ` You've played ${P.playedThis} move${P.playedThis === 1 ? "" : "s"} in chat this puzzle${mine.length ? ", last " + mine.join(", ") : ""}.` : "")
       + (onSudokuScene() ? "" : " The sudoku scene isn't live on stream, so never give sudoku answers in Twitch chat.")
       + " Only mention this if it fits what he said.]";
@@ -391,7 +391,7 @@
     if (!O.live) return "The sudoku in OBS isn't connected yet. Copy the ending from ⋯ → Pages and add it to the end of the sudoku's URL in OBS. Nothing to share then.";
     if (O.old) return "The sudoku is open in OBS but can't tell Rosin the board yet. In OBS, right-click the sudoku source and pick Refresh.";
     if (!O.board) return "The sudoku is open in OBS. Waiting for its board…";
-    return `Sudoku in OBS${O.paused ? " (paused)" : ""}: Rosin sees the board, ${O.board.filter(Boolean).length} of 81 filled, ${RD.sureMoves(O.board, []).length} it's sure of. Nothing to share.`;
+    return `Sudoku in OBS${O.paused ? " (paused)" : ""}: Rosin sees the board, ${O.board.filter(Boolean).length} of 81 filled, ${RD.sureMoves(O.board, [], O.variant).length} it's sure of. Nothing to share.`;
   }
   function drawState() {
     const chipOn = !!W.stream || (obsOn() && S.play && answersChat());
@@ -419,7 +419,7 @@
     const p = poster();
     const why = S.play ? canPlay() : "";
     asP.textContent = !S.play || !canWatch ? "" : P.err ? P.err
-      : !p.linked ? "Rosin plays from its own chat account. Link one under ⋯ → Twitch (a separate account, so its moves aren't yours)."
+      : !p.linked ? "Rosin plays from its own chat account. Link one under ⋯ → Stream → Twitch (a separate account, so its moves aren't yours)."
       : why && why !== "Waiting for a clear look at the board." ? why
       : `Plays as @${p.login}. It only plays cells the rules settle, never the same cell twice in a puzzle.`;
     asP.hidden = !asP.textContent;
@@ -457,5 +457,7 @@
   draw();
 
   B.watch = { share, stop: () => stopShare(), state: () => ({ sharing: !!W.stream, rect: W.rect, board: W.board, unsure: W.unsure, posted: [...P.posted], log: P.log.slice(), err: P.err, canPlay: canPlay(), scene: sceneNow(), sudokuScene: onSudokuScene(), obs: { live: O.live, old: O.old, board: O.board, paused: O.paused } }),
-    settings: S, look, lookObs, maybePlay, draw };
+    settings: S, look, lookObs, maybePlay, draw,
+    // The latest picture of the shared window, for rosin-minecraft.js (it stays on this device).
+    frame: () => (W.stream && W.frame ? { img: W.frame, at: W.frameAt } : null) };
 })();

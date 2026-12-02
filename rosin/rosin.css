@@ -337,6 +337,50 @@ html.buddy #changes, body.obs #changes, html.buddy #btn-changes, body.obs #btn-c
 #yt .yt-row > button { flex: 0 0 auto; min-width: 72px; }
 html.buddy #yt, body.obs #yt, html.buddy #btn-yt, body.obs #btn-yt { display: none !important; }
 
+/* Rosin's clips (rosin-clips.js): ⋯ → ✂️ Clips. Tall and wide cuts of stream moments, to save or share */
+#clips { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; background: rgba(12, 10, 6, 0.92);
+      border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px; }
+#clips[hidden], #clips [hidden] { display: none !important; }
+#clips > * { min-width: 0; }
+#clips p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#clips .cl-title, #clips .cl-name { font-weight: 600; color: #e8c877; }
+#clips .cl-dim { opacity: 0.72; font-size: 13px; }
+#clips .cl-note { color: #ffcf8a; font-size: 13px; }
+#clips .cl-bad { color: #ff9a8a; }
+#clips .cl-tag { font-size: 12px; opacity: 0.8; }
+#clips .cl-step { color: #ffcf8a; font-size: 13px; }
+#clips button { min-height: 44px; }
+#clips .cl-primary { background: #8a3414; border-color: #d0602a; }
+#clips .cl-danger { border-color: #a04030; }
+#clips .cl-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#clips .cl-btns button { flex: 1 1 90px; }
+#clips .cl-set, #clips .cl-sub, #clips .cl-edit { display: flex; flex-direction: column; gap: 6px; }
+#clips .cl-sub { padding-left: 14px; border-left: 2px solid #3b2414; }
+#clips .cl-picks { display: flex; gap: 8px; flex-wrap: wrap; }
+#clips .cl-picks .field { flex: 1 1 120px; min-width: 0; }
+#clips .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+#clips input[type="text"], #clips textarea, #clips select { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid #6b3b1f; box-sizing: border-box;
+  background: rgba(20, 14, 8, 0.95); color: inherit; font: inherit; font-size: 16px; width: 100%; max-width: 100%; }
+#clips textarea { resize: vertical; }
+#clips .chk { min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+#clips .chk input { width: 22px; height: 22px; flex: 0 0 auto; }
+#clips .cl-list { display: flex; flex-direction: column; gap: 8px; }
+#clips .cl-item { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px; border: 1px solid #3b2414; background: rgba(30, 18, 10, 0.6); }
+#clips .cl-item.ready { border-color: #6b3b1f; }
+#clips .cl-item.failed { border-color: #a04030; }
+#clips .cl-shapes { display: flex; gap: 6px; }
+#clips .cl-shape { flex: 1 1 0; border-radius: 999px; }
+#clips .cl-shape.on { background: #8a3414; border-color: #d0602a; }
+#clips .cl-peek { position: relative; padding: 0; overflow: hidden; align-self: center; background: #000; border-radius: 8px; }
+#clips .cl-peek.tall { height: 36vh; max-height: 360px; aspect-ratio: 9 / 16; max-width: 100%; }
+#clips .cl-peek.wide { width: 100%; aspect-ratio: 16 / 9; max-height: 36vh; }
+#clips .cl-peek img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#clips .cl-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 34px; color: #fff; text-shadow: 0 0 8px #000; }
+#clips .cl-video { width: 100%; max-height: 40vh; border-radius: 8px; background: #000; }
+#clips .cl-video.tall { width: auto; max-width: 100%; height: 40vh; max-height: 420px; align-self: center; aspect-ratio: 9 / 16; }
+#clips .cl-cap { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.4; max-height: 16vh; overflow: auto; opacity: 0.85; overflow-wrap: anywhere; }
+html.buddy #clips, body.obs #clips, html.buddy #btn-clips, body.obs #btn-clips { display: none !important; }
+
 /* photos for Rosin (rosin-eyes.js): 📷 by the chat box, and the photos waiting to go with your next message */
 #controls #pic-btn, #controls #vid-btn { flex: 0 0 auto; padding: 8px 10px; font-size: 20px; }
 @media (max-width: 420px) { #controls #pic-btn, #controls #vid-btn { padding: 6px 7px; font-size: 19px; } }
@@ -386,12 +430,12 @@ html.buddy #g-card, html.buddy #btn-mail { display: none !important; }
    --tray-max leaves room above for the subtitles and a sliver of Rosin, and below for the input rows. */
 :root { --tray-max: min(56vh, calc(100vh - 300px)); }
 @supports (height: 100dvh) { :root { --tray-max: min(56dvh, calc(100dvh - 300px)); } }
-#faces, #more, #log, #compass, #changes, #music, #yt {
+#faces, #more, #log, #compass, #changes, #music, #yt, #clips {
   max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box;
 }
-#log, #compass, #changes, #music, #yt { justify-content: flex-start; }
-#log > *, #compass > *, #changes > *, #music > *, #yt > *, #yt .yt-list > *, #changes .chg-list > * { flex-shrink: 0; }
+#log, #compass, #changes, #music, #yt, #clips { justify-content: flex-start; }
+#log > *, #compass > *, #changes > *, #music > *, #yt > *, #yt .yt-list > *, #clips > *, #clips .cl-list > *, #changes .chg-list > * { flex-shrink: 0; }
 #more, #faces { align-content: flex-start; }
 @media (max-height: 500px) {   /* phone sideways, Legion Go 2 with a short window */
   :root { --tray-max: calc(100vh - 150px); }
@@ -681,7 +725,7 @@ body.obs #host, body.obs .host-chip, html.buddy #host, html.buddy #btn-host, htm
 #discord .dc-homes { display: flex; flex-direction: column; gap: 4px; }
 #discord .dc-homes label { min-height: 44px; }
 #discord .dc-server { font-weight: 600; margin-top: 4px; }
-#discord .dc-recent { display: flex; flex-direction: column; gap: 8px; }
+#discord .dc-recent, #discord .dc-tx { display: flex; flex-direction: column; gap: 8px; }
 #discord .dc-item { padding: 8px 10px; border: 1px solid #3b2414; border-radius: 12px; background: rgba(20, 14, 8, 0.7); }
 #discord .dc-where { font-size: 13px; opacity: 0.75; }
 #discord .dc-answer { color: #f3dcc0; margin-top: 2px; }
@@ -697,6 +741,10 @@ body.obs #discord, body.obs #btn-discord, html.buddy #discord, html.buddy #btn-d
 #discord .dc-vnow[data-state="in"] { color: #b9f0bb; }
 #discord .dc-warn:empty { display: none; }
 #discord optgroup { color: #e8c877; }
+#discord .dc-txopts { display: flex; flex-direction: column; gap: 8px; padding: 0 0 0 12px; border-left: 2px solid #3b2414; }
+#discord .dc-voice label { min-height: 44px; }
+#discord .dc-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+#discord .dc-row > * { flex: 1 1 120px; }
 /* Watch (rosin-watch.js): share the game's window; Rosin reads the board and can play along in chat. */
 #controls .watch-chip { align-self: center; min-height: 36px; padding: 4px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
   background: rgba(10, 24, 14, 0.92); border: 1px solid #6fbf73; color: #b9f0bb; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -727,6 +775,35 @@ body.obs #discord, body.obs #btn-discord, html.buddy #discord, html.buddy #btn-d
 #watch .w-primary:disabled { opacity: 0.5; }
 @media (max-height: 500px) { #watch { width: 100%; } #watch .w-prev canvas { max-height: 40vh; width: auto; } }
 body.obs #watch, body.obs .watch-chip, html.buddy #watch, html.buddy #btn-watch, html.buddy .watch-chip { display: none !important; }
+/* Fortnite chests (rosin-fortnite.js): a chip on the main screen while Fortnite mode is on, and a section in Watch. */
+#controls .fn-chip { align-self: center; display: inline-flex; gap: 0; max-width: 100%; border-radius: 999px; overflow: hidden;
+  border: 1px solid #e0a84a; background: rgba(36, 24, 10, 0.92); }
+#controls .fn-chip[hidden] { display: none; }
+#controls .fn-chip button { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 0; background: transparent; color: #f5c873;
+  font-size: 15px; font-weight: 700; white-space: nowrap; }
+#controls .fn-chip .fn-add { border-left: 1px solid #6b4a1f; background: rgba(224, 168, 74, 0.16); min-width: 44px; }
+#watch .fn-sec { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; border-top: 1px solid #3b2414; }
+#watch .fn-sec[hidden] { display: none; }
+#watch .fn-now { font-weight: 600; color: #e8d9bf; }
+#watch .fn-now.on { color: #f5c873; }
+#watch .fn-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#watch .fn-num { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: 12px; border: 1px solid #3b2414;
+  background: rgba(18, 12, 6, 0.6); text-align: center; min-width: 0; }
+#watch .fn-num b { font-size: 26px; line-height: 1.1; color: #f5c873; }
+#watch .fn-num span { font-size: 13px; opacity: 0.8; }
+#watch .fn-big { min-height: 52px; font-weight: 700; background: #3a2508; border-color: #e0a84a; font-size: 18px; }
+#watch .fn-sec .chk { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+@media (min-width: 900px) { #watch .fn-num b { font-size: 30px; } }
+body.obs .fn-chip, html.buddy .fn-chip { display: none !important; }
+/* Minecraft mode (rosin-minecraft.js): a chip with a Clip button while he plays, Bedrock or Java */
+#controls .mc-chip { align-self: center; display: inline-flex; gap: 0; max-width: 100%; border-radius: 999px; overflow: hidden;
+  border: 1px solid #7fb35a; background: rgba(14, 26, 10, 0.92); }
+#controls .mc-chip[hidden] { display: none; }
+#controls .mc-chip button { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 0; background: transparent; color: #b9e39a;
+  font-size: 15px; font-weight: 700; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#controls .mc-chip .mc-clip { border-left: 1px solid #3f5f2c; background: rgba(127, 179, 90, 0.18); min-width: 56px; flex-shrink: 0; }
+#clips .cl-mc { color: #b9e39a; }
+body.obs .mc-chip, html.buddy .mc-chip { display: none !important; }
 /* ⋯ → Pages (rosin-stage.js): Rosin changing Sheamus's own pages in OBS */
 #obs-pages { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
          background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
@@ -812,3 +889,23 @@ body.obs #obsws, html.buddy #obsws, html.buddy #btn-obsws { display: none !impor
 #wos button { min-height: 44px; }
 @media (max-height: 500px) { #wos { width: 100%; } #wos button, #wos select, #wos .chk { min-height: 40px; } }
 body.obs #wos, html.buddy #wos, html.buddy #btn-wos { display: none !important; }
+
+/* ⋯ sorted into groups (rosin-menu.js): a top row of stream buttons, then Stream, Video, Rosin and Settings, one open at a
+   time. Same button look as before; the open group's button is lit like any open tray's. */
+#more .menu-groups { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; }
+#more .menu-groups button { flex: 1 0 auto; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+#more .menu-group::after { content: "›"; font-size: 20px; line-height: 1; opacity: 0.7; transition: transform 0.15s; }
+#more .menu-group[aria-expanded="true"]::after { transform: rotate(90deg); }
+#more .menu-sub { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; box-sizing: border-box;
+  padding: 8px; border: 1px solid #3b2414; border-radius: 12px; background: rgba(12, 10, 6, 0.6); }
+#more .menu-sub > button { flex: 1 0 auto; max-width: 100%; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+#more .menu-back { background: #1f4a22 !important; border-color: #6fbf73 !important; color: #d8f5d9; font-weight: 600; }
+#more .menu-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; min-width: 0; }
+#more .menu-tabs .menu-tab { flex: 1 0 auto; white-space: nowrap; min-height: 40px; padding: 6px 10px; font-size: 15px; }
+#more .menu-tabs .menu-tab[aria-selected="true"] { background: #7a2a10; border-color: #d0602a; }
+#more .menu-pane { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; justify-content: center; }
+#more .menu-pane > * { min-width: 0; }
+#faces .faces-blink { border-style: dashed; }
+@media (max-height: 500px) {
+  #more .menu-tabs .menu-tab { min-height: 36px; }
+}

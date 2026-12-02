@@ -321,7 +321,7 @@
   function recordShort() {
     const script = shortDraft.script.trim();
     if (!script) return;
-    if (!String(B.settings.voice || "").startsWith("laptop:")) { shortErr = "Pick one of the laptop's voices under ⋯ first: only those get recorded into the Short."; draw(); return; }
+    if (!String(B.settings.voice || "").startsWith("laptop:")) { shortErr = "Pick one of the laptop's voices under ⋯ → Settings → Voice first: only those get recorded into the Short."; draw(); return; }
     if (H.busy()) { shortErr = "Wait until Rosin has finished talking."; draw(); return; }
     if (!B.video?.startClip) { shortErr = "This page can't record. Reload it."; draw(); return; }
     const meta = { title: shortDraft.title, description: shortDraft.description, script };

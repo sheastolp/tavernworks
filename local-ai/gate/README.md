@@ -190,6 +190,47 @@ where YouTube won't take it), `done`. At most 30 approvals an hour. `GET /api/yo
 queued video to the page's preview with a per-item token. Clips need `ffmpeg` and `yt-dlp` on the PATH
 (`GATE_FFMPEG`, `GATE_YTDLP` override).
 
+## Auto clips (optional)
+
+Clips of stream moments, cut tall (1080x1920, for Reels, Shorts and TikTok) and wide, for Sheamus to save or share.
+Steps: tavernworks.dev/local-ai/#clips. Moments are marked by the gate itself when chat gets busy (the same
+`/api/twitch/here` counts as YouTube's busy moments) and by the page (`!clip` from the broadcaster, a mod or a VIP;
+raids, 5+ gifted subs and 100+ bit cheers; Rosin laughing, off by default; his own Clip that). Marks within 45 s join
+one clip; automatic ones are held to one a minute and 20 in six hours. Once Twitch's archive (`helix/videos`) covers the
+moment, yt-dlp fetches just that part and ffmpeg (under `nice`, one at a time, two threads) cuts the tall and wide
+versions and a picture; the model writes a title and a caption (emojis stripped, the Twitch link added). A clip that
+Twitch never saves fails after three hours with a note about Store past broadcasts.
+
+`/api/clips/*` (all need the key, all Sheamus's): `list`, `mark`, `settings`, `edit`, `keep`, `drop`, `retry`, and
+`youtube` (copies a cut onto the YouTube queue as a draft; uploading still needs his tap there). Nothing is posted
+anywhere from here; "Clipped!" in Twitch chat after `!clip` is the only thing the gate says, and that can be switched
+off. `GET /api/clips/file?id=&shape=tall|wide|thumb&peek=` (with `&dl=1` to save) streams a clip with its own token.
+The list is `clips.json` in the state folder, files in `clips/`; clips older than the keep time (14 days by default)
+go unless kept. `GATE_CLIPS_NICE=0` turns off the low priority, `GATE_FFPROBE` points at ffprobe.
+
+Minecraft (Bedrock and Java Edition; steps: tavernworks.dev/local-ai/#minecraft): `POST /api/clips/game { minecraft:
+"bedrock"|"java"|"", launcher, label }` is the Windows app saying whether Minecraft runs on that PC (it only reads Windows'
+list of running programs; nothing touches the game). Minecraft mode (`minecraft` in `list`, `settings` and `/api/sync`)
+is on while that report is under a minute old and names an edition, or OBS is live on a scene with "Minecraft" in its
+name, unless the `mc` setting says `on` or `off`. While it's on, every new clip carries `game` (the edition's name) and
+its title knows the game. The page marks Minecraft moments with reason `game` (his death screen seen in ⋯ → Watch, a wave
+of F/RIP/o7 from three viewers, held to the usual one a minute); the `game` setting switches those off. His Ctrl+Alt+K
+and the chip's Clip button are taps.
+
+## Fortnite chest counter
+
+Fortnite (launched through the Epic Games launcher) and a treasure chest count. Steps: tavernworks.dev/local-ai/#fortnite.
+Fortnite has no way to report a chest, so Sheamus counts them (a tap, a hotkey on the Windows app, voice, or `!chest`
+from him or a mod); the gate keeps the count in `chests.json` in the state folder: this match, this stream, the best
+match and a short log. `POST /api/chests { op }` (key only): `add` (n from -5 to 5, never below 0), `match` (a new
+match; twice within a minute counts once), `stream` (a new stream's count), `set` (fix a number by hand), `mode` (auto,
+on or off) and `say` (Rosin's callouts). `POST /api/chests/game { fortnite, epic, label }` is the Windows app saying
+whether Fortnite is running (it only reads Windows' list of running programs; nothing touches the game). Fortnite mode is
+on while that report is under a minute old and says Fortnite runs, or OBS is live on a scene with "Fortnite" in its name,
+or it's switched on by hand. Fortnite starting begins a new match; a count with nothing for six hours
+(`GATE_CHEST_NEW_STREAM_MS`) starts a new stream's count. `GET /api/chests?since=REV&wait=25` takes the key or the
+stage pass (the chest counter page in OBS) and only reads. Every device also gets it as `chests` in `/api/sync`.
+
 ## Sync between devices, Twitch posting and Spotify
 
 Rosin's settings (name, voice, Twitch channel and answer mode, Initiative, Compass, Changes, Google cards) sync between
@@ -259,7 +300,22 @@ any text channel while he's in a voice channel. It hears each person on their ow
 Whisper server, answers with the same model, and says the answer in its laptop voice (the Kokoro voice picked in the
 app, or the first one). Out loud, "Rosin, stop" cuts it off and "Rosin, leave" sends it off; it also leaves after 2
 minutes alone, and after a restart it goes back to the channel it was in. "In voice, Rosin answers" can be everything
-said or only lines with its name. `POST /api/discord/voice { join: { guild, channel } | leave: true | mode }`.
+said or only lines with its name. `POST /api/discord/voice { join: { guild, channel } | leave: true | mode | auto |
+tx | notice | txOpen | keepDays }`.
+
+**Joining on its own.** With "Join voice on its own" on (the default), Rosin goes into a voice channel as soon as a
+person (not a bot) is in one, and leaves about 10 seconds after the last person goes. It never joins the server's AFK
+channel or a stage. With people in more than one channel it picks Sheamus's channel, then the one it was last put in,
+then the busiest. A channel it was sent away from ("Rosin, leave", or Leave voice) stays off its list until that
+channel empties.
+
+**Transcripts.** While Rosin is in voice it writes down what everyone says, and what it says back, with times. When it
+starts it says so in that voice channel's chat. When everyone has gone it posts a link to the transcript in the same
+chat (no pings, no preview). The link opens tavernworks.dev/rosin/transcript/, which asks the laptop for it; the code
+after the `#` never reaches a web server. "Who can open the links" is "Anyone with the link" (the default) or "Only my
+devices", which needs the laptop key. Transcripts are kept 30 days by default (7, 30, 90 or 365), each in its own file
+in `discord-transcripts/` in the state folder, and can be deleted from ⋯ → Discord → Show transcripts.
+`GET /api/discord/transcript?id&peek` (no key unless "Only my devices") and `POST /api/discord/transcripts { drop? }`.
 
 Discord's voice protocol (with its end-to-end encryption, DAVE) needs packages the rest of the gate doesn't, pinned in
 `discord-voice/`, and Node 22.12 or newer. Once, as root:

@@ -7,13 +7,19 @@ changed on the site shows up in them too. The laptop key is entered once in each
   box ("Display over other apps"), speaks up on its own and talks in speech bubbles; tap Rosin to open the app,
   drag to move. A foreground service keeps Rosin's page running with the app closed. Uses the phone's own
   speech-to-text and voice (`assets/rosin-bridge.js` plugs them into the page). `emulator-test.sh` is run by CI.
+  Minimized (⋯ → Settings → Screen, the notification's Minimize button, or drop Rosin on the shrink mark beside
+  the ✕): Rosin is a small orb with a mic mark. Tap it to talk (tap again to send); double-tap it, hold it, tap the
+  maximize mark at its top corner or the notification's Maximize button for full size. Rosin
+  answers out loud; its words show only with its voice off. The mic works with the app closed once the app has
+  been opened (or the notification tapped) since Rosin started; otherwise the first tap opens a see-through screen
+  for a blink to allow it (Android's rule for the mic in the background).
 - Both apps tell the page which device it's on (`?device=windows-app`, `android-app`, or `android-widget`
   while the Android app is in the background and replies only show in the widget's bubbles), also as
   `window.RosinDevice` and a `rosin-device` event, so Rosin can fit its replies to the device.
 - `rosin-desktop/`: Windows app (Electron). Just Rosin on the desktop with no box, talking in speech bubbles;
   clicks pass through everywhere except Rosin. Click Rosin to open the app, drag to move, Esc or clicking away
-  goes back to just Rosin. Tray icon, hotkeys Ctrl+Alt+R (show/hide), Ctrl+Alt+T (talk), Ctrl+Alt+Y (type).
-  Keeps talking while hidden.
+  goes back to just Rosin. Tray icon, hotkeys Ctrl+Alt+R (show/hide), Ctrl+Alt+T (talk), Ctrl+Alt+Y (type),
+  Ctrl+Alt+M (minimize to a small orb: click it to talk, right-click for full size). Keeps talking while hidden.
 
 GitHub Actions (`.github/workflows/rosin-apps.yml`) builds both on every push that touches `apps/`.
 The APK and the Windows installer are under "Artifacts" on the run's page.

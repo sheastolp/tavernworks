@@ -191,6 +191,7 @@ class MainActivity : Activity() {
         }
         if (requestCode != REQ_MIC) return
         val ok = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        if (ok) RosinService.arm(this)
         val waiters = micWaiters.toList(); micWaiters.clear()
         waiters.forEach { it(ok) }
     }
@@ -200,6 +201,7 @@ class MainActivity : Activity() {
         isOnScreen = true
         RosinHost.setOnScreen(true)      // the floating Rosin hides while the app is open
         RosinService.overlay?.refresh()
+        RosinService.arm(this)           // while the app is on screen Android lets Rosin keep the mic for the small orb
     }
 
     override fun onPause() {

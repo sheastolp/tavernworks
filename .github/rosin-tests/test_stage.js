@@ -145,8 +145,9 @@ const fits = (page, id) => page.evaluate((id) => {
     ok(!before.shown && !before.filled, `${s.name}: the links as text stay hidden and empty until asked for`, before);
     await pg.click("#obs-pages .st-show");
     const shown = await until(() => pg.evaluate(() => { const b = document.querySelector("#obs-pages .st-text"); return b.hidden ? null : [...b.querySelectorAll("textarea")].map((t) => t.value); }));
-    ok(shown && shown.length === 3 && shown[0] === "#stage=" + P && shown[1] === "https://tavernworks.dev/overlays/link.html?hide=1#stage=" + P && shown[2] === "https://tavernworks.dev/overlays/project.html?hide=1#stage=" + P,
-      `${s.name}: Show them as text gives the ending and both links in full`, shown && shown.map((v) => v.replace(P, "<pass>")));
+    ok(shown && shown.length === 4 && shown[0] === "#stage=" + P && shown[1] === "https://tavernworks.dev/overlays/link.html?hide=1#stage=" + P && shown[2] === "https://tavernworks.dev/overlays/project.html?hide=1#stage=" + P
+      && shown[3] === "https://tavernworks.dev/overlays/chests.html#stage=" + P,
+      `${s.name}: Show them as text gives the ending and the links in full`, shown && shown.map((v) => v.replace(P, "<pass>")));
     await pg.evaluate(() => document.querySelector("#obs-pages .st-text").scrollIntoView({ block: "center" }));
     const tf = await pg.evaluate(() => { const bad = []; for (const t of document.querySelectorAll("#obs-pages .st-text textarea")) { const r = t.getBoundingClientRect();
       if (r.right > innerWidth + 1 || r.left < -1) bad.push("off screen"); if (r.height < 44) bad.push("short " + r.height); if (t.scrollWidth > t.clientWidth + 1) bad.push("scrolls sideways"); if (!t.readOnly) bad.push("editable"); }
@@ -175,7 +176,7 @@ const fits = (page, id) => page.evaluate((id) => {
     await pg.evaluate(() => [...document.querySelectorAll("#mod-card button")].find((b) => b.textContent === "Ignore")?.click());
 
     // ⋯ → Laptop key: the box starts empty, and Save checks a new key with the laptop before keeping it.
-    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); m.scrollTop = 0; });
+    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); window.RosinBrain.menu?.open("settings"); window.RosinBrain.menu?.tab("you"); m.scrollTop = 0; });
     const keyBox = await pg.evaluate(() => { const i = document.querySelector("#more .field input[type=password]"), b = document.querySelector("#more .key-save");
       b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(), ir = i.getBoundingClientRect();
       return { empty: i.value === "", hint: i.placeholder, btn: b.textContent, h: Math.round(r.height), fits: r.right <= innerWidth + 1 && ir.right <= innerWidth + 1, hscroll: document.documentElement.scrollWidth > innerWidth }; });

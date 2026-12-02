@@ -176,11 +176,11 @@
   function canPlay() {
     if (!S.play) return "Play along is off.";
     const sc = sceneNow();
-    if (sc === null) return "Connect OBS under ⋯ → OBS, so Rosin can check the Words on Stream scene is live before it plays.";
+    if (sc === null) return "Connect OBS under ⋯ → Stream → OBS, so Rosin can check the Words on Stream scene is live before it plays.";
     if (!SCENE_RX.test(sc)) return `OBS is on ${sc || "a scene with no name"}. Rosin only plays while the scene's name says words or WOS.`;
     if (!gameSource()) return "Rosin can't find Words on Stream in OBS. Pick its browser source below.";
-    if (!tw().on) return "Turn on Twitch chat under ⋯ → Twitch first.";
-    if (!poster().linked) return "Link Rosin's own chat account under ⋯ → Twitch first.";
+    if (!tw().on) return "Turn on Twitch chat under ⋯ → Stream → Twitch first.";
+    if (!poster().linked) return "Link Rosin's own chat account under ⋯ → Stream → Twitch first.";
     if (!answersChat()) return "Another of your devices answers Twitch chat, so Rosin plays from that one. Tick Play along there.";
     const g = shown();
     if (B.obs.connected() && !H.eyes()) return "The laptop's model needs its vision file to read the letters (tavernworks.dev/local-ai/#eyes).";
@@ -319,7 +319,7 @@
     if (!why) return `Playing along: ${P.thisLevel} of ${S.most} guess${S.most === 1 ? "" : "es"} this level.`;
     if (why === "Play along is off.") {
       if (onScene() && g.game && g.letters) return "Play along is off. Rosin can see the game.";
-      if (sceneNow() === null) return "Play along is off. Connect OBS under ⋯ → OBS so Rosin can see the game.";
+      if (sceneNow() === null) return "Play along is off. Connect OBS under ⋯ → Stream → OBS so Rosin can see the game.";
       if (!onScene()) return `Play along is off. OBS is on ${sceneNow() || "a scene with no name"}.`;
       return "Play along is off.";
     }

@@ -10,6 +10,7 @@ Town and GitHub Actions.)
 | UndercoverBurn | `sheastolp/UndercoverBurn` (private) | 8802 | burn.tavernworks.dev |
 | GuildScribe for Discord | `sheastolp/guildscribe-discord` | 8803 | guildscribe-discord.tavernworks.dev |
 | Town Crier | `sheastolp/TownCrier` | 8804 | crier.tavernworks.dev |
+| Sudoku on Stream unlocks | `sheastolp/NumbersOnStream` | 8805 | sudoku.tavernworks.dev |
 
 How the pieces fit:
 
@@ -34,8 +35,8 @@ All steps below run as **root** (e.g. a `tailscale ssh root@<yoga>` session).
 `setup.sh` also works as a normal user, with systemd user services and
 everything under the home folder; use `systemctl --user` then.
 
-`<bot>` below is `guildscribe`, `undercoverburn`, `guildscribe-discord` or
-`towncrier`. GuildScribe for Discord and Town Crier came later; on a laptop
+`<bot>` below is `guildscribe`, `undercoverburn`, `guildscribe-discord`,
+`towncrier` or `sudoku`. GuildScribe for Discord and Town Crier came later; on a laptop
 that's already set up, see
 [Adding GuildScribe for Discord](#adding-guildscribe-for-discord) and
 [Adding Town Crier](#adding-town-crier).
@@ -325,6 +326,42 @@ Twitch side.
 5. **Bot account:** log in to Twitch as the bot account, open
    `https://crier.tavernworks.dev/dashboard` and click *Connect the bot
    account*. Then streamers add it from `https://crier.tavernworks.dev/`.
+
+## Adding the Sudoku on Stream unlocks
+
+The unlock server (`server.ts` in `sheastolp/NumbersOnStream`) signs viewers in
+with Twitch, unlocks the sudoku downloads for subscribers of stonedsheamus,
+serves the bonus themes to whoever has them, and gives stonedsheamus
+everything. Its README covers what it does.
+
+1. **Twitch:** create an app at dev.twitch.tv/console (category Website
+   Integration) with the redirect `https://sudoku.tavernworks.dev/auth/callback`.
+2. **Yoga:** pull this repo (`git -C /root/tavernworks pull`) and run
+   `setup.sh` again. It clones NumbersOnStream (main) and writes
+   `/etc/tavernworks/sudoku.env`. Fill in `TWITCH_CLIENT_ID`,
+   `TWITCH_CLIENT_SECRET` and `SESSION_SECRET` (`openssl rand -hex 32`).
+3. **Tunnel:** add the hostname to `/etc/cloudflared/config.yml` (it's in
+   `cloudflared-config.yml` here) and route it:
+
+   ```sh
+   cloudflared tunnel route dns tavernworks-bots sudoku.tavernworks.dev
+   systemctl restart cloudflared
+   systemctl start tavernworks-sudoku
+   curl -s https://sudoku.tavernworks.dev/health   # ok
+   ```
+
+4. Open `https://sudoku.tavernworks.dev/` and sign in as stonedsheamus: it
+   should say full access, with both downloads and your stream key.
+5. **Stripe (to sell the extras to non-subs):** in the Stripe dashboard, make a
+   product for each extra with a one-time price ("Sudoku on Stream downloads" at $6.99 and "Sudoku on Stream bonus themes" at $5.00), and a webhook endpoint at
+   `https://sudoku.tavernworks.dev/stripe/webhook` with the events listed in
+   `.env.example`. Put the secret key, the webhook signing secret and the two
+   price ids (`price_...`) in `sudoku.env`, then
+   `systemctl restart tavernworks-sudoku`. Try it in Stripe's test mode first
+   (test keys and test prices, card 4242 4242 4242 4242), then swap in the live
+   ones. With these empty, nothing is for sale. The unlock page shows whatever
+   price Stripe has; the prices on tavernworks.dev/sudoku are typed in, so change
+   it there too if the price changes.
 
 ## Day to day
 

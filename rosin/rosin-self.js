@@ -43,8 +43,8 @@
       seen.add(key); store.set("self.seen", [...seen].slice(-200));
       if (H.onAir() || Date.now() - it.at > 30 * MIN) continue;
       const cue = it.state === "ready"
-        ? `${it.self === false ? `Change to their ${clean(it.repoName)} project` : "App change"}: you've drafted "${clean(it.title)}" and it's waiting for their OK under the ⋯ menu, Changes. Tell them in one short, cheerful sentence. Don't say it's done.`
-        : `App change: you couldn't draft "${clean(it.request)}". The reason: ${clean(it.error)}. Tell them in one short sentence, and that they can reword it under the ⋯ menu, Changes.`;
+        ? `${it.self === false ? `Change to their ${clean(it.repoName)} project` : "App change"}: you've drafted "${clean(it.title)}" and it's waiting for their OK under the ⋯ menu, Rosin, Changes. Tell them in one short, cheerful sentence. Don't say it's done.`
+        : `App change: you couldn't draft "${clean(it.request)}". The reason: ${clean(it.error)}. Tell them in one short sentence, and that they can reword it under the ⋯ menu, Rosin, Changes.`;
       H.speakUp(cue);
       break;
     }
@@ -75,7 +75,7 @@
   async function takeOffer() {
     const o = offer; if (!o) return;
     showOffer(null); answered = { want: o.want.toLowerCase(), at: Date.now() };
-    try { await call("/api/self/draft", { request: o.want, from: "chat", context: o.context, repo: "auto" }); R.status("Drafting that change on the laptop. It'll wait for your OK under ⋯ → Changes."); }
+    try { await call("/api/self/draft", { request: o.want, from: "chat", context: o.context, repo: "auto" }); R.status("Drafting that change on the laptop. It'll wait for your OK under ⋯ → Rosin → Changes."); }
     catch (err) { R.status(err.message, true); }
     refresh();
   }

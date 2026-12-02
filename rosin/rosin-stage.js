@@ -17,8 +17,8 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / SEC)); return s < 5 ? "just now" : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`; };
   const SITE = "https://tavernworks.dev";
-  const LINKS = { sudoku: "/sudoku/play/", link: "/overlays/link.html", project: "/overlays/project.html" };
-  const LABEL = { sudoku: "Sudoku", link: "Link badge", project: "Project card" };
+  const LINKS = { sudoku: "/sudoku/play/", link: "/overlays/link.html", project: "/overlays/project.html", chests: "/overlays/chests.html" };
+  const LABEL = { sudoku: "Sudoku", link: "Link badge", project: "Project card", chests: "Chest counter" };
   const VARIANT = { classic: "Classic", diagonal: "Diagonal", windoku: "Windoku", centerdot: "Center Dot", asterisk: "Asterisk", mix: "Mix" };
 
   // ---------- what the laptop knows ----------
@@ -111,16 +111,16 @@
     return say(page, action, { value: v, seconds });
   }
   const tools = [
-    { on: toolsOn, def: fn("stage_pages", "Which of Sheamus's own stream pages are open in OBS right now (the sudoku, the link badge, the project card) and what they show.", {}),
+    { on: toolsOn, def: fn("stage_pages", "Which of Sheamus's own stream pages are open in OBS right now (the sudoku, the link badge, the project card, the Fortnite chest counter) and what they show.", {}),
       run: async () => { await refresh(); return summary(); } },
     { on: toolsOn, def: fn("stage_control", "Change one of Sheamus's own pages in OBS, live on stream. Any page: flash (a gold glow to draw eyes), show, hide (seconds: for how long, then back), reload. sudoku: new_puzzle, pause, resume, hint, clear_notes, level (value 1-20, easy, medium, hard, expert, auto or rotate, for the next puzzles), variant (value classic, diagonal, windoku, centerdot, asterisk or mix). project: project (value: a Tavernworks project's name, e.g. GuildScribe or Hushwave).",
-        { page: str("Which page", { enum: ["sudoku", "link", "project", "all"] }), action: str("What to do", { enum: ACTIONS }),
+        { page: str("Which page", { enum: ["sudoku", "link", "project", "chests", "all"] }), action: str("What to do", { enum: ACTIONS }),
           value: str("For level, variant or project"), seconds: { type: "number", description: "For flash, show or hide: how long" } }, ["page", "action"]),
       run: (a) => control(a, "Sheamus") },
     // Rosin's own say over the pages (⋯ → Pages: "Rosin changes them on its own"): small, harmless things only.
     { on: () => toolsOn() && ownOn() && anyLive(), idleOk: true,
       def: fn("stage_my_call", "Your own call on Sheamus's stream pages, without being asked: flash a page to draw the viewers' eyes to it, or bring up the link badge or the project card for a little while. Now and then, not often.",
-        { action: str("What to do", { enum: ["flash", "show_link", "show_project"] }), page: str("For flash: which page", { enum: ["sudoku", "link", "project"] }), why: str("A few words on why, for the log") }, ["action"]),
+        { action: str("What to do", { enum: ["flash", "show_link", "show_project"] }), page: str("For flash: which page", { enum: ["sudoku", "link", "project", "chests"] }), why: str("A few words on why, for the log") }, ["action"]),
       run: (a) => myCall(a) },
   ];
   H.extraTools.push(...tools);
@@ -164,8 +164,8 @@
     if (new RegExp(`^pause ${SUD}$|^${SUD} pause$`).test(t)) return ["sudoku", "pause"];
     if (new RegExp(`^(?:resume|unpause|start) ${SUD}(?: again)?$`).test(t)) return ["sudoku", "resume"];
     if (new RegExp(`^(?:give )?(?:a |the )?(?:sudoku|puzzle) hint$|^(?:give )?(?:a )?hint (?:on|for) ${SUD}$`).test(t)) return ["sudoku", "hint"];
-    if ((m = /^flash (?:the )?(screen|stream|sudoku|puzzle|link(?: badge)?|badge|project(?: card)?|card|pages?)$/.exec(t))) return [/sudoku|puzzle/.test(m[1]) ? "sudoku" : /link|badge/.test(m[1]) ? "link" : /project|card/.test(m[1]) ? "project" : "all", "flash"];
-    if ((m = /^(show|hide) (?:the |my )?(link(?: badge)?|badge|project(?: card)?|card|sudoku|puzzle)$/.exec(t))) return [/link|badge/.test(m[2]) ? "link" : /project|card/.test(m[2]) ? "project" : "sudoku", m[1]];
+    if ((m = /^flash (?:the )?(screen|stream|sudoku|puzzle|link(?: badge)?|badge|project(?: card)?|card|chests?(?: count(?:er)?)?|pages?)$/.exec(t))) return [/sudoku|puzzle/.test(m[1]) ? "sudoku" : /link|badge/.test(m[1]) ? "link" : /project|card/.test(m[1]) ? "project" : /chest/.test(m[1]) ? "chests" : "all", "flash"];
+    if ((m = /^(show|hide) (?:the |my )?(link(?: badge)?|badge|project(?: card)?|card|sudoku|puzzle|chests?(?: count(?:er)?)?)$/.exec(t))) return [/link|badge/.test(m[2]) ? "link" : /project|card/.test(m[2]) ? "project" : /chest/.test(m[2]) ? "chests" : "sudoku", m[1]];
     return null;
   }
   H.instant?.push(async (text) => {
@@ -214,13 +214,15 @@
   const linkRow = el("div", "st-row");
   const copyLink = el("button", "", "Copy link badge link"); copyLink.type = "button";
   const copyProj = el("button", "", "Copy project card link"); copyProj.type = "button";
-  linkRow.append(copyLink, copyProj);
+  const copyChests = el("button", "", "Copy chest counter link"); copyChests.type = "button";
+  linkRow.append(copyLink, copyProj, copyChests);
   const passP = el("p", "st-dim st-pass"), noteP = el("p", "st-dim"); noteP.setAttribute("aria-live", "polite");
-  // The same three as plain text, to select by hand. Hidden until asked for, since they hold the pass.
+  // The same links as plain text, to select by hand. Hidden until asked for, since they hold the pass.
   const showText = el("button", "st-show", "Show them as text"); showText.type = "button"; showText.setAttribute("aria-expanded", "false");
   const textBox = el("div", "st-text"); textBox.hidden = true;
   const textNote = el("p", "st-dim", "Tap one to select it. These hold your pass: keep them off stream and out of screenshots.");
-  const fields = [["The ending", () => "#stage=" + st.pass], ["Link badge link", () => `${SITE}${LINKS.link}?hide=1#stage=${st.pass}`], ["Project card link", () => `${SITE}${LINKS.project}?hide=1#stage=${st.pass}`]]
+  const fields = [["The ending", () => "#stage=" + st.pass], ["Link badge link", () => `${SITE}${LINKS.link}?hide=1#stage=${st.pass}`], ["Project card link", () => `${SITE}${LINKS.project}?hide=1#stage=${st.pass}`],
+    ["Chest counter link", () => `${SITE}${LINKS.chests}#stage=${st.pass}`]]
     .map(([label, value]) => {
       const box = Object.assign(document.createElement("textarea"), { readOnly: true, rows: 2, spellcheck: false });
       box.setAttribute("autocapitalize", "off"); box.setAttribute("aria-label", label);
@@ -253,6 +255,7 @@
   copyEnd.addEventListener("click", () => { if (st.pass) copy("#stage=" + st.pass, copyEnd); });
   copyLink.addEventListener("click", () => { if (st.pass) copy(`${SITE}${LINKS.link}?hide=1#stage=${st.pass}`, copyLink); });
   copyProj.addEventListener("click", () => { if (st.pass) copy(`${SITE}${LINKS.project}?hide=1#stage=${st.pass}`, copyProj); });
+  copyChests.addEventListener("click", () => { if (st.pass) copy(`${SITE}${LINKS.chests}#stage=${st.pass}`, copyChests); });
   let renewArmed = null;
   renewBtn.addEventListener("click", async () => {
     if (!renewArmed) { renewBtn.textContent = "Tap again: the old links stop working"; renewArmed = setTimeout(() => { renewArmed = null; renewBtn.textContent = "Make a new pass"; }, 4000); return; }
@@ -265,6 +268,7 @@
     sudoku: [["Flash", "flash"], ["New puzzle", "new"], ["Pause", "pause"], ["Resume", "resume"], ["Hint", "hint"]],
     link: [["Flash", "flash"], ["Show 20 s", "show", 20], ["Show", "show"], ["Hide", "hide"]],
     project: [["Flash", "flash"], ["Show 20 s", "show", 20], ["Show", "show"], ["Hide", "hide"]],
+    chests: [["Flash", "flash"], ["Show", "show"], ["Hide", "hide"]],
   };
   function draw() {
     if (panel.hidden) return;

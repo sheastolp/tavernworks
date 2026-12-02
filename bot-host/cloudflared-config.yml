@@ -12,4 +12,6 @@ ingress:
     service: http://127.0.0.1:8803
   - hostname: crier.tavernworks.dev
     service: http://127.0.0.1:8804
+  - hostname: sudoku.tavernworks.dev
+    service: http://127.0.0.1:8805
   - service: http_status:404

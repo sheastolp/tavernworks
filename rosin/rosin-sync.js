@@ -82,7 +82,7 @@
       if (Object.keys(seed).length) { for (const [k, v] of Object.entries(seed)) queue.set(k, v); push(); }
     }
     siteCheck(snap.site);
-    window.dispatchEvent(new CustomEvent("rosin-sync-state", { detail: { persist: sync.persist, spotify: snap.spotify || {}, twitch: snap.twitch || {}, discord: snap.discord || null, stage: snap.stage || null } }));
+    window.dispatchEvent(new CustomEvent("rosin-sync-state", { detail: { persist: sync.persist, spotify: snap.spotify || {}, twitch: snap.twitch || {}, discord: snap.discord || null, stage: snap.stage || null, chests: snap.chests || null } }));
     drawTwitch();
   }
   let pulling = false, first = true;
@@ -315,7 +315,7 @@
     drawQuiet();
     const gap = String(store.get("chat.gap", 20)); gapSel.value = [...gapSel.options].some((o) => o.value === gap) ? gap : "20";
     if (!st.on) {
-      nowP.textContent = "Off. Set the Twitch channel and tick “Answer this Twitch chat” under ⋯.";
+      nowP.textContent = "Off. Set the Twitch channel and tick “Answer this Twitch chat” below.";
       nowP.dataset.state = "off"; lastP.textContent = whoP.textContent = ""; takeBtn.hidden = true;
     } else {
       nowP.dataset.state = st.state;

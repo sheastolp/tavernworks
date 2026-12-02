@@ -75,54 +75,59 @@
   }
 
   // ---------- nicknames ----------
-  // A short, friendly name for a Twitch handle: "ChristopherPlays_TV" → "Chris", "xXDarkSlayerXx" → "Dark",
-  // "k1ng_Arthur" → "Arthur", a short handle stays as it is. Numbers, underscores and filler ("ttv", "official", "gaming") go.
-  const FILLER = new Set(("the its im iam i a an my mr ms mrs dr sir lady lord not real official officially ttv tv yt twitch live " +
-    "gaming games gamer gamers gamez plays play playz streams stream streamer streaming hd pro og xd is of da de el la le " +
-    "channel clips vods irl yo hey just only").split(" "));
-  const SUFFIX = /(?:ttv|tv|yt|twitch|official|live|gaming|games|gamer|gamerz|gamez|plays|playz|streams|stream|streamer|streaming|clips|vods|irl|hd)$/i;
-  // Only tags that are never the start of a real name come off the front ("ttvDragon"); "Dr", "Its" and the like go
-  // as whole words, so "DragonFire" and "Theodore" keep their first letters.
-  const PREFIX = /^(?:ttv|yt|twitch|xx+)/i;
-  const VOWELS = /[aeiouy]/i;
-  function shorten(w) {
-    if (w.length <= 6) return w;
-    // Up to the first vowel group and the consonants after it ("Christopher" → "Chris", "Lucky_Charms" → "Lucky"),
-    // and one more group when that's too short ("Alexander" → "Alex").
-    let i = 0, groups = 0, out = "";
-    while (i < w.length) {
-      while (i < w.length && !VOWELS.test(w[i])) out += w[i++];
-      if (i >= w.length) break;
-      while (i < w.length && VOWELS.test(w[i])) out += w[i++];
-      let cons = ""; while (i < w.length && !VOWELS.test(w[i])) cons += w[i++];
-      groups++;
-      // Keep a consonant cluster's first letter, or two when it reads naturally ("Chris", "Dark").
-      // A vowel pair ending in "e" ("Blue", "Lee") reads best on its own.
-      const take = /[aeiou]e$/i.test(out) && out.length >= 3 ? 0
-        : cons.length >= 2 && /^(?:[rl][bcdfgkmnpstvxz]|ck|ch|sh|th)$/i.test(cons.slice(0, 2)) ? 2 : Math.min(1, cons.length);
-      out += cons.slice(0, take);
-      if (out.length >= 3 || i >= w.length) break;
-      out += cons.slice(take);
+  // The name Rosin calls a viewer. It only gets shorter where the handle itself shows where to cut: tags and filler
+  // words come off ("TTV_", "_TV", "Plays", "Its", "the_real_"), and so do numbers and decorations ("Mike_420" → "Mike",
+  // "xXDarkSlayerXx" → "Dark Slayer"). A name joined by "the" or "of" keeps its first part ("Sam_the_Brave" → "Sam").
+  // Nothing is ever cut inside a word or made up: a run-together handle ("christopherplays"), one with numbers inside a
+  // word ("k1ng_Arthur") or one that's already short is said in full, as written.
+  const TAG = new Set("ttv tv yt twitch official live irl hd vods clips".split(" "));
+  const LEAD = new Set("its im iam i real not just official me".split(" "));
+  const TRAIL = new Set("ttv tv yt twitch official live irl hd vods clips plays play playz gaming games gamer gamerz gamez streams stream streamer streaming ii iii iv jr sr".split(" "));
+  const JOIN = new Set("the of da de del von van".split(" "));
+  // Split a handle at the places it shows: _ - . and spaces, lower-to-upper case changes, and numbers at a word's edge.
+  // A word with a number inside it ("k1ng") or one or two stray letters after a number ("summit1g") isn't clear.
+  function nameParts(name) {
+    let n = String(name || "").trim();
+    n = n.replace(/^(?:[xX]{2,}|[xX](?=[A-Z_\-.]))|(?:[xX]{2,}|(?<=[a-z_\-.])[xX])$/g, "");   // xX…Xx decorations
+    const chunks = n.split(/[_\-.\s]+/).filter(Boolean);
+    const parts = [];
+    let unclear = false;
+    for (const c of chunks) {
+      if (/[A-Za-z][0-9]+[A-Za-z]/.test(c)) { unclear = true; parts.push(c); continue; }
+      const m = c.match(/^([0-9]*)([A-Za-z]*)([0-9]*)([A-Za-z]*)$/);
+      if (!m) { unclear = true; parts.push(c); continue; }
+      if (m[4]) { unclear = true; parts.push(c); continue; }   // "summit1g": the "g" belongs to something
+      const letters = m[2];
+      if (!letters) continue;                                    // a bare number
+      parts.push(...letters.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(" ").filter(Boolean));
     }
-    // A cut that's still long reads worse than the whole word ("Theod"), unless the word is very long ("Christopher").
-    if (out.length >= 5 && w.length <= 9) return w;
-    return out.length >= 3 ? out : w.slice(0, 4);
+    return { parts, unclear };
   }
-  function nameWords(name) {
-    let n = String(name || "").replace(/^[xX_]+|[xX_]+$/g, (m) => (m.length >= 2 || /_/.test(m) ? "" : m));
-    n = n.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/[0-9]+/g, " ").replace(/[_\-.]+/g, " ");
-    return n.split(/\s+/).filter(Boolean);
-  }
+  const cap = (w) => (w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w);
   function nickname(display, login = "") {
     const base = String(display || login || "").trim();
     if (!base) return "";
-    const letters = base.replace(/[^A-Za-z]/g, "");
-    if (letters.length && letters.length <= 5) return letters.length <= 3 && /[A-Z]/.test(letters.slice(1)) ? letters : letters.charAt(0).toUpperCase() + letters.slice(1).toLowerCase();
-    let ws = nameWords(base).map((w) => w.replace(SUFFIX, (m) => (w.length - m.length >= 3 ? "" : m)).replace(PREFIX, (m) => (w.length - m.length >= 3 ? "" : m))).filter(Boolean);
-    const good = ws.filter((w) => w.length >= 3 && !FILLER.has(w.toLowerCase()) && VOWELS.test(w));
-    let w = good[0] || ws.filter((x) => !FILLER.has(x.toLowerCase())).sort((a, b) => b.length - a.length)[0] || base.replace(/[^A-Za-z]/g, "") || base;
-    w = shorten(w);
-    return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    // Letters outside plain English (accents, other scripts) and anything already short: as written.
+    if (/[^\x00-\x7F]/.test(base) || base.replace(/[^A-Za-z]/g, "").length <= 4 && !/[0-9_]/.test(base)) return base;
+    let { parts: ws, unclear } = nameParts(base);
+    if (unclear || !ws.length) return base;
+    // Run together but tagged: "ttvdragon", "dragonttv". Only "ttv" comes off joined words: it never starts or ends a real one.
+    if (ws.length === 1) { const one = ws[0].replace(/^ttv(?=[a-z]{3})|(?<=[a-z]{3})ttv$/i, ""); if (one !== ws[0]) ws = [one]; }
+    const lc = (w) => w.toLowerCase();
+    // "The" only comes off before another tag ("the_real_jenny"); "the_dude" stays "The Dude".
+    while (ws.length > 1 && (LEAD.has(lc(ws[0])) || TAG.has(lc(ws[0])) || (lc(ws[0]) === "the" && LEAD.has(lc(ws[1]))))) ws.shift();
+    while (ws.length > 1 && TRAIL.has(lc(ws[ws.length - 1]))) ws.pop();
+    // What's left has to start and end with a real part of the name, not a tag ("TwitchPlaysPokemon", "ThePlays").
+    if (TRAIL.has(lc(ws[0])) || LEAD.has(lc(ws[0])) || (JOIN.has(lc(ws[0])) && lc(ws[0]) !== "the") || JOIN.has(lc(ws[ws.length - 1]))) return base;
+    const j = ws.findIndex((w, i) => i > 0 && i < ws.length - 1 && JOIN.has(lc(w)));
+    if (j > 0 && ws.slice(0, j).join("").length >= 2) ws = ws.slice(0, j);
+    // One or two lone letters left over ("Mike_x", "A_Bob") don't read as a name.
+    if (!ws.length || ws.some((w) => w.length === 1 && ws.length > 1)) return base;
+    const out = ws.map(cap).join(" ");
+    if (out.replace(/[^A-Za-z]/g, "").length < 2 || !/[aeiouy]/i.test(out)) return base;
+    // Nothing came off but the spacing: say the handle as written.
+    if (out.replace(/\s+/g, "").toLowerCase() === base.replace(/[^A-Za-z]/g, "").toLowerCase() && !/[0-9_\-.]/.test(base) && ws.length === 1) return base;
+    return out;
   }
 
   function create(opts = {}) {

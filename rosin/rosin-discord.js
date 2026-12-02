@@ -3,8 +3,8 @@
  * Rosin's own Discord bot lives on the AI laptop: the gate keeps the bot's token and its connection to Discord, so Rosin
  * is in Discord whether or not this app is open (local-ai/gate/server.mjs, "Discord"). This panel is how Sheamus sets
  * it up and watches it: paste the bot token once (it goes straight to his laptop and is never shown again), add the bot
- * to a server, pick the channels where Rosin answers everything, choose who may DM it, put it in a voice channel, and
- * see its last few answers.
+ * to a server, pick the channels where Rosin answers everything, choose who may DM it, put it in a voice channel (or
+ * let it join on its own whenever people are in one), look back at what was said in voice, and see its last few answers.
  * Everything here comes from the laptop's sync snapshot, so every device shows the same thing.
  */
 (() => {
@@ -76,7 +76,19 @@
   const vPick = el("div", "dc-voice"); vPick.append(H.field("Voice channel", vSel), vJoin);
   const vModeF = H.field("In voice, Rosin answers", vMode);
   const vHint = el("p", "dc-dim", "In any channel you can also say \"Rosin, join voice\" while you're in one. Out loud, \"Rosin, stop\" cuts it off and \"Rosin, leave\" sends it off.");
-  const vBox = el("div", "dc-voice"); vBox.append(el("p", "dc-h", "Voice"), vNow, vWhy, vPick, vLeave, vModeF, vHint);
+  // Joining on its own, and writing down what's said (local-ai/gate/server.mjs, "Transcripts").
+  const [vAutoL, vAuto] = H.check("Join voice on its own when people are in a channel, and leave when they've gone");
+  const [vTxL, vTx] = H.check("Write down what's said, and leave a link in that channel's chat when everyone's gone");
+  const [vNoticeL, vNotice] = H.check("Tell the channel when it starts writing");
+  const vOpen = document.createElement("select");
+  vOpen.append(new Option("Anyone with the link", "link"), new Option("Only my devices", "key"));
+  const vKeep = document.createElement("select");
+  for (const n of [7, 30, 90, 365]) vKeep.append(new Option(n === 365 ? "1 year" : n + " days", String(n)));
+  const vTxOpts = el("div", "dc-txopts"); vTxOpts.append(vNoticeL, H.field("Who can open the links", vOpen), H.field("Keep transcripts for", vKeep));
+  const vTxNow = el("p", "dc-dim");
+  const txBox = el("div", "dc-tx");   // its own class: "Lately in Discord" is .dc-recent
+  const txMore = el("button", "", "Show transcripts"); txMore.type = "button"; txMore.setAttribute("aria-expanded", "false");
+  const vBox = el("div", "dc-voice"); vBox.append(el("p", "dc-h", "Voice"), vNow, vWhy, vPick, vLeave, vModeF, vAutoL, vTxL, vTxOpts, vTxNow, txMore, txBox, vHint);
   const unlinkBtn = el("button", "", "Disconnect the bot"); unlinkBtn.type = "button";
   live.append(invite, contentBox, onChk,
     el("p", "dc-h", "Where Rosin answers everything"),
@@ -114,6 +126,38 @@
   }));
   vLeave.addEventListener("click", () => act(vLeave, async () => { const j = await call("voice", { leave: true }); if (d) d.voice = j.voice; }));
   vMode.addEventListener("change", () => act(null, () => call("voice", { mode: vMode.value })));
+  const setVoice = (body) => act(null, async () => { const j = await call("voice", body); if (d) d.voice = j.voice; });
+  vAuto.addEventListener("change", () => setVoice({ auto: vAuto.checked }));
+  vTx.addEventListener("change", () => setVoice({ tx: vTx.checked }));
+  vNotice.addEventListener("change", () => setVoice({ notice: vNotice.checked }));
+  vOpen.addEventListener("change", () => setVoice({ txOpen: vOpen.value }));
+  vKeep.addEventListener("change", () => setVoice({ keepDays: Number(vKeep.value) }));
+  // The transcript list is only fetched when asked for, so the panel stays light.
+  let txList = null, txOpen = false;
+  async function loadTx(body = {}) { const j = await call("transcripts", body); txList = j.list || []; }
+  txMore.addEventListener("click", () => act(txMore, async () => { txOpen = !txOpen; if (txOpen) await loadTx(); }));
+  function drawTx() {
+    txMore.textContent = txOpen ? "Hide transcripts" : "Show transcripts"; txMore.setAttribute("aria-expanded", String(txOpen));
+    txBox.hidden = !txOpen; txBox.replaceChildren();
+    if (!txOpen || !txList) return;
+    if (!txList.length) { txBox.append(el("p", "dc-dim", "No transcripts yet. One is made each time Rosin is in voice and someone talks.")); return; }
+    for (const t of txList) {
+      const item = el("div", "dc-item");
+      const when = new Date(t.start).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      item.append(el("p", "dc-where", `#${t.channel} in ${t.server} · ${when}${t.live ? " · still going" : ""}`),
+        el("p", "dc-said", `${t.lines} ${t.lines === 1 ? "line" : "lines"}${t.people.length ? ", " + t.people.join(", ") : ""}${t.postError ? ". The link couldn't be posted: " + t.postError : ""}`));
+      const row = el("div", "dc-row");
+      if (/^(?:https:\/\/|http:\/\/127\.0\.0\.1[:/])\S+#[a-f0-9]{16}\.[a-f0-9]{32}$/.test(t.link || "")) {   // http only for a test gate on this machine
+        const a = el("a", "dc-button", "Open"); a.href = t.link; a.target = "_blank"; a.rel = "noopener noreferrer"; row.append(a);
+      }
+      const del = el("button", "", "Delete"); del.type = "button";
+      del.addEventListener("click", () => act(del, async () => {
+        if (!confirm("Delete this transcript? Its link stops working.")) return;
+        await loadTx({ drop: t.id });
+      }));
+      row.append(del); item.append(row); txBox.append(item);
+    }
+  }
   let vList = "";
   function drawVoice(servers) {
     const v = d.voice;
@@ -126,6 +170,15 @@
     vWhy.textContent = !ready ? v.why : v.error || "";
     vPick.hidden = !ready || on; vLeave.hidden = !on; vModeF.hidden = vHint.hidden = !ready;
     vMode.value = v.mode || "all";
+    const hasTx = "tx" in v;   // a gate from before transcripts
+    vAutoL.hidden = vTxL.hidden = !ready || !hasTx;
+    vAuto.checked = v.auto !== false; vTx.checked = v.tx !== false; vNotice.checked = v.notice !== false;
+    vOpen.value = v.txOpen === "key" ? "key" : "link"; vKeep.value = String([7, 30, 90, 365].includes(v.keepDays) ? v.keepDays : 30);
+    vTxOpts.hidden = !ready || !hasTx || !vTx.checked;
+    vTxNow.hidden = txMore.hidden = !ready || !hasTx;
+    vTxNow.textContent = v.writing ? `Writing it down: ${v.writing.lines} ${v.writing.lines === 1 ? "line" : "lines"} so far.` : v.transcripts ? `${v.transcripts} ${v.transcripts === 1 ? "transcript" : "transcripts"} kept.` : "";
+    if (!hasTx) txOpen = false;
+    drawTx();
     const list = JSON.stringify(servers.map((g) => [g.id, g.name, g.voice || []]));
     if (list !== vList) {   // keep the pick while nothing changed
       vList = list; const keep = vSel.value; vSel.replaceChildren();

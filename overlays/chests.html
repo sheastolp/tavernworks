@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chest Counter · Tavernworks</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@800&family=Inter:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* OBS browser source: transparent, one small counter in a corner. */
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:transparent;overflow:hidden;height:100%}
+  body{font-family:Inter,system-ui,sans-serif;color:#f1e6d6}
+  [hidden]{display:none!important}
+  .card{
+    position:fixed;display:flex;align-items:center;gap:14px;padding:10px 22px 10px 12px;border-radius:16px;
+    background:linear-gradient(180deg,rgba(36,26,19,.94),rgba(21,16,12,.94));border:2px solid #e0a84a;
+    box-shadow:0 10px 32px rgba(0,0,0,.5),0 0 24px rgba(224,168,74,.22);
+    transform-origin:var(--origin);transform:scale(var(--scale,1));
+    transition:opacity .45s ease,transform .45s ease
+  }
+  .card.off{opacity:0;transform:scale(calc(var(--scale,1)*.9))}
+  .tl{top:4vh;left:3vw;--origin:top left}
+  .tr{top:4vh;right:3vw;--origin:top right}
+  .bl{bottom:4vh;left:3vw;--origin:bottom left}
+  .br{bottom:4vh;right:3vw;--origin:bottom right}
+  .chest{width:64px;height:56px;flex:none;filter:drop-shadow(0 0 12px rgba(245,200,115,.45))}
+  .chest .lid{transform-origin:50% 44%;transition:transform .25s ease}
+  .card.bump .chest .lid{animation:lid .9s ease both}
+  .card.bump .num{animation:pop .6s cubic-bezier(.2,1.6,.4,1) both}
+  .card.best{animation:glow 1.6s ease both}
+  .top{font-size:13px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#b9a68f}
+  .num{display:inline-block;font-family:Cinzel,serif;font-weight:800;font-size:40px;line-height:1.05;color:#f5c873}
+  .sub{font-size:14px;font-weight:600;color:#d9c7ad;white-space:nowrap}
+  .sub b{color:#f5c873;font-weight:600}
+  @keyframes lid{0%{transform:none}35%{transform:translateY(-7px) rotate(-12deg)}70%{transform:translateY(-3px) rotate(-6deg)}100%{transform:none}}
+  @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+  @keyframes glow{0%,100%{box-shadow:0 10px 32px rgba(0,0,0,.5),0 0 24px rgba(224,168,74,.22)}40%{box-shadow:0 10px 32px rgba(0,0,0,.5),0 0 60px 14px rgba(245,200,115,.75)}}
+</style>
+</head>
+<body>
+<div class="card off" id="card" aria-live="polite">
+  <svg class="chest" viewBox="0 0 64 56" aria-hidden="true">
+    <!-- an original little chest: wood, gold bands, a lock -->
+    <rect x="6" y="24" width="52" height="28" rx="4" fill="#7a4a24" stroke="#3b2210" stroke-width="2"/>
+    <rect x="6" y="38" width="52" height="4" fill="#5c3518"/>
+    <rect x="14" y="24" width="6" height="28" fill="#e0a84a"/><rect x="44" y="24" width="6" height="28" fill="#e0a84a"/>
+    <g class="lid">
+      <path d="M6 25 V17 Q6 6 32 6 Q58 6 58 17 V25 Z" fill="#8d5629" stroke="#3b2210" stroke-width="2"/>
+      <path d="M14 25 V12 Q15 8.5 20 8 V25 Z M44 8 Q49 8.5 50 12 V25 H44 Z" fill="#e0a84a"/>
+      <path d="M10 14 Q32 4 54 14" fill="none" stroke="#b97a3c" stroke-width="1.5" opacity=".7"/>
+    </g>
+    <rect x="27" y="21" width="10" height="13" rx="2" fill="#f5c873" stroke="#3b2210" stroke-width="1.5"/>
+    <circle cx="32" cy="27" r="1.8" fill="#3b2210"/><rect x="31.2" y="27" width="1.6" height="4" fill="#3b2210"/>
+  </svg>
+  <div>
+    <div class="top" id="top">Chests this match</div>
+    <div class="num" id="num">0</div>
+    <div class="sub" id="sub"></div>
+  </div>
+</div>
+<script src="../stage.js" data-page="chests"></script>
+<script>
+// The Fortnite treasure chest counter, for OBS. It reads the count from Sheamus's laptop (the same count Rosin knows)
+// and shows it while Fortnite mode is on: the Windows app sees Fortnite running, the OBS scene's name has "Fortnite"
+// in it, or he switched it on in ⋯ → Watch. Rosin can flash, show or hide it like his other pages (stage.js).
+//
+//   ?pos=tr          tl, tr, bl or br (default tr, top right)
+//   &scale=1         0.5-3, size of the counter
+//   &always=1        show it even when Fortnite mode is off
+//   &stream=0        leave out the "this stream" line
+//   #stage=…         the pass from Rosin's ⋯ → Pages (Copy chest counter link)
+(function () {
+  const GATE = "https://sheamus-tuf-gaming-fx705dt-fx705dt.tail2c8da4.ts.net:10000";
+  const q = new URLSearchParams(location.search);
+  const pos = ["tl", "tr", "bl", "br"].includes(q.get("pos")) ? q.get("pos") : "tr";
+  const always = q.get("always") === "1", showStream = q.get("stream") !== "0";
+  const card = document.getElementById("card"), num = document.getElementById("num"), sub = document.getElementById("sub");
+  card.classList.add(pos);
+  card.style.setProperty("--scale", Math.max(0.5, Math.min(3, Number(q.get("scale")) || 1)));
+  const ls = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+  const auth = () => { const p = ls("tavernworks.stagePass"); if (p) return { "X-Stage-Pass": p }; const k = ls("tavernworks.gateKey"); return k ? { "X-Gate-Key": k } : null; };
+  let last = null;
+  function draw(c) {
+    const on = always || !!c.on;
+    card.classList.toggle("off", !on);
+    num.textContent = String(c.match || 0);
+    sub.innerHTML = "";
+    if (showStream) {
+      const parts = [["this stream", c.stream || 0]];
+      if ((c.matches || 0) > 1 && (c.best || 0) > 0) parts.push(["best match", c.best]);
+      parts.forEach(([label, n], i) => { if (i) sub.append(" · "); const b = document.createElement("b"); b.textContent = n; sub.append(b, " " + label); });
+    }
+    if (last && on) {
+      const up = (c.match || 0) > (last.match || 0) || (c.stream || 0) > (last.stream || 0);
+      if (up) { card.classList.remove("bump", "best"); void card.offsetWidth; card.classList.add("bump"); if ((c.best || 0) > (last.best || 0) && c.matches > 1) card.classList.add("best"); }
+    }
+    last = c;
+  }
+  window.TavernStage && (window.TavernStage.status = () => last ? { match: last.match || 0, stream: last.stream || 0, on: !!last.on } : {});
+  card.addEventListener("animationend", (e) => { if (e.target === card) card.classList.remove("best"); else if (e.target === num) card.classList.remove("bump"); });
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  (async function loop() {
+    let since = 0, fails = 0;
+    for (;;) {
+      const h = auth();
+      if (!h) { await nap(5000); continue; }   // no pass yet (stage.js keeps it once the link is opened with #stage=…)
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 35000);
+      try {
+        const r = await fetch(`${GATE}/api/chests?since=${since}&wait=${since ? 25 : 0}`, { headers: h, cache: "no-store", signal: ac.signal });
+        if (r.status === 401 || r.status === 403) { await nap(5 * 60000); continue; }
+        if (r.status === 404) { await nap(60000); continue; }   // the laptop's gate is older than this page
+        if (!r.ok) throw new Error("gate " + r.status);
+        const c = await r.json();
+        fails = 0; since = Number(c.rev) || 0; draw(c);
+      } catch { fails++; await nap(Math.min(30, 2 + fails * 3) * 1000); }
+      finally { clearTimeout(tm); }
+    }
+  })();
+})();
+</script>
+</body>
+</html>

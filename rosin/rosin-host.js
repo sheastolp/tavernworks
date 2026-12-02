@@ -276,7 +276,7 @@
     chip.hidden = !S.main || OBSVIEW || soloOn() || !st.on;
     leadSel.value = S.main ? "rosin" : "me";
     leadP.textContent = !S.main ? "Rosin chimes in and answers chat, and you run the show."
-      : !st.on ? "Rosin starts leading once Twitch chat is on (⋯ → Twitch)."
+      : !st.on ? "Rosin starts leading once Twitch chat is on (⋯ → Stream → Twitch)."
       : "Rosin opens the show, keeps chat going and waits while you talk.";
     try { B.solo?.draw?.(); } catch {}
     if (panel.hidden) return;

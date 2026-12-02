@@ -172,8 +172,8 @@
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const STOP = new Set("a an the my in on of for to from find open read show me look check google drive docs doc file files sheet sheets spreadsheet spreadsheets what whats what's is are any about can you please rosin and or".split(" "));
   function whyNot(part) {
-    if (!enabled()) return "Google is switched off under ⋯ (Rosin can use my Google)";
-    if (!isSheamus()) return "the name under ⋯ isn't Sheamus's, and only Sheamus's Google is opened";
+    if (!enabled()) return "Google is switched off under ⋯ → Settings (Rosin can use my Google)";
+    if (!isSheamus()) return "the name under ⋯ → Settings isn't Sheamus's, and only Sheamus's Google is opened";
     if (H.onAir()) return "OBS or Twitch chat is on, so his private things stay off air";
     if (!state.ready) return state.error ? "the laptop said: " + state.error : "Google isn't set up on the laptop yet";
     if (!state[part]) return `the Google sign-in on the laptop doesn't include ${LABEL[part]}`;
@@ -240,7 +240,7 @@
   H.quick.append(mailBtn);
   function drawSetting() {
     const why = !state.ready ? (state.error || `Not set up on the laptop yet. Steps: ${SETUP}`)
-      : !isSheamus() ? "Only for Sheamus (your name under ⋯ is someone else's)."
+      : !isSheamus() ? "Only for Sheamus (your name under ⋯ → Settings is someone else's)."
       : H.onAir() ? "Off while OBS or Twitch chat is on, so nothing private goes out."
       : H.noTools() ? `Connected: ${state.email || "your account"}. This model can't use tools, so Rosin reads your mail, calendar and files when you ask, but can't write or change anything.`
       : `Connected: ${state.email || "your account"} (${[state.gmail && "Gmail", state.calendar && "Calendar", state.drive && "Drive"].filter(Boolean).join(", ")}). Sending and changes always wait for your tap.`;

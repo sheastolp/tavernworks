@@ -105,7 +105,7 @@
     batch.subs = []; batch.gifts = []; batch.cheers = []; batch.follows = [];
     if (!parts.length) return;
     queueLine({ prio: 4, until: Date.now() + 3 * MIN,
-      cue: `This isn't from anyone in chat: the app is telling you what just happened on stream: ${parts.join("; ")}. Thank them by name, warmly and with a little fun, in one or two short sentences, starting with a face tag. Don't make up anything else about them.` });
+      cue: `This isn't from anyone in chat: the app is telling you what just happened on stream: ${parts.join("; ")}. Thank them by name, warmly and with a little fun, in one or two short sentences, starting with a face tag. Say each name exactly as it's written here: never shorten one, cut it up or make up a nickname. Don't make up anything else about them.` });
   }
   function addToBatch(kind, item) {
     batch[kind].push(item);
@@ -350,7 +350,11 @@
   let screenAt = Date.now() + nextGap();
   function screenCue() {
     const air = H.onAir();
-    return `This isn't from anyone: here's a picture of what's on Sheamus's screen right now${air ? ", which the viewers can see too" : ""}. Make one short, fun comment about it, like a co-host watching along${air ? " with the viewers" : ""}. Don't describe the whole picture, and never read out names, messages, numbers or other private text you can see. One or two short sentences, starting with a face tag. If you can't make out the picture, just make a little joke about squinting at it.`;
+    return `This isn't from anyone: here's a picture of what's on Sheamus's screen right now${air ? ", which the viewers can see too" : ""}. Make one short, fun comment about it, like a co-host watching along${air ? " with the viewers" : ""}. Don't describe the whole picture, and never read out names, messages, numbers or other private text you can see. One or two short sentences, starting with a face tag. If you can't make out the picture, just make a little joke about squinting at it.${sudokuNow() ? " It's Sheamus's stream sudoku: a 9x9 numbers puzzle the viewers fill in from chat, not a jigsaw." : ""}`;
+  }
+  // The stream's sudoku is on screen: the sudoku scene is live, or the sudoku page is open in OBS. Colored cells can pass for jigsaw pieces in a picture.
+  function sudokuNow() {
+    try { return !!(B.watch?.state?.().sudokuScene || B.stage?.state?.().pages?.sudoku?.live); } catch { return false; }
   }
   async function lookAtScreen(force) {
     if (!force) {
@@ -508,7 +512,7 @@
     streamBox.checked = I.stream; topicBox.checked = I.topics; modBox.checked = I.mod; onlyBox.checked = I.modOnly;
     wordsField.hidden = onlyChk.hidden = !I.mod;
     const t = tw();
-    streamNote.textContent = !t.on ? "These start once Twitch chat is on under ⋯ (Twitch channel and Answer this Twitch chat)."
+    streamNote.textContent = !t.on ? "These start once Twitch chat is on under ⋯ → Stream → Twitch (Twitch channel and Answer this Twitch chat)."
       : "Rosin reads chat without signing in, so it never times out or bans anyone: a flagged line shows up here as a card, and you tap to open that viewer's Twitch card or copy the command. Follows only show up when your chat bot thanks the follower in chat."
         + (R.OBS || H.device() === "obs" ? " Cards don't show inside OBS: tick “Only flag chat” on your phone or another screen to see them there." : "");
     obsBox.hidden = I.screen !== "obs"; shareBtn.hidden = I.screen !== "share";
@@ -522,7 +526,7 @@
     nudgeBox.checked = I.nudges;
     nudgeNote.textContent = !I.nudges ? "Off." : lv === 0 ? "Starts once How chatty isn't Off."
       : H.onAir() ? "Off while OBS or Twitch chat is on, so nothing private goes out."
-      : !g?.can?.("calendar") && !g?.can?.("gmail") ? (st.ready ? "Google is switched off under ⋯ or this name isn't Sheamus's." : "Needs your Google set up on the laptop (⋯ → Rosin can use my Google).")
+      : !g?.can?.("calendar") && !g?.can?.("gmail") ? (st.ready ? "Google is switched off under ⋯ → Settings or this name isn't Sheamus's." : "Needs your Google set up on the laptop (⋯ → Settings → Rosin can use my Google).")
       : `Checks every 5 minutes: calendar${lv >= 2 ? ` and ${lv >= 3 ? "all" : "important"} unread mail` : ""}. Rosin only mentions what it just fetched.` + (lastLook ? " " + lastLook : "");
     lookBtn.hidden = !I.nudges || lv === 0 || !(g?.can?.("calendar") || g?.can?.("gmail"));
   }

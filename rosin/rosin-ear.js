@@ -150,7 +150,7 @@
     try {
       const r = await fetch(H.GATE + "/api/transcribe", H.gopts({ method: "POST", headers: { "Content-Type": blob.type }, body: blob, signal: H.timeout(30 * SEC) }));
       const j = await r.json().catch(() => ({}));
-      if (r.status === 401) { wakeNote.textContent = "The laptop key is missing or wrong (⋯ → Laptop key)."; return; }
+      if (r.status === 401) { wakeNote.textContent = "The laptop key is missing or wrong (⋯ → Settings → Laptop key)."; return; }
       text = r.ok ? String(j.text || "").trim() : "";
     } catch { return; } finally { wake.sending--; }
     if (!text || /^\W*$/.test(text) || H.busy()) return;
@@ -177,7 +177,7 @@
     const chat = /^(stop|start|quit|pause|resume) (answering|reading|watching) (the )?(twitch )?chat$/.exec(t);
     if (chat) {
       const on = /start|resume/.test(chat[1]);
-      if (on && !B.settings.channel) { wakeSay("Set the Twitch channel under ⋯ first."); return; }
+      if (on && !B.settings.channel) { wakeSay("Set the Twitch channel under ⋯ → Stream → Twitch first."); return; }
       store.set("twitchOn", on); H.applySynced?.("twitchOn", on);
       wakeSay(on ? `Answering #${B.settings.channel} chat` : "Not answering chat now"); return;
     }

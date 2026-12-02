@@ -91,14 +91,15 @@ const fits = (page, id) => page.evaluate((id) => {
   }
 
   let t0 = Date.now();
-  await phone.page.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); });
-  await phone.page.fill('#more input[placeholder="channel name"]', "stonedsheamus");
-  await phone.page.press('#more input[placeholder="channel name"]', "Tab");
-  await phone.page.evaluate(() => { const b = [...document.querySelectorAll("#more label.chk")].find((l) => /Answer this Twitch chat/.test(l.textContent))?.querySelector("input"); if (b && !b.checked) b.click(); });
+  // The channel box and the on switch live in ⋯ → Twitch (rosin-menu.js moves them there from the settings).
+  await phone.page.evaluate(() => { if (document.getElementById("twitch").hidden) document.getElementById("btn-twitch").click(); });
+  await phone.page.fill('#twitch input[placeholder="channel name"]', "stonedsheamus");
+  await phone.page.press('#twitch input[placeholder="channel name"]', "Tab");
+  await phone.page.evaluate(() => { const b = [...document.querySelectorAll("#twitch label.chk")].find((l) => /Answer this Twitch chat/.test(l.textContent))?.querySelector("input"); if (b && !b.checked) b.click(); });
   let got = false;
   for (let i = 0; i < 40 && !got; i++) { await wait(100); got = (await get(win.page, "channel")) === "stonedsheamus" && (await get(win.page, "twitchOn")) === true; }
   ok(got && Date.now() - t0 < 4000, `phone sets the Twitch channel: the Windows app has it in ${Date.now() - t0} ms`);
-  ok(await win.page.evaluate(() => document.querySelector('#more input[placeholder="channel name"]').value) === "stonedsheamus", "the Windows app's ⋯ shows the new channel");
+  ok(await win.page.evaluate(() => document.querySelector('#twitch input[placeholder="channel name"]').value) === "stonedsheamus", "the Windows app's ⋯ → Twitch shows the new channel");
 
   t0 = Date.now();
   await win.page.evaluate(() => { const I = window.RosinBrain.initiative.settings; window.RosinBrain._hooks.store.set("init.level", 3); });
@@ -175,7 +176,7 @@ const fits = (page, id) => page.evaluate((id) => {
   await s.close(); await s2.close();
 
   // 4. Microphone picker and "Rosin, …"
-  await win.page.evaluate(() => { const m = document.getElementById("more"); document.getElementById("twitch").hidden = true; if (m.hidden) document.querySelector('[aria-controls="more"]').click(); });
+  await win.page.evaluate(() => { const m = document.getElementById("more"); document.getElementById("twitch").hidden = true; if (m.hidden) document.querySelector('[aria-controls="more"]').click(); window.RosinBrain.menu?.open("settings"); window.RosinBrain.menu?.tab("listen"); });
   const mic = await win.page.evaluate(async () => { await window.RosinBrain.ear.mics(); const sel = [...document.querySelectorAll("#more .field")].find((f) => /^Microphone/.test(f.textContent))?.querySelector("select"); return sel ? [...sel.options].map((o) => o.textContent) : null; });
   ok(mic && mic.length >= 2 && /Default/.test(mic[0]), "⋯ → Microphone lists the mics", JSON.stringify(mic));
   const A = (t) => win.page.evaluate((t) => window.RosinBrain.ear.afterName(t), t);

@@ -1,5 +1,5 @@
 # Runs Rosin's page in Chrome against the real gate (local-ai/gate/server.mjs) on this runner: settings sync between
-# devices, the Twitch chip and ⋯ → Twitch panel, ⋯ → Discord against a stand-in Discord, the stream window, the mic picker, "Rosin, …" and ⋯ → Watch, at phone, Legion Go 2
+# devices, the Twitch chip and ⋯ → Twitch panel, ⋯ → Discord against a stand-in Discord, the voice chat transcript page, the stream window, the mic picker, "Rosin, …" and ⋯ → Watch, at phone, Legion Go 2
 # and PC sizes. Twitch chat is faked; nothing leaves the runner. Screenshots are attached to the run.
 name: Rosin page tests
 
@@ -15,7 +15,7 @@ permissions:
 jobs:
   page:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,10 +40,26 @@ jobs:
       - name: Test
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_sync.js
+      - name: The ⋯ menu groups
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_menu_page.js
+      - name: Minimize Rosin switch
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_mini_page.js
       - name: Chat picking rules
         if: always()
         working-directory: .github/rosin-tests
         run: node test_chatpick.js
+      - name: Sudoku is a numbers puzzle
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_sudoku_words.js
+      - name: Watch keeps playing hard sudokus
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_watch_solve.js
       - name: Chat picking in the page
         if: always()
         working-directory: .github/rosin-tests
@@ -84,6 +100,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_discord_page.js
+      - name: Discord voice joins by itself and writes transcripts
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_discord_transcripts.js
+      - name: Voice chat transcript page and its switches
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_transcripts_page.js
       - name: Watch reads the sudoku board
         if: always()
         working-directory: .github/rosin-tests
@@ -108,6 +132,36 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_wos.js
+      - name: Auto clips on the laptop
+        if: always()
+        working-directory: .github/rosin-tests
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          node test_clips_gate.js
+      - name: Clips in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_clips_page.js
+      - name: Fortnite chest counter on the laptop
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_chests_gate.js
+      - name: Fortnite and chests in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_fortnite_page.js
+      - name: Minecraft death screen (drawn Bedrock and Java frames)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_minecraft_eyes.js
+      - name: Minecraft clips on the laptop
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_minecraft_gate.js
+      - name: Minecraft clips in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_minecraft_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true
