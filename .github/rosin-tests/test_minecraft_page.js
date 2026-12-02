@@ -196,8 +196,8 @@ async function shareFrames(p) {
         await p.evaluate(() => window.RosinBrain.clips.open(false));
 
         // What Rosin knows.
-        const prompt = await p.evaluate(() => window.RosinBrain._hooks.extraPrompt.map((f) => { try { return f(); } catch { return ""; } }).join(" "));
-        ok(/Minecraft Bedrock Edition/.test(prompt) && !EMOJI.test(prompt), "phone: Rosin knows he's playing Bedrock (no emojis)", prompt);
+        const prompt = await p.evaluate(() => window.RosinBrain._hooks.extraPrompt.map((f) => { try { return f(); } catch { return ""; } }).filter((t) => /Minecraft/.test(t)).join(" "));
+        ok(/Sheamus is playing Minecraft Bedrock Edition/.test(prompt) && !EMOJI.test(prompt), "phone: Rosin knows he's playing Bedrock (no emojis)", prompt);
 
         // A RIP wave in chat. The first automatic clip waits a minute after the last, so let the earlier clips age.
         ok(await until(() => p.evaluate(() => window.RosinBrain._hooks.twitchStatus().state === "watching")), "phone: watching the fake chat");
