@@ -13,6 +13,10 @@
  * Minecraft moments (each one makes a clip, the same as busy chat or !clip; switch them off in the Clips settings):
  *   - his death screen ("You died!"), seen in the window he shares in ⋯ → Watch, on the device sharing it. Only pixels
  *     of that window on that device; no picture leaves it.
+ *   - his kills, mobs and players, seen the same way: something near the crosshair flashes red and goes, then his XP
+ *     bar grows or a death message shows in chat (rosin-minecraft-eyes.js says what it can't see). Kills close together
+ *     make one clip; a steady run of them (a mob farm) rests kill clips for a while. "My Minecraft kills" in the Clips
+ *     settings switches just these off.
  *   - a wave of F, RIP or o7 in Twitch chat (three viewers or more within 20 seconds), on the device answering chat
  *   - Ctrl+Alt+K on the Rosin Windows app (even inside the game), or the Clip button on the Minecraft chip
  * Hidden in OBS, and only for Sheamus.
@@ -29,6 +33,7 @@
 
   let mc = null;               // the laptop's view: { on, mode, edition, running, from, scene, name, moments }
   let lastDeath = 0, lastWave = 0, note = "";
+  let lastKill = 0, killRun = [], killRest = 0;   // kill marks: when, and the recent ones (a mob farm rests them)
 
   async function call(kind, body = {}) {
     const r = await fetch(H.GATE + "/api/clips/" + kind, H.gopts({ method: "POST", headers: { "Content-Type": "application/json" },
@@ -84,26 +89,55 @@
     return j;
   }
   const momentsOn = () => !!(mc?.on && mc.moments !== false && B.clips?.state?.().settings?.on !== false);
+  const killsOn = () => momentsOn() && mc.kills !== false;
+  // Watch looks about every 600 ms instead of every 1.2 s while Rosin looks for his deaths and kills (a hit's red lasts
+  // half a second).
+  if (B.watch) B.watch.fast = () => momentsOn() && isSheamus();
 
-  // His death screen, in the shared window (⋯ → Watch), looked at about once a second while Minecraft mode is on.
+  // His death screen and his kills, in the shared window (⋯ → Watch), looked at with every new frame while Minecraft
+  // mode is on.
   const looks = [];
-  let streak = 0, lastFrameAt = 0;
-  H.tick(1100, () => {
-    if (!EYES || !momentsOn() || !isSheamus()) { looks.length = 0; streak = 0; return; }
+  let streak = 0, lastFrameAt = 0, bar = null;
+  H.tick(300, () => {
+    if (!EYES || !momentsOn() || !isSheamus()) { looks.length = 0; streak = 0; bar = null; return; }
     const f = B.watch?.frame?.();
     if (!f || !f.img || f.at === lastFrameAt || Date.now() - f.at > 4 * SEC) return;
+    if (lastFrameAt && f.at - lastFrameAt > 5 * SEC) { looks.length = 0; streak = 0; }   // a gap: start the history over
     lastFrameAt = f.at;
     let L;
-    try { L = { ...EYES.look(f.img), at: f.at }; } catch { return; }
+    try { L = { ...EYES.look(f.img, bar), at: f.at }; } catch { return; }
+    if (L.hud?.xp && !L.hud.xp.empty) bar = L.hud.xp;
     const dead = EYES.deathScreen(L, looks);
-    looks.push(L); while (looks.length > 14) looks.shift();
+    const kill = !dead && killsOn() && Date.now() - lastDeath > 10 * SEC ? EYES.killSeen(L, looks) : "";
+    looks.push(L); while (looks.length > 30) looks.shift();
     streak = dead ? streak + 1 : 0;
     // Twice in a row, and not again for 45 s (the screen stays up until he respawns).
     if (streak >= 2 && Date.now() - lastDeath > 45 * SEC) {
       lastDeath = Date.now(); streak = 0;
       mark("game", "", `${mc.name || "Minecraft"}: Sheamus died`).then((j) => { if (j.ok) { note = `Clipped your death at ${clock(lastDeath)}.`; draw(); } });
     }
+    if (kill) gotKill(kill);
   });
+  // A kill: one mark each (8 s apart, so one kill's XP and message aren't two). Marks within 45 s of each other join
+  // the same clip on the laptop. Twelve or more kill marks in five minutes looks like a mob farm: kill clips rest for
+  // 15 minutes (deaths and the rest carry on).
+  function gotKill(how) {
+    const now = Date.now();
+    if (now - lastKill < 8 * SEC) return;
+    lastKill = now;
+    killRun = killRun.filter((t) => now - t < 5 * 60 * SEC);
+    if (now < killRest) return;
+    killRun.push(now);
+    if (killRun.length >= 12) {
+      killRest = now + 15 * 60 * SEC; killRun = [];
+      note = `Lots of kills in a row (a mob farm?): kill clips rest until ${clock(killRest)}.`; draw();
+      return;
+    }
+    const near = killRun.filter((t) => now - t < 45 * SEC).length;
+    const what = how === "chat" ? "Sheamus got a kill (the death message showed in chat)" : "Sheamus got a kill";
+    mark("game", "", `${mc.name || "Minecraft"}: ${near > 1 ? `Sheamus got another kill (${near} in a row)` : what}`)
+      .then((j) => { if (j.ok) { note = `Clipped your kill at ${clock(now)}.`; draw(); } });
+  }
 
   // A wave of F / RIP / o7 in chat, on the device answering chat.
   const RIP = /^(?:f+|ff+|rip+(?:\s+\w+){0,2}|r\.i\.p\.?|o7|press f|f in (?:the )?chat|rest in (?:peace|pieces)|he died|you died|dead)[\s!.]*$/i;
@@ -123,7 +157,7 @@
 
   // ---------- what Rosin knows ----------
   H.extraPrompt.push(() => !mc?.on ? "" :
-    `Sheamus is playing ${mc.name || "Minecraft"} right now. Rosin clips his Minecraft moments by itself (his deaths, chat's RIPs, his Ctrl+Alt+K); ` +
+    `Sheamus is playing ${mc.name || "Minecraft"} right now. Rosin clips his Minecraft moments by itself (his deaths and kills, chat's RIPs, his Ctrl+Alt+K); ` +
     "when he asks you to clip something, use clip_that as always. Keep Minecraft talk short and in your own fantasy voice.");
 
   // ---------- the chip on the main screen (only while Minecraft mode is on) ----------
@@ -144,8 +178,10 @@
       : "Minecraft mode starts by itself when the Rosin Windows app sees Minecraft (Bedrock or Java) running, or OBS is on a Minecraft scene.";
     const where = mc.running ? ` on ${mc.from || "the Windows app"}` : mc.scene ? ` (OBS's Minecraft scene)` : "";
     const sharing = !!B.watch?.state?.().sharing;
+    const kills = mc.kills !== false && Date.now() >= killRest;
     const moments = mc.moments === false ? "Minecraft moments are off; clips still say it's Minecraft."
-      : `Rosin clips your deaths${sharing ? " it sees in Watch" : " once you share the game in ⋯ → Watch"}, a wave of RIPs in chat, and Ctrl+Alt+K.`;
+      : `Rosin clips your deaths${kills ? " and kills" : ""}${sharing ? " it sees in Watch" : " once you share the game in ⋯ → Watch"}, a wave of RIPs in chat, and Ctrl+Alt+K.`
+        + (mc.kills !== false && !kills ? ` Kill clips rest until ${clock(killRest)} (lots of kills in a row).` : "");
     return `${mc.name || "Minecraft"} is on${where}. ${moments}`;
   }
   function draw() {
@@ -160,5 +196,5 @@
   // Sync brings every change; this is the slow fallback, and turns Minecraft mode off when the app stops reporting.
   H.tick(30 * SEC, load);
   H.tick(20 * SEC, () => { if (game && game.minecraft) { gameSent = 0; report(game); } });
-  B.minecraft = { state: () => mc, line, note: () => note, clip: clipNow, report, lastDeath: () => lastDeath };
+  B.minecraft = { state: () => mc, line, note: () => note, clip: clipNow, report, lastDeath: () => lastDeath, lastKill: () => lastKill };
 })();

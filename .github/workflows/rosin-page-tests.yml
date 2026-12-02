@@ -158,6 +158,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: node test_minecraft_eyes.js
+      - name: Minecraft kills (drawn Bedrock and Java frames)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_minecraft_kills.js
       - name: Minecraft clips on the laptop
         if: always()
         working-directory: .github/rosin-tests

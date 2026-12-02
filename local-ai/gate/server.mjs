@@ -4122,13 +4122,13 @@ function ytFile(req, url, res, origin) {
 // unless kept. Instagram has no upload API for personal accounts, so posting there is his, from the phone's share sheet.
 //   POST /api/clips/list                 the clips, the settings, and what the laptop has (ffmpeg, yt-dlp, Twitch)
 //   POST /api/clips/mark { reason, by, note, at }   mark a moment (reason: command, event, rosin, game, tap)
-//   POST /api/clips/settings { on, busy, command, events, rosin, game, games, mc, before, after, say, keepDays }
+//   POST /api/clips/settings { on, busy, command, events, rosin, game, kills, games, mc, before, after, say, keepDays }
 //   POST /api/clips/game { minecraft, launcher, label }   the Windows app: is Minecraft running (bedrock, java or "")
 //   POST /api/clips/game { any: { name, store, exe } | null, label }   the Windows app: the game he's playing, any game
 // Minecraft (Bedrock or Java Edition): while he plays, every clip says so (the title and caption know the game), and
-// the page marks Minecraft moments (reason "game"): his death screen seen in ⋯ → Watch, a wave of F / RIP in chat,
-// and Ctrl+Alt+K on the Windows app. Minecraft mode ("mc") is auto (the Windows app sees it running, or OBS's live
-// scene says Minecraft), on or off. Nothing reads or touches the game itself.
+// the page marks Minecraft moments (reason "game"): his death screen and his kills seen in ⋯ → Watch, a wave of
+// F / RIP in chat, and Ctrl+Alt+K on the Windows app. "kills" (on by default) switches just the kills off. Minecraft
+// mode ("mc") is auto (the Windows app sees it running, or OBS's live scene says Minecraft), on or off. Nothing reads or touches the game itself.
 // Any other game (Dying Light, Fortnite, small games): the Windows app names the game he has open (a program started from
 // Steam, Epic, GOG, the Xbox app, itch.io…), and when it can't (a console, the phone, the app closed) the Twitch category
 // does, if it's a game. Every clip says what he was playing, the title and caption know it, and the page marks game
@@ -4141,7 +4141,7 @@ const CLIP_FILE = STATE_DIR && join(STATE_DIR, "clips.json");
 const CLIP_DIR = join(STATE_DIR || tmpdir(), "clips");
 const CLIP_MAX = 60;
 const CLIP_REASONS = ["busy", "command", "event", "rosin", "game", "tap"];
-const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, game: true, games: true, mc: "auto", before: 30, after: 15, say: true, keepDays: 14 };
+const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, game: true, kills: true, games: true, mc: "auto", before: 30, after: 15, say: true, keepDays: 14 };
 const ac = { items: [], settings: { ...CLIP_DEFAULTS }, making: false, vods: null, vodsAt: 0, lastSay: 0, game: null, play: null, cat: null };
 try {
   if (CLIP_FILE && existsSync(CLIP_FILE)) {
@@ -4161,7 +4161,7 @@ const clipsChanged = () => { saveClips(); bump(); };
 for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => { if (clipSaveTimer) clipSaveNow(); process.exit(0); });
 function clipSettingsFrom(b, base) {
   const s = { ...base };
-  for (const k of ["on", "busy", "command", "events", "rosin", "game", "games", "say"]) if (typeof b[k] === "boolean") s[k] = b[k];
+  for (const k of ["on", "busy", "command", "events", "rosin", "game", "kills", "games", "say"]) if (typeof b[k] === "boolean") s[k] = b[k];
   if (["auto", "on", "off"].includes(b.mc)) s.mc = b.mc;
   if ([15, 20, 30, 45, 60].includes(Number(b.before))) s.before = Number(b.before);
   if ([10, 15, 20, 30].includes(Number(b.after))) s.after = Number(b.after);
@@ -4195,7 +4195,7 @@ function mcShared() {
   const edition = fresh ? g.minecraft : "";
   const on = mode === "on" || (mode === "auto" && (!!edition || scene));
   return { on, mode, edition, running: fresh ? !!edition : null, launcher: fresh ? !!g.launcher : null, from: fresh && edition ? g.label : "", scene,
-    name: on ? MC_EDITIONS[edition] || "Minecraft" : "", moments: ac.settings.game !== false };
+    name: on ? MC_EDITIONS[edition] || "Minecraft" : "", moments: ac.settings.game !== false, kills: ac.settings.kills !== false };
 }
 function mcGame(b) {
   const before = JSON.stringify([mcShared(), gameShared()]);
@@ -4458,7 +4458,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, anygame: true, transcripts: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, anygame: true, transcripts: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {

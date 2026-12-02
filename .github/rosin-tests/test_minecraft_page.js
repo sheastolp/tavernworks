@@ -196,6 +196,12 @@ async function shareFrames(p) {
         ok(await until(async () => (await mcState()).moments === false), "phone: switching Minecraft moments off reaches the laptop");
         await mom.check();
         ok(await until(async () => (await mcState()).moments === true), "phone: and back on");
+        const kills = p.locator("#clips label", { hasText: "My Minecraft kills" }).locator("input");
+        ok(await kills.isChecked() && (await mcState()).kills === true, "phone: My Minecraft kills starts on");
+        await kills.uncheck();
+        ok(await until(async () => (await mcState()).kills === false), "phone: switching kill clips off reaches the laptop");
+        await kills.check();
+        ok(await until(async () => (await mcState()).kills === true), "phone: and back on");
         const sel = p.locator('#clips select[aria-label="Minecraft mode"]');
         await sel.selectOption("off");
         ok(await until(async () => (await mcState()).mode === "off"), "phone: Minecraft mode Off reaches the laptop", await p.evaluate(() => JSON.stringify([document.querySelector('#clips select[aria-label="Minecraft mode"]')?.value, window.RosinBrain.clips.state().settings, document.getElementById("status")?.textContent])) + " " + JSON.stringify(p.net));
