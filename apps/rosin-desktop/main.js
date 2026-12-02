@@ -776,6 +776,11 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
     buddy.webContents.send("rosin-state", { face: "normal", thinking: true });
     await wait(800); await save(buddy, "1a-buddy-thinking");
     const thinkOn = await thinkShown("think");
+    // Clear of the last reply's speech bubble, which may still be up, and inside the window.
+    const thinkClear = await buddy.webContents.executeJavaScript(`(() => {
+      const t = document.getElementById("think").getBoundingClientRect(), b = document.getElementById("bubble").getBoundingClientRect();
+      const hit = b.width && t.left < b.right && t.right > b.left && t.top < b.bottom && t.bottom > b.top;
+      return !hit && t.left >= 0 && t.top >= 0 && t.right <= innerWidth && t.bottom <= innerHeight; })()`);
     buddy.webContents.send("rosin-state", { face: "happy", talking: true, subs: "Got it." });
     await wait(500);
     const thinkOff = !(await thinkShown("think"));
@@ -806,8 +811,8 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
     buddy.webContents.send("rosin-state", { face: "normal", loading: true });
     await wait(800); await save(buddy, "1g2-mini-loading");
     const miniThink = await thinkShown("think-mini"), miniStill = buddy.getBounds().height === MINI;
-    console.log("ROSIN-THINK-CHECK", JSON.stringify({ thinkOn, thinkOff, miniThink, miniStill }));
-    if (!thinkOn || !thinkOff || !miniThink || !miniStill) throw new Error("the thought bubble didn't show or go as it should");
+    console.log("ROSIN-THINK-CHECK", JSON.stringify({ thinkOn, thinkClear, thinkOff, miniThink, miniStill }));
+    if (!thinkOn || !thinkClear || !thinkOff || !miniThink || !miniStill) throw new Error("the thought bubble didn't show or go as it should");
     const miniBox = buddy.getBounds();
     buddy.webContents.send("rosin-state", { face: "normal", listening: true, heard: true, subs: "what's in my inventory" });
     await wait(1200); await save(buddy, "1h-mini-listening");

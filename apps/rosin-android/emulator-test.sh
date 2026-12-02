@@ -67,8 +67,13 @@ sleep 4
 a shell input keyevent KEYCODE_HOME
 sleep 3
 shot 4i-thinking $X $Y
-sleep 14
+# Rosin answers: the thought bubble goes.
+a shell am start -n $PKG/.MainActivity --es rosin.test_think "'no'"
+sleep 4
+a shell input keyevent KEYCODE_HOME
+sleep 3
 shot 4j-thinking-gone $X $Y
+sleep 6
 # A liked song playing: the music bar shows under Rosin and the top antennae glow gold.
 a shell am start -n $PKG/.MainActivity --es rosin.test_music "'Floating Test Song'"
 sleep 4
@@ -170,7 +175,12 @@ sleep 4
 a shell input keyevent KEYCODE_HOME
 sleep 3
 shot 5d2-mini-thinking $X $Y
-sleep 14
+a shell am start -n $PKG/.MainActivity --es rosin.test_think "'no'"
+sleep 4
+a shell input keyevent KEYCODE_HOME
+sleep 3
+shot 5d3-mini-thinking-gone $X $Y
+sleep 6
 a shell input swipe $X $Y $X $Y 1500
 sleep 3
 shot 5e-full-again $X $Y
