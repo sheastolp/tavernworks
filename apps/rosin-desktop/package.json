@@ -23,6 +23,7 @@
     },
     "files": [
       "main.js",
+      "games.js",
       "preload.js",
       "desktop.css",
       "buddy.html",

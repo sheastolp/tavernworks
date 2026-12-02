@@ -46,6 +46,7 @@
     draw();
   }
   window.addEventListener("rosin-sync-state", (e) => got(e.detail?.minecraft));
+  window.addEventListener("rosin-game-state", (e) => got(e.detail?.minecraft));   // a Clips settings change, right away
   async function load() { try { got((await call("list")).minecraft); } catch {} }
 
   // ---------- the Windows app: Minecraft running, and Ctrl+Alt+K ----------

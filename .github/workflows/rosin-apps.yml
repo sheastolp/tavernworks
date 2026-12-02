@@ -138,6 +138,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Which game is running (games.js)
+        working-directory: .github/rosin-tests
+        run: node test_games_detect.js
       - name: Open both windows and take pictures
         working-directory: apps/rosin-desktop
         run: |
@@ -159,6 +162,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Which game is running, from Windows' own list (games.js PowerShell)
+        working-directory: .github/rosin-tests
+        shell: bash
+        run: node test_games_ps.js
       - name: Build installer
         working-directory: apps/rosin-desktop
         shell: bash

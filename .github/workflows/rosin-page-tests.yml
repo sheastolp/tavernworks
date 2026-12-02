@@ -162,6 +162,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_minecraft_page.js
+      - name: Any game on the laptop (Dying Light, little games, the Twitch category)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_anygame_gate.js
+      - name: Any game in the page, and Open clips folder
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_game_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

@@ -151,7 +151,10 @@ const status = (p) => p.evaluate(() => document.getElementById("status")?.textCo
       if (first) {
         const H = "window.RosinBrain._hooks";
         // What Rosin knows.
-        const note = await p.evaluate(() => window.RosinBrain._hooks.turnBits.map((f) => f()).join(" "));
+        // (The page hears the laptop's answer a moment after the laptop has it.)
+        const turnNote = () => p.evaluate(() => window.RosinBrain._hooks.turnBits.map((f) => f()).join(" "));
+        await until(async () => /Fortnite Zero Build: 1 chest this match/.test(await turnNote()), 5000);
+        const note = await turnNote();
         ok(/Fortnite Zero Build: 1 chest this match/.test(note) && /this stream/.test(note), "phone: Rosin's turn note has the count", note);
         const prompt = await p.evaluate(() => window.RosinBrain._hooks.extraPrompt.map((f) => { try { return f(); } catch { return ""; } }).join(" "));
         ok(/Fortnite/.test(prompt) && /Zero Build/.test(prompt) && /never talk about building/.test(prompt), "phone: Rosin knows he plays Zero Build", prompt);

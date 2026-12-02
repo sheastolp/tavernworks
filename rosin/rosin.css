@@ -804,6 +804,15 @@ body.obs .fn-chip, html.buddy .fn-chip { display: none !important; }
 #controls .mc-chip .mc-clip { border-left: 1px solid #3f5f2c; background: rgba(127, 179, 90, 0.18); min-width: 56px; flex-shrink: 0; }
 #clips .cl-mc { color: #b9e39a; }
 body.obs .mc-chip, html.buddy .mc-chip { display: none !important; }
+/* Any game (rosin-game.js): the game's name, which opens Clips, and a Clip button, while he plays */
+#controls .gm-chip { align-self: center; display: inline-flex; gap: 0; max-width: 100%; border-radius: 999px; overflow: hidden;
+  border: 1px solid #c98a4b; background: rgba(28, 16, 8, 0.92); }
+#controls .gm-chip[hidden] { display: none; }
+#controls .gm-chip button { min-height: 44px; padding: 4px 14px; border: 0; border-radius: 0; background: transparent; color: #ffcf8a;
+  font-size: 15px; font-weight: 700; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#controls .gm-chip .gm-clip { border-left: 1px solid #6b4422; background: rgba(201, 138, 75, 0.18); min-width: 56px; flex-shrink: 0; }
+#clips .cl-gm { color: #ffcf8a; }
+body.obs .gm-chip, html.buddy .gm-chip { display: none !important; }
 /* ⋯ → Pages (rosin-stage.js): Rosin changing Sheamus's own pages in OBS */
 #obs-pages { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
          background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;

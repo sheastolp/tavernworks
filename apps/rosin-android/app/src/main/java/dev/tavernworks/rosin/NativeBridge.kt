@@ -261,6 +261,32 @@ class NativeBridge(private val app: android.content.Context, private val web: We
         }.start()
     }
 
+    // ⋯ → Video → Clips → Open clips folder: Movies/Rosin (where Save puts clips) in the phone's Files app. Phones differ,
+    // so it tries the folder itself, then the Files app, then the Gallery's videos; the answer goes back the same way.
+    @JavascriptInterface
+    fun openClipsFolder(id: Int) {
+        main.post {
+            val a = RosinHost.activity
+            val start = { i: Intent -> if (a != null) a.startActivity(i) else app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            val folder = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:" + Environment.DIRECTORY_MOVIES + "/Rosin")
+            val tries = listOf(
+                Intent(Intent.ACTION_VIEW).setDataAndType(folder, "vnd.android.document/directory").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                Intent(Intent.ACTION_VIEW).setDataAndType(folder, android.provider.DocumentsContract.Document.MIME_TYPE_DIR).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                Intent("android.provider.action.BROWSE").setData(folder).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                Intent(Intent.ACTION_VIEW).setType("video/*").setData(MediaStore.Video.Media.EXTERNAL_CONTENT_URI),
+            )
+            var done = false
+            for ((n, i) in tries.withIndex()) {
+                try {
+                    start(i); done = true
+                    clipDone(id, true, if (n < 3) "Opened Movies/Rosin." else "Opened your videos. Saved clips are in the Rosin album (Movies/Rosin).")
+                    break
+                } catch (_: Exception) {}
+            }
+            if (!done) clipDone(id, false, "This phone has no app that opens folders. Saved clips are in Movies/Rosin: open your Files or Gallery app and look there.")
+        }
+    }
+
     @JavascriptInterface
     fun shareVideo(id: Int, url: String, name: String, text: String) {
         if (!clipUrlOk(url)) { clipDone(id, false, "That isn't a clip from your laptop."); return }

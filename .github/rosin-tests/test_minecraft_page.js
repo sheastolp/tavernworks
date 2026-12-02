@@ -61,6 +61,16 @@ async function context(browser, { w, h, mob, ua }) {
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   return ctx;
 }
+// What the page sent to /api/clips/settings, and what came back, for a failure's details.
+function watchSettings(p) {
+  p.net = [];
+  const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(2);
+  p.on("request", (r) => { if (/\/api\/clips\/settings/.test(r.url())) p.net.push(`${at()} ${r.method()} ${r.postData() || ""}`); });
+  p.on("requestfailed", (r) => { if (/\/api\/clips\/settings/.test(r.url())) p.net.push(`${at()} failed ${r.failure()?.errorText}`); });
+  p.on("response", (r) => { if (/\/api\/clips\/settings/.test(r.url())) p.net.push(`${at()} ${r.status()}`); });
+  p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") p.net.push(`${at()} console ${m.text().slice(0, 200)}`); });
+  return p;
+}
 async function device(browser, s, { chat, start = "/rosin/" } = {}) {
   const ctx = await context(browser, s);
   if (chat) await chat.attach(ctx);
@@ -141,6 +151,7 @@ async function shareFrames(p) {
       await api("/api/clips/game", { minecraft: "", label: "the Windows PC" });
       const chat = first ? fakeChat() : null;
       const { ctx, page: p } = await device(browser, s, { chat });
+      watchSettings(p);
       ok(await until(() => p.evaluate(() => !!window.RosinBrain?.minecraft?.state())), `${s.name}: Rosin has the laptop's Minecraft state`);
       ok(!(await chipShown(p)), `${s.name}: no Minecraft chip while Minecraft isn't running`);
 
@@ -179,15 +190,15 @@ async function shareFrames(p) {
       if (first) {
         // Settings: Minecraft moments and Minecraft mode reach the laptop.
         await p.locator("#clips button", { hasText: "Settings" }).click();
-        const mom = p.locator("#clips label", { hasText: "Minecraft moments" }).locator("input");
-        ok(await mom.isChecked(), "phone: Minecraft moments start on");
+        const mom = p.locator("#clips label", { hasText: "Game moments" }).locator("input");
+        ok(await mom.isChecked(), "phone: Game moments (Minecraft deaths) start on");
         await mom.uncheck();
         ok(await until(async () => (await mcState()).moments === false), "phone: switching Minecraft moments off reaches the laptop");
         await mom.check();
         ok(await until(async () => (await mcState()).moments === true), "phone: and back on");
         const sel = p.locator('#clips select[aria-label="Minecraft mode"]');
         await sel.selectOption("off");
-        ok(await until(async () => (await mcState()).mode === "off"), "phone: Minecraft mode Off reaches the laptop");
+        ok(await until(async () => (await mcState()).mode === "off"), "phone: Minecraft mode Off reaches the laptop", await p.evaluate(() => JSON.stringify([document.querySelector('#clips select[aria-label="Minecraft mode"]')?.value, window.RosinBrain.clips.state().settings, document.getElementById("status")?.textContent])) + " " + JSON.stringify(p.net));
         ok(await until(async () => !(await chipShown(p))), "phone: and the chip goes");
         await sel.selectOption("auto");
         ok(await until(async () => (await mcState()).on === true), "phone: back to Auto, Bedrock still running: on");
