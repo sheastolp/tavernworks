@@ -811,6 +811,10 @@ body.obs .mc-chip, html.buddy .mc-chip { display: none !important; }
 #controls .gm-chip button { min-height: 44px; padding: 4px 14px; border: 0; border-radius: 0; background: transparent; color: #ffcf8a;
   font-size: 15px; font-weight: 700; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #controls .gm-chip .gm-clip { border-left: 1px solid #6b4422; background: rgba(201, 138, 75, 0.18); min-width: 56px; flex-shrink: 0; }
+#controls .gm-chip .gm-kills { border-left: 1px solid #6b4422; flex-shrink: 0; font-size: 14px; }
+#controls .gm-chip .gm-kills.on { color: #ffe2b0; background: rgba(201, 138, 75, 0.12); }
+#controls .gm-chip .gm-kills[hidden] { display: none; }
+@media (max-width: 420px) { #controls .gm-chip button { padding: 4px 10px; } }
 #clips .cl-gm { color: #ffcf8a; }
 body.obs .gm-chip, html.buddy .gm-chip { display: none !important; }
 /* ⋯ → Pages (rosin-stage.js): Rosin changing Sheamus's own pages in OBS */

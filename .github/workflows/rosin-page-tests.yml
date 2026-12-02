@@ -178,6 +178,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_game_page.js
+      - name: Any game kills (drawn frames)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_kill_eyes.js
+      - name: Any game kills in the page (Teach kills, kill clips)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_kill_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

@@ -168,6 +168,8 @@
     if (mcLine) out.push(el("p", "cl-note cl-mc", mcLine));
     const gmLine = !mcLine && B.game?.line ? B.game.line() : "";
     if (gmLine) out.push(el("p", "cl-note cl-gm", gmLine));
+    const kb = !mcLine && B.game?.killBox ? B.game.killBox() : null;   // Teach kills, pause, forget (rosin-game.js)
+    if (kb) out.push(kb);
     if (tapNote) out.push(el("p", "cl-note", tapNote));
     if (setOpen && s) out.push(settingsBox(s));
     return out;
@@ -185,7 +187,7 @@
     const sub = el("div", "cl-sub");
     sub.append(tick("When chat suddenly gets busy", "busy"), tick("When I, a mod or a VIP types !clip", "command"),
       tick("Raids, 5+ gifted subs, 100+ bit cheers", "events"), tick("When Rosin laughs or gasps at chat", "rosin"),
-      tick("Game moments: chat's RIPs, my Minecraft deaths and kills", "game"));
+      tick("Game moments: chat's RIPs, my deaths and kills", "game"));
     // Just the kills (a mob farm makes lots), once the laptop knows the switch (its gate update).
     if ("kills" in s) sub.append(tick("My Minecraft kills", "kills"));
     sub.hidden = !s.on;

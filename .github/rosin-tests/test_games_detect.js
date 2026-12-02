@@ -16,6 +16,7 @@ ok(name("C:\\Program Files\\Epic Games\\Fortnite\\FortniteGame\\Binaries\\Win64\
 ok(name("C:\\Program Files\\Epic Games\\RocketLeague\\Binaries\\Win64\\RocketLeague.exe") === "RocketLeague", "an Epic game by its folder");
 ok(name("C:\\GOG Games\\Stardew Valley\\Stardew Valley.exe") === "Stardew Valley", "GOG");
 ok(name("C:\\XboxGames\\Grounded\\Content\\Maine-WinGDK-Shipping.exe") === "Grounded", "Xbox app");
+ok(name("D:\\XboxGames\\Chained Beasts\\Content\\ChainedBeasts.exe") === "Chained Beasts", "an Xbox app game on another drive (Chained Beasts)");
 ok(name("C:\\Users\\S\\AppData\\Roaming\\itch\\apps\\tiny-rogue\\TinyRogue.exe") === "tiny-rogue", "itch.io");
 ok(name("C:\\Users\\S\\AppData\\Local\\Packages\\x\\Minecraft.Windows.exe") === "Minecraft Bedrock Edition", "Minecraft Bedrock by name");
 
