@@ -202,6 +202,7 @@ class RosinOverlay(private val context: Context) {
 
     /** Minimizes Rosin to the small orb, or brings it back to full size, in the same spot. */
     fun setMini(on: Boolean) {
+        if (on != mini) android.util.Log.i("RosinMini", if (on) "minimized" else "full size")
         setMinimized(context, on)
         if (on == mini) { render(RosinHost.state); return }
         val cx = rosinLp.x + size / 2; val cy = rosinLp.y + size / 2
@@ -600,8 +601,9 @@ class RosinOverlay(private val context: Context) {
                         v.performClick()
                         val now = android.os.SystemClock.uptimeMillis()
                         val corner = dp(28f)
-                        if (e.x < corner && e.y < corner) { main.removeCallbacks(tapTalk); lastTap = 0L; setMini(false) }   // the maximize mark
-                        else if (now - lastTap < doubleTap) { main.removeCallbacks(tapTalk); lastTap = 0L; setMini(false) }   // double tap
+                        val why = if (e.x < corner && e.y < corner) "maximize mark" else if (now - lastTap < doubleTap) "double tap" else ""
+                        android.util.Log.i("RosinMini", "tap at ${e.x.toInt()},${e.y.toInt()} of ${v.width}x${v.height}, ${now - lastTap} ms after the last: ${why.ifEmpty { "talk" }}")
+                        if (why.isNotEmpty()) { main.removeCallbacks(tapTalk); lastTap = 0L; setMini(false) }   // the maximize mark, or a double tap
                         else { lastTap = now; main.postDelayed(tapTalk, doubleTap) }
                     }
                     else {
