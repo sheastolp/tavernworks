@@ -86,7 +86,7 @@
   for (const n of [7, 30, 90, 365]) vKeep.append(new Option(n === 365 ? "1 year" : n + " days", String(n)));
   const vTxOpts = el("div", "dc-txopts"); vTxOpts.append(vNoticeL, H.field("Who can open the links", vOpen), H.field("Keep transcripts for", vKeep));
   const vTxNow = el("p", "dc-dim");
-  const txBox = el("div", "dc-recent dc-tx");
+  const txBox = el("div", "dc-tx");   // its own class: "Lately in Discord" is .dc-recent
   const txMore = el("button", "", "Show transcripts"); txMore.type = "button"; txMore.setAttribute("aria-expanded", "false");
   const vBox = el("div", "dc-voice"); vBox.append(el("p", "dc-h", "Voice"), vNow, vWhy, vPick, vLeave, vModeF, vAutoL, vTxL, vTxOpts, vTxNow, txMore, txBox, vHint);
   const unlinkBtn = el("button", "", "Disconnect the bot"); unlinkBtn.type = "button";

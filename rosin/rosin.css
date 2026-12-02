@@ -716,7 +716,7 @@ body.obs #host, body.obs .host-chip, html.buddy #host, html.buddy #btn-host, htm
 #discord .dc-homes { display: flex; flex-direction: column; gap: 4px; }
 #discord .dc-homes label { min-height: 44px; }
 #discord .dc-server { font-weight: 600; margin-top: 4px; }
-#discord .dc-recent { display: flex; flex-direction: column; gap: 8px; }
+#discord .dc-recent, #discord .dc-tx { display: flex; flex-direction: column; gap: 8px; }
 #discord .dc-item { padding: 8px 10px; border: 1px solid #3b2414; border-radius: 12px; background: rgba(20, 14, 8, 0.7); }
 #discord .dc-where { font-size: 13px; opacity: 0.75; }
 #discord .dc-answer { color: #f3dcc0; margin-top: 2px; }

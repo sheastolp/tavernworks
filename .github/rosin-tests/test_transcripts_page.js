@@ -139,9 +139,11 @@ async function panelFits(page) {
       ok(await until(async () => /This transcript isn't here/.test(await pageText(page))), "a wrong code: says the transcript isn't here");
       ok(!(await pageText(page)).includes("sudoku"), "and shows none of it");
       await shot(page, "wrong-code");
-      await page.goto(`${SITE}/rosin/transcript/#${ID}`); await page.reload();
-      ok(await until(async () => /This link isn't complete/.test(await pageText(page))), "a cut-short link: says to copy the whole link");
-      ok(!page.errors.length, "no page errors on bad links", page.errors.join(" | "));
+      ok(!page.errors.length, "no page errors on a wrong code", page.errors.join(" | "));
+      const cut = await ctx.newPage(); cut.errors = []; cut.on("pageerror", (e) => cut.errors.push(e.message));
+      await cut.goto(`${SITE}/rosin/transcript/#${ID}`);
+      ok(await until(async () => /This link isn't complete/.test(await pageText(cut))), "a cut-short link: says to copy the whole link");
+      ok(!cut.errors.length, "no page errors on a cut-short link", cut.errors.join(" | "));
       await ctx.close();
     }
 
