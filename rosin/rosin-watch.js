@@ -457,5 +457,7 @@
   draw();
 
   B.watch = { share, stop: () => stopShare(), state: () => ({ sharing: !!W.stream, rect: W.rect, board: W.board, unsure: W.unsure, posted: [...P.posted], log: P.log.slice(), err: P.err, canPlay: canPlay(), scene: sceneNow(), sudokuScene: onSudokuScene(), obs: { live: O.live, old: O.old, board: O.board, paused: O.paused } }),
-    settings: S, look, lookObs, maybePlay, draw };
+    settings: S, look, lookObs, maybePlay, draw,
+    // The latest picture of the shared window, for rosin-minecraft.js (it stays on this device).
+    frame: () => (W.stream && W.frame ? { img: W.frame, at: W.frameAt } : null) };
 })();

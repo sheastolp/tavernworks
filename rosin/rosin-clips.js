@@ -8,6 +8,8 @@
  *   - a raid, five or more gifted subs, or a cheer of 100 bits or more
  *   - Rosin laughing or gasping at chat (off unless he turns it on)
  *   - his own "Clip that" tap here, or "Rosin, clip that"
+ *   - Minecraft moments while he plays Minecraft, Bedrock or Java (rosin-minecraft.js: his death screen, chat's RIPs,
+ *     Ctrl+Alt+K); clips made then are labelled with the game
  * Once Twitch has saved that part of the stream, the laptop cuts it two ways: tall 1080x1920 (Reels, Shorts, TikTok)
  * and wide (YouTube, X). Rosin writes a title and a caption with the Twitch link.
  *
@@ -151,6 +153,8 @@
     const row = el("div", "cl-btns");
     row.append(button("Clip that", clipThat, "cl-primary"), button(setOpen ? "Hide settings" : "Settings", () => { setOpen = !setOpen; draw(); }));
     out.push(row);
+    const mcLine = B.minecraft?.state?.()?.on ? B.minecraft.line() : "";
+    if (mcLine) out.push(el("p", "cl-note cl-mc", mcLine));
     if (tapNote) out.push(el("p", "cl-note", tapNote));
     if (setOpen && s) out.push(settingsBox(s));
     return out;
@@ -165,7 +169,8 @@
     box.append(tick("Clip on my stream by itself", "on"));
     const sub = el("div", "cl-sub");
     sub.append(tick("When chat suddenly gets busy", "busy"), tick("When I, a mod or a VIP types !clip", "command"),
-      tick("Raids, 5+ gifted subs, 100+ bit cheers", "events"), tick("When Rosin laughs or gasps at chat", "rosin"));
+      tick("Raids, 5+ gifted subs, 100+ bit cheers", "events"), tick("When Rosin laughs or gasps at chat", "rosin"),
+      tick("Minecraft moments: my deaths, chat's RIPs", "game"));
     sub.hidden = !s.on;
     box.append(sub, tick('Rosin says "Clipped!" in chat after !clip', "say"));
     const pick = (label, k, vals, fmt) => {
@@ -177,6 +182,15 @@
     const row = el("div", "cl-picks");
     row.append(pick("Before the moment", "before", [15, 20, 30, 45, 60], (v) => `${v} s`), pick("After it", "after", [10, 15, 20, 30], (v) => `${v} s`),
       pick("Keep clips for", "keepDays", [3, 7, 14, 30], (v) => `${v} days`));
+    // Minecraft mode: auto (the Windows app sees Minecraft, Bedrock or Java, or OBS is on a Minecraft scene), on or off.
+    const mcSel = el("select"); mcSel.setAttribute("aria-label", "Minecraft mode");
+    for (const [v, t] of [["auto", "Auto: when Minecraft or a Minecraft scene is on"], ["on", "On"], ["off", "Off"]]) { const o = el("option", "", t); o.value = v; o.selected = (s.mc || "auto") === v; mcSel.append(o); }
+    mcSel.addEventListener("change", async () => {
+      try { const j = await call("settings", { mc: mcSel.value }); st.settings = j.settings; if (j.minecraft) window.dispatchEvent(new CustomEvent("rosin-sync-state", { detail: { minecraft: j.minecraft } })); }
+      catch (e) { R.status(e.message, true); }
+      draw();
+    });
+    row.append(H.field("Minecraft mode", mcSel));
     box.append(row, el("p", "cl-dim", "Clips you Keep stay until you delete them. Rosin needs Twitch to save your streams: Twitch → Settings → Stream → Store past broadcasts."));
     return box;
   }
@@ -185,7 +199,7 @@
   function card(it) {
     const c = el("div", "cl-item " + it.state);
     const shape = shapeOf.get(it.id) || "tall";
-    c.append(el("p", "cl-tag", `${dayOf(it.at)} · ${it.secs} s · ${it.reasons.join(", ")}${it.kept ? " · kept" : ""}`));
+    c.append(el("p", "cl-tag", `${dayOf(it.at)} · ${it.secs} s${it.game ? " · " + it.game.replace(/ Edition$/, "") : ""} · ${it.reasons.join(", ")}${it.kept ? " · kept" : ""}`));
     if (it.state !== "ready") {
       c.append(el("p", "cl-step", it.state === "failed" ? it.error || STATE.failed : it.step || STATE[it.state] || it.state));
       const row = el("div", "cl-btns");
@@ -360,5 +374,5 @@
     } });
   H.extraPrompt.push(() => isSheamus() && st.settings ? "When Sheamus asks you to clip something on stream, use clip_that. Clips land in ⋯ → ✂️ Clips for him to save or share; you never post them anywhere." : "");
   window.addEventListener("rosin-synced", (e) => { if (e.detail?.k === "name") drawBadge(); });
-  B.clips = { refresh, open: openPanel, clipThat, state: () => ({ ...st }), call };
+  B.clips = { refresh, open: openPanel, clipThat, state: () => ({ ...st }), call, redraw: () => { if (!panel.hidden && !panel.contains(document.activeElement?.matches?.("select, input, textarea") ? document.activeElement : null)) draw(); } };
 })();

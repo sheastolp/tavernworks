@@ -138,6 +138,18 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_fortnite_page.js
+      - name: Minecraft death screen (drawn Bedrock and Java frames)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_minecraft_eyes.js
+      - name: Minecraft clips on the laptop
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_minecraft_gate.js
+      - name: Minecraft clips in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_minecraft_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

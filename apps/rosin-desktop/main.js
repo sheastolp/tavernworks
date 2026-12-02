@@ -22,10 +22,15 @@
 //   Ctrl+Alt+Y   type to Rosin (opens the app and puts the cursor in the text box)
 //   While Fortnite runs (the treasure chest counter, rosin/rosin-fortnite.js):
 //   Ctrl+Alt+C   one more chest      Ctrl+Alt+X   take one back      Ctrl+Alt+N   a new match
+//   While Minecraft runs (Bedrock or Java, rosin/rosin-minecraft.js):
+//   Ctrl+Alt+K   clip that (the last half minute or so goes to ⋯ → Video → Clips)
 //
 // Fortnite: every few seconds the app reads Windows' list of running programs (tasklist, the same list Task Manager
 // shows) and tells the Rosin page whether Fortnite and the Epic Games launcher are running. That's all: it never
 // opens, reads or touches the game, its files or its memory, so the game's anti-cheat has nothing to see.
+// Minecraft the same way: Bedrock Edition is Minecraft.Windows.exe (from the Microsoft Store or the Xbox app, Preview
+// too); Java Edition is javaw.exe, and only a javaw.exe whose window title says Minecraft counts (the same list, with
+// window titles, asked for javaw.exe alone).
 //
 // The laptop key is entered once under ⋯ → Laptop key, the same as in a browser, and stays in this app's
 // own storage on this PC.
@@ -563,26 +568,56 @@ async function pickWindow() {
   });
 }
 
-// ---------- Fortnite: is it running? (rosin/rosin-fortnite.js keeps the chest count) ----------
+// ---------- Fortnite and Minecraft: is either running? (rosin/rosin-fortnite.js keeps the chest count, ----------
+// ---------- rosin/rosin-minecraft.js tells auto clips) ----------
 const { execFile } = require("child_process");
 const FORTNITE_RX = /^fortniteclient-win64-shipping(?:_eac_eos|_eac|_be)?\.exe$/i;
 const EPIC_RX = /^epicgameslauncher\.exe$/i;
-const game = { fortnite: false, epic: false, at: 0, keys: false };
+const BEDROCK_RX = /^minecraft\.windows\.exe$/i;                 // Bedrock Edition (Store / Xbox app, Preview too)
+const MC_LAUNCHER_RX = /^minecraft(?:launcher)?\.exe$/i;          // the Minecraft Launcher on its own
+const JAVA_RX = /^javaw?\.exe$/i;
+const JAVA_TITLE_RX = /minecraft|lunar client|badlion|feather client/i;
+const game = { fortnite: false, epic: false, minecraft: "", mcLauncher: false, at: 0, keys: false, clipKey: false, javaAt: 0, java: false };
+const csvNames = (out) => String(out).split(/\r?\n/).map((l) => (l.match(/^"([^"]+)"/) || [])[1] || "").filter(Boolean);
+// Java Edition runs as javaw.exe like any Java program, so the window title decides. Asked for at most every 10 s,
+// and only for javaw.exe / java.exe (the full list with titles is slow).
+function checkJava(done) {
+  if (Date.now() - game.javaAt < 10000) return done(game.java);
+  game.javaAt = Date.now();
+  execFile("tasklist", ["/V", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq javaw.exe"], { windowsHide: true, timeout: 8000, maxBuffer: 1024 * 1024 }, (err, out) => {
+    const titles = err ? [] : String(out).split(/\r?\n/).map((l) => (l.match(/"([^"]*)"\s*$/) || [])[1] || "");
+    const seen = titles.some((t) => JAVA_TITLE_RX.test(t));
+    if (seen) { game.java = true; return done(true); }
+    execFile("tasklist", ["/V", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq java.exe"], { windowsHide: true, timeout: 8000, maxBuffer: 1024 * 1024 }, (err2, out2) => {
+      const t2 = err2 ? [] : String(out2).split(/\r?\n/).map((l) => (l.match(/"([^"]*)"\s*$/) || [])[1] || "");
+      game.java = t2.some((t) => JAVA_TITLE_RX.test(t));
+      done(game.java);
+    });
+  });
+}
 function checkGame() {
   if (process.platform !== "win32") return;
   execFile("tasklist", ["/FO", "CSV", "/NH"], { windowsHide: true, timeout: 8000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => {
     if (err) return;
-    const names = String(out).split(/\r?\n/).map((l) => (l.match(/^"([^"]+)"/) || [])[1] || "").filter(Boolean);
+    const names = csvNames(out);
     const fortnite = names.some((n) => FORTNITE_RX.test(n)), epic = names.some((n) => EPIC_RX.test(n));
-    const changed = fortnite !== game.fortnite || epic !== game.epic;
-    game.fortnite = fortnite; game.epic = epic;
-    chestKeys(fortnite);
-    // The page hears it when it changes and every 20 seconds anyway, so the laptop knows the app is still there.
-    if (changed || Date.now() - game.at > 20000) { game.at = Date.now(); sendGame(); }
+    const bedrock = names.some((n) => BEDROCK_RX.test(n)), mcLauncher = names.some((n) => MC_LAUNCHER_RX.test(n));
+    const javaUp = names.some((n) => JAVA_RX.test(n));
+    const finish = (java) => {
+      const minecraft = bedrock ? "bedrock" : java ? "java" : "";
+      const changed = fortnite !== game.fortnite || epic !== game.epic || minecraft !== game.minecraft || mcLauncher !== game.mcLauncher;
+      game.fortnite = fortnite; game.epic = epic; game.minecraft = minecraft; game.mcLauncher = mcLauncher;
+      chestKeys(fortnite);
+      clipKey(!!minecraft);
+      // The page hears it when it changes and every 20 seconds anyway, so the laptop knows the app is still there.
+      if (changed || Date.now() - game.at > 20000) { game.at = Date.now(); sendGame(); }
+    };
+    if (!bedrock && javaUp) checkJava(finish);
+    else { if (!javaUp) game.java = false; finish(false); }
   });
 }
 function sendGame() {
-  if (win && !win.isDestroyed()) win.webContents.send("rosin-game", { fortnite: game.fortnite, epic: game.epic });
+  if (win && !win.isDestroyed()) win.webContents.send("rosin-game", { fortnite: game.fortnite, epic: game.epic, minecraft: game.minecraft, mcLauncher: game.mcLauncher });
 }
 // The chest hotkeys are only taken while Fortnite runs, so Ctrl+Alt+C, X and N work as usual in other apps.
 function chestKeys(on) {
@@ -593,6 +628,14 @@ function chestKeys(on) {
     if (on) { try { globalShortcut.register(k, () => { if (win && !win.isDestroyed()) win.webContents.send("rosin-chest", what); }); } catch {} }
     else { try { globalShortcut.unregister(k); } catch {} }
   }
+}
+// Ctrl+Alt+K clips the moment, only while Minecraft runs (it's free in every other app).
+function clipKey(on) {
+  if (on === game.clipKey) return;
+  game.clipKey = on;
+  const k = "CommandOrControl+Alt+K";
+  if (on) { try { globalShortcut.register(k, () => { if (win && !win.isDestroyed()) win.webContents.send("rosin-clip", "minecraft"); }); } catch {} }
+  else { try { globalShortcut.unregister(k); } catch {} }
 }
 
 app.on("second-instance", (_e, argv) => { if (!finishSpotify(argv)) openApp(); });   // opening Rosin again opens the app
