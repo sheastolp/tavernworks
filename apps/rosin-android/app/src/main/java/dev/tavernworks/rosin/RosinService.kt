@@ -145,7 +145,7 @@ class RosinService : Service() {
             .setContentText(getString(if (!floating) R.string.notif_text_hidden else if (mini) R.string.notif_text_mini else R.string.notif_text))
             .setContentIntent(open)
             .setOngoing(true)
-        if (RosinOverlay.allowed(this)) b.addAction(Notification.Action.Builder(null, if (floating && mini) "Full size" else "Minimize", shrink).build())
+        if (RosinOverlay.allowed(this)) b.addAction(Notification.Action.Builder(null, if (floating && mini) "Maximize" else "Minimize", shrink).build())
         b.addAction(Notification.Action.Builder(null, if (floating) "Hide from screen" else "Show on screen", toggle).build())
         b.addAction(Notification.Action.Builder(null, "Switch off", stop).build())
         val n = b.build()
