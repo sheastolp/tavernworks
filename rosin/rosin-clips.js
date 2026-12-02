@@ -60,7 +60,10 @@
     if (!panel.hidden && sig !== refresh.sig && !panel.contains(document.activeElement?.matches?.("select, input, textarea") ? document.activeElement : null)) { refresh.sig = sig; draw(); }
   }
   const fileUrl = (it, shape, dl) => `${H.GATE}/api/clips/file?id=${encodeURIComponent(it.id)}&shape=${shape}&peek=${encodeURIComponent(it.peek)}${dl ? "&dl=1" : ""}`;
-  const fileName = (it, shape) => `rosin-clip-${new Date(it.at).toISOString().slice(0, 10)}-${it.id}-${shape}.mp4`.replace(/[^\w.-]/g, "");
+  // rosin-clip-2026-12-02-minecraft-java-kill-ab12cd34ef-tall.mp4: the day, the game, the moment (a kill or a death), and the clip.
+  const slug = (t) => String(t || "").toLowerCase().replace(/\bedition\b/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/, "");
+  const momentOf = (it) => { const r = (it.reasons || []).join(" "); return /\bgot (?:a|another) kill\b/i.test(r) ? "kill" : /\bSheamus died\b/i.test(r) ? "death" : ""; };
+  const fileName = (it, shape) => ["rosin-clip", new Date(it.at).toISOString().slice(0, 10), slug(it.game), momentOf(it), it.id, shape].filter(Boolean).join("-").replace(/[^\w.-]/g, "") + ".mp4";
 
   // ---------- marking a moment ----------
   async function mark(reason, by, note) {
@@ -182,7 +185,9 @@
     const sub = el("div", "cl-sub");
     sub.append(tick("When chat suddenly gets busy", "busy"), tick("When I, a mod or a VIP types !clip", "command"),
       tick("Raids, 5+ gifted subs, 100+ bit cheers", "events"), tick("When Rosin laughs or gasps at chat", "rosin"),
-      tick("Game moments: chat's RIPs, my Minecraft deaths", "game"));
+      tick("Game moments: chat's RIPs, my Minecraft deaths and kills", "game"));
+    // Just the kills (a mob farm makes lots), once the laptop knows the switch (its gate update).
+    if ("kills" in s) sub.append(tick("My Minecraft kills", "kills"));
     sub.hidden = !s.on;
     box.append(sub, tick("Notice what game I'm playing", "games"), tick('Rosin says "Clipped!" in chat after !clip', "say"));
     const pick = (label, k, vals, fmt) => {

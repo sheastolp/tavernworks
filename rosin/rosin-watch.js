@@ -57,7 +57,7 @@
       const v = el("video"); v.muted = true; v.playsInline = true; v.srcObject = st; v.play().catch(() => {});
       W.video = v;
       W.grab = typeof ImageCapture === "function" ? new ImageCapture(track) : null;   // keeps reading while this tab is in the background
-      W.rect = null; W.manual = false; W.prev = null; W.board = null; W.found = 0; W.fails = 0;
+      W.rect = null; W.manual = false; W.prev = null; W.board = null; W.found = 0; W.fails = 0; W.fast = false;
       W.label = track.label || "the shared window";
     } catch (e) {
       const app = /RosinApp\/Windows/.test(navigator.userAgent);
@@ -227,7 +227,17 @@
       drawState();
     }
   }
-  H.tick(1200, () => { if (W.stream) look().then(maybePlay).catch(() => {}); });
+  H.tick(1200, () => { if (W.stream && !W.fast) look().then(maybePlay).catch(() => {}); });
+  // While rosin-minecraft.js looks for his Minecraft deaths and kills (B.watch.fast), a look every 600 ms, and the
+  // shared window sends up to 5 frames a second (a hit's red lasts half a second). Back to 2 when it stops.
+  H.tick(600, () => {
+    const fast = !!W.stream && typeof B.watch?.fast === "function" && !!B.watch.fast();
+    if (W.stream && fast !== !!W.fast) {
+      W.fast = fast;
+      try { W.stream.getVideoTracks()[0]?.applyConstraints({ frameRate: { ideal: fast ? 5 : 2, max: 5 }, width: { max: 2560 }, height: { max: 1440 } })?.catch?.(() => {}); } catch {}
+    }
+    if (W.stream && W.fast) look().then(maybePlay).catch(() => {});
+  });
 
   // While a board is on the shared screen, chat lines that are only moves or pencil notes ("B7 4", "b74", "B7=4",
   // "A1A3?67", "B7?x") are the game's, not talk for Rosin: it doesn't answer each one.
