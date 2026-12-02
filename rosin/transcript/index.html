@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d130b">
+<title>Voice chat transcript · Rosin</title>
+<link rel="icon" href="../img/eye-happy.webp" type="image/webp">
+<style>
+  /* A Discord voice chat, as Rosin wrote it down (local-ai/gate/server.mjs, "Transcripts"). The link Rosin posts ends in
+     #id.code; the code stays in this browser (the part after # never reaches a web server) and goes only to Sheamus's
+     laptop, which answers with the transcript. Built for phones first: one column, big taps, nothing wider than the
+     screen. Times are shown in this device's own time zone. */
+  :root { --bg: #0d130b; --card: #151f12; --line: rgba(243, 220, 192, .14); --text: #f6e7c8; --dim: rgba(246, 231, 200, .68);
+          --ember: #ffb25c; --rosin: #ff8a3d; --focus: #ffd59a; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% -10%, #1d2a17 0%, var(--bg) 60%) fixed, var(--bg);
+         color: var(--text); font: 17px/1.5 Georgia, "Times New Roman", serif; }
+  main { max-width: 760px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 40px) max(16px, env(safe-area-inset-left)); }
+  a { color: var(--ember); }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .top { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .top img { width: 44px; height: 44px; flex: none; }
+  .kicker { margin: 0; font: 600 13px/1.3 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+  h1 { margin: 2px 0 0; font-size: clamp(22px, 6vw, 30px); line-height: 1.2; overflow-wrap: anywhere; }
+  .meta { margin: 10px 0 0; color: var(--dim); font: 15px/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+  .live { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 138, 61, .18); color: var(--rosin); font-weight: 600; }
+  .tools { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; margin: 18px -16px 8px; padding: 10px 16px;
+           background: rgba(13, 19, 11, .94); border-bottom: 1px solid var(--line); backdrop-filter: blur(6px); }
+  .tools input { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+  .tools button { min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-family: system-ui, sans-serif; font-size: 15px; }
+  .tools button:active { transform: translateY(1px); }
+  #lines { list-style: none; margin: 0; padding: 0; }
+  .turn { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-family: system-ui, sans-serif; }
+  .who b { font-size: 15px; color: var(--c, var(--text)); overflow-wrap: anywhere; }
+  .who time { font-size: 13px; color: var(--dim); }
+  .turn p { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .turn.rosin { padding-left: 12px; border-left: 3px solid var(--rosin); background: linear-gradient(90deg, rgba(255, 138, 61, .07), transparent 70%); }
+  .turn.rosin .who b { color: var(--rosin); }
+  mark { background: rgba(255, 178, 92, .35); color: inherit; border-radius: 3px; }
+  .state { margin: 28px 0; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  .state h2 { margin: 0 0 6px; font-size: 20px; }
+  .state p { margin: 0; color: var(--dim); }
+  .foot { margin-top: 22px; color: var(--dim); font: 14px/1.5 system-ui, sans-serif; }
+  .none { padding: 18px 0; color: var(--dim); }
+  @media (min-width: 640px) {
+    .turn { grid-template-columns: 150px 1fr; gap: 14px; }
+    .who { flex-direction: column; gap: 0; }
+    .turn p { margin: 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) { .turn.new { animation: in .5s ease-out; } @keyframes in { from { background: rgba(255, 178, 92, .14); } } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <img src="../img/eye-happy.webp" alt="" width="44" height="44">
+    <div>
+      <p class="kicker">Voice chat transcript</p>
+      <h1 id="title">Opening the transcript…</h1>
+    </div>
+  </div>
+  <p class="meta" id="meta"></p>
+  <div class="tools" id="tools" hidden>
+    <input id="find" type="search" placeholder="Find a word or a name" aria-label="Find a word or a name" autocomplete="off">
+    <button id="copy" type="button">Copy</button>
+    <button id="save" type="button">Save as text</button>
+  </div>
+  <ol id="lines" aria-live="polite"></ol>
+  <div class="state" id="state" hidden><h2 id="state-h"></h2><p id="state-p"></p></div>
+  <p class="foot" id="foot"></p>
+</main>
+<script src="../../gate-key.js"></script>
+<script>
+(() => {
+  const GATE = "https://sheamus-tuf-gaming-fx705dt-fx705dt.tail2c8da4.ts.net:10000";
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const m = /^#([a-f0-9]{16})\.([a-f0-9]{32})$/.exec(location.hash);
+  const day = (t) => new Date(t).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  const clock = (t, sec) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", ...(sec ? { second: "2-digit" } : {}) });
+  const span = (a, b) => { const mins = Math.max(1, Math.round((b - a) / 60000)); return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60 ? (mins % 60) + " min" : ""}`.trim(); };
+  // Each person keeps one colour through the transcript, from a warm palette that reads on the dark background.
+  const COLORS = ["#9fd88a", "#8ec5ff", "#f3a6d8", "#ffd56b", "#b9a8ff", "#7fe0d0", "#ffab91", "#d4e157"];
+  const tint = new Map();
+  const colorOf = (name) => { if (!tint.has(name)) tint.set(name, COLORS[tint.size % COLORS.length]); return tint.get(name); };
+
+  let data = null, shown = 0, timer = null;
+  function state(h, p) { $("state").hidden = false; $("state-h").textContent = h; $("state-p").textContent = p; $("tools").hidden = true; }
+
+  async function load() {
+    if (!m) { $("title").textContent = "Transcript"; state("This link isn't complete", "Copy the whole link from Discord, including the part after the # sign."); return; }
+    let r, j = {};
+    try {
+      const url = `${GATE}/api/discord/transcript?id=${m[1]}&peek=${m[2]}`;
+      r = await fetch(url, window.GateKey ? GateKey.opts({ cache: "no-store" }) : { cache: "no-store" });
+      j = await r.json().catch(() => ({}));
+    } catch {
+      if (!data) { $("title").textContent = "Transcript"; state("Can't reach Rosin right now", "The transcript lives on Sheamus's laptop, which isn't answering. Try again in a bit."); }
+      return later();
+    }
+    if (!r.ok) {
+      $("title").textContent = "Transcript";
+      if (r.status === 401) state("This one is private", "Only Sheamus's own devices can open this transcript.");
+      else if (r.status === 429) { state("Slow down a little", "Too many tries from here. Wait a few minutes, then reload."); }
+      else state("This transcript isn't here", j.error || "It may have been deleted or have expired.");
+      return;
+    }
+    $("state").hidden = true;
+    data = j; draw(); later();
+  }
+  function later() { clearTimeout(timer); if (data?.live) timer = setTimeout(load, 10000); }
+
+  function draw() {
+    const d = data, lines = d.lines || [];
+    document.title = `#${d.channel} transcript · Rosin`;
+    $("title").textContent = `#${d.channel} in ${d.server}`;
+    const meta = $("meta"); meta.replaceChildren();
+    const end = d.live ? Date.now() : d.end || lines.at(-1)?.at || d.start;
+    meta.append(`${day(d.start)}, ${clock(d.start)} to ${clock(end)} (${span(d.start, end)})`);
+    if (d.live) meta.append(el("span", "live", "Still going"));
+    meta.append(el("br"), (d.people || []).length ? `Talking: ${d.people.join(", ")}` : "Nobody's said anything yet.");
+    $("tools").hidden = !lines.length;
+    $("foot").textContent = d.expires ? `Rosin wrote this down from voice, so a word here and there may be off. It's deleted on ${day(d.expires)}.` : "";
+    filter(true);
+  }
+  // Lines in a row from the same person read as one turn.
+  function turns(lines) {
+    const out = [];
+    for (const l of lines) {
+      const prev = out.at(-1);
+      if (prev && prev.name === l.name && !!prev.rosin === !!l.rosin && l.at - prev.last < 90000) { prev.texts.push(l.text); prev.last = l.at; }
+      else out.push({ name: l.name, rosin: !!l.rosin, at: l.at, last: l.at, texts: [l.text] });
+    }
+    return out;
+  }
+  function marked(p, text, q) {
+    if (!q) { p.textContent = text; return; }
+    const low = text.toLowerCase(); let i = 0, k;
+    while ((k = low.indexOf(q, i)) !== -1) { p.append(text.slice(i, k), el("mark", "", text.slice(k, k + q.length))); i = k + q.length; }
+    p.append(text.slice(i));
+  }
+  function filter(fresh) {
+    const q = $("find").value.trim().toLowerCase(), list = $("lines");
+    const all = data?.lines || [];
+    const lines = q ? all.filter((l) => l.text.toLowerCase().includes(q) || l.name.toLowerCase().includes(q)) : all;
+    const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
+    list.replaceChildren();
+    for (const t of turns(lines)) {
+      const li = el("li", "turn" + (t.rosin ? " rosin" : ""));
+      if (!t.rosin) li.style.setProperty("--c", colorOf(t.name));
+      const who = el("div", "who"), b = el("b", "", t.name), time = el("time", "", clock(t.at, true));
+      time.dateTime = new Date(t.at).toISOString();
+      who.append(b, time);
+      const p = el("p"); marked(p, t.texts.join(" "), q);
+      li.append(who, p);
+      list.append(li);
+    }
+    if (!lines.length) list.append(el("li", "none", q ? "Nothing matches that." : data?.live ? "Nobody's said anything yet. This page checks again every few seconds." : "Nothing was said."));
+    if (fresh && data?.live && shown && all.length > shown) { [...list.children].slice(-Math.min(3, all.length - shown)).forEach((n) => n.classList.add("new")); if (nearBottom) window.scrollTo(0, document.body.scrollHeight); }
+    shown = all.length;
+  }
+  function asText() {
+    const d = data;
+    return [`#${d.channel} in ${d.server}, ${day(d.start)}`, "", ...(d.lines || []).map((l) => `[${clock(l.at, true)}] ${l.name}: ${l.text}`)].join("\n");
+  }
+  $("find").addEventListener("input", () => filter(false));
+  $("copy").addEventListener("click", async () => {
+    const b = $("copy");
+    try { await navigator.clipboard.writeText(asText()); b.textContent = "Copied"; }
+    catch { b.textContent = "Couldn't copy"; }
+    setTimeout(() => (b.textContent = "Copy"), 2000);
+  });
+  $("save").addEventListener("click", () => {
+    const a = el("a"); a.href = URL.createObjectURL(new Blob([asText()], { type: "text/plain" }));
+    a.download = `voice-${(data.channel || "chat").replace(/[^\w-]+/g, "-")}-${new Date(data.start).toISOString().slice(0, 10)}.txt`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  window.addEventListener("hashchange", () => location.reload());
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && data?.live) load(); });
+  load();
+})();
+</script>
+</body>
+</html>

@@ -93,7 +93,8 @@ function start({ restPort, gwPort, poolPort, orreryPort, voicePort, udpPort, tls
           D.idents.push(p.d);
           if (D.closeNext) { const c = D.closeNext; D.closeNext = null; return ws.close(c); }
           ws.send({ op: 0, t: "READY", s: ++D.seq, d: { session_id: "sess1", resume_gateway_url: `ws://127.0.0.1:${gwPort}`, user: BOT, guilds: [{ id: GUILD.id, unavailable: true }] } });
-          ws.send({ op: 0, t: "GUILD_CREATE", s: ++D.seq, d: GUILD });
+          // Like Discord, who's in voice right now comes with the server.
+          ws.send({ op: 0, t: "GUILD_CREATE", s: ++D.seq, d: { ...GUILD, voice_states: [...D.inVoice].map(([user_id, channel_id]) => ({ user_id, channel_id, session_id: "s-" + user_id })) } });
         }
         if (p.op === 6) { D.resumes++; ws.send({ op: 0, t: "RESUMED", s: ++D.seq, d: {} }); }
         if (p.op === 4) {   // Rosin asks to join or leave a voice channel
@@ -192,7 +193,8 @@ function start({ restPort, gwPort, poolPort, orreryPort, voicePort, udpPort, tls
     });
   }
   // Someone joins or leaves a voice channel (channel null).
-  D.voiceState = (user, channel) => D.sock.send({ op: 0, t: "VOICE_STATE_UPDATE", s: ++D.seq, d: { guild_id: GUILD.id, channel_id: channel, user_id: user.id, session_id: "s-" + user.id, member: { user, nick: null } } });
+  D.inVoice = new Map();
+  D.voiceState = (user, channel) => (channel ? D.inVoice.set(user.id, channel) : D.inVoice.delete(user.id), D.sock.send({ op: 0, t: "VOICE_STATE_UPDATE", s: ++D.seq, d: { guild_id: GUILD.id, channel_id: channel, user_id: user.id, session_id: "s-" + user.id, member: { user, nick: null } } }));
   // Someone says something in Discord.
   D.say = (author, content, { channel = GUILD.channels[0].id, guild = true, mentions = [], ref = null } = {}) => {
     const d = { id: String(++D.mid), channel_id: channel, author, content, mentions, type: ref ? 19 : 0, attachments: [],

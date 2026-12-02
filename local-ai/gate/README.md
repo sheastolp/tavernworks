@@ -300,7 +300,22 @@ any text channel while he's in a voice channel. It hears each person on their ow
 Whisper server, answers with the same model, and says the answer in its laptop voice (the Kokoro voice picked in the
 app, or the first one). Out loud, "Rosin, stop" cuts it off and "Rosin, leave" sends it off; it also leaves after 2
 minutes alone, and after a restart it goes back to the channel it was in. "In voice, Rosin answers" can be everything
-said or only lines with its name. `POST /api/discord/voice { join: { guild, channel } | leave: true | mode }`.
+said or only lines with its name. `POST /api/discord/voice { join: { guild, channel } | leave: true | mode | auto |
+tx | notice | txOpen | keepDays }`.
+
+**Joining on its own.** With "Join voice on its own" on (the default), Rosin goes into a voice channel as soon as a
+person (not a bot) is in one, and leaves about 10 seconds after the last person goes. It never joins the server's AFK
+channel or a stage. With people in more than one channel it picks Sheamus's channel, then the one it was last put in,
+then the busiest. A channel it was sent away from ("Rosin, leave", or Leave voice) stays off its list until that
+channel empties.
+
+**Transcripts.** While Rosin is in voice it writes down what everyone says, and what it says back, with times. When it
+starts it says so in that voice channel's chat. When everyone has gone it posts a link to the transcript in the same
+chat (no pings, no preview). The link opens tavernworks.dev/rosin/transcript/, which asks the laptop for it; the code
+after the `#` never reaches a web server. "Who can open the links" is "Anyone with the link" (the default) or "Only my
+devices", which needs the laptop key. Transcripts are kept 30 days by default (7, 30, 90 or 365), each in its own file
+in `discord-transcripts/` in the state folder, and can be deleted from ⋯ → Discord → Show transcripts.
+`GET /api/discord/transcript?id&peek` (no key unless "Only my devices") and `POST /api/discord/transcripts { drop? }`.
 
 Discord's voice protocol (with its end-to-end encryption, DAVE) needs packages the rest of the gate doesn't, pinned in
 `discord-voice/`, and Node 22.12 or newer. Once, as root:
