@@ -86,6 +86,7 @@ window.addEventListener("DOMContentLoaded", () => {
         listening: !!document.getElementById("mic")?.classList.contains("live"),
         music: (() => { try { return (window.RosinMusic && window.RosinMusic.now && window.RosinMusic.now()) || null; } catch { return null; } })(),
         quiet: (() => { try { const B = window.RosinBrain; return !!B && (!B.settings.voiceOn || !!window.Rosin.MUTE); } catch (e) { return false; } })(),   // voice off: the small orb shows Rosin's words
+        chests: (() => { try { const F = window.RosinBrain && window.RosinBrain.fortnite; return (F && F.shown && F.shown()) || null; } catch (e) { return null; } })(),   // Fortnite's chest count, beside Rosin
       };
       const s = JSON.stringify(state);
       if (s !== last) { last = s; window.postMessage({ __rosinState: true, state }, location.origin); }
@@ -93,6 +94,7 @@ window.addEventListener("DOMContentLoaded", () => {
     let queued = false;
     const soon = () => { if (!queued) { queued = true; Promise.resolve().then(() => { queued = false; post(); }); } };
     window.addEventListener("rosin-music", soon);   // the song changed, paused or was liked (rosin-spotify.js)
+    window.addEventListener("rosin-chests", soon);  // a chest counted, or Fortnite mode on or off (rosin-fortnite.js)
     for (const k of ["talking", "subs", "thinking", "setExpression", "status", "micLive"]) {
       const f = R[k];
       if (typeof f !== "function") continue;

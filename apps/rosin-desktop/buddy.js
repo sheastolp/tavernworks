@@ -82,7 +82,27 @@ api.onMiniLayout((l) => {
   bubble.style.setProperty("--bt", miniOrb.y + 96 - 8 + "px");
   bubble.style.setProperty("--tail", Math.max(16, Math.min(innerWidth - 32, miniOrb.x + 48 - 8)) + "px");
   if (wantWords && grown) bubble.classList.add("on");
+  chestBox.style.setProperty("--cx", miniOrb.x + 4 + "px");
+  chestBox.style.setProperty("--cy", miniOrb.y + 4 + "px");
 });
+
+// ---------- Fortnite's chest count, beside Rosin ----------
+const chestBox = document.getElementById("chests"), chestN = document.getElementById("chests-n"), chestS = document.getElementById("chests-s");
+let chestKey = "";
+function showChests(c) {
+  const on = !!(c && typeof c === "object");
+  chestBox.classList.toggle("on", on);
+  if (!on) { chestKey = ""; return; }
+  const m = Math.max(0, Number(c.match) || 0), st = Math.max(0, Number(c.stream) || 0);
+  const key = `${m}|${st}`;
+  if (key === chestKey) return;
+  const grew = chestKey && m > Number(chestKey.split("|")[0]);
+  chestKey = key;
+  chestN.textContent = String(m);
+  chestS.textContent = `${st} this stream`;
+  chestBox.title = `Fortnite chests: ${m} this match, ${st} this stream`;
+  if (grew) { chestBox.classList.remove("bump"); void chestBox.offsetWidth; chestBox.classList.add("bump"); }
+}
 window.__miniTalk = () => api.send("talk");   // the app's self-test checks a click on the orb would talk
 
 // ---------- what Rosin is doing, from the app window ----------
@@ -96,6 +116,7 @@ api.onState((s) => {
   s = s || {};
   if ("musicBarOff" in s) barOff = !!s.musicBarOff;
   if ("music" in s) showMusic(s.music);
+  if ("chests" in s) showChests(s.chests);
   const f = s.thinking ? "stoned" : (FACES.includes(s.face) ? s.face : "normal");
   if (f !== face) { face = f; img.src = gazeImg.src = `assets/faces/${f}.webp`; gaze.classList.toggle("on", OPEN_EYES.includes(f)); }
   const words = String(s.subs || "").replace(/\s+/g, " ").trim();

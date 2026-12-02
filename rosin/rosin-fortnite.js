@@ -4,7 +4,13 @@
  *   - the Rosin Windows app sees Fortnite running on that PC (it only reads Windows' list of running programs, the
  *     same list Task Manager shows: it never opens, reads or changes anything of Fortnite's, so anti-cheat has nothing to see)
  *   - or OBS is on a scene with "Fortnite" in its name
+ *   - or the game auto clips know he's playing is Fortnite (the Windows app's game list, or his Twitch category)
  * or when Sheamus switches it on in ⋯ → Watch. It goes off a minute after Fortnite closes.
+ *
+ * Where the count shows: a chip on the main screen (this match, this stream, +1 chest, Clip) while Fortnite mode is on
+ * and for two hours after the last chest counted, the Chests button in ⋯ (same times), the Fortnite section in ⋯ → Watch
+ * (always), the chest counter page in OBS, and a small badge beside Rosin on the Windows desktop (the Rosin Windows app,
+ * apps/rosin-desktop/buddy.js), so he sees it over the game.
  *
  * The count lives on the laptop (/api/chests, "Fortnite" in local-ai/gate/server.mjs), so every device, Rosin and the
  * chest counter page in OBS (overlays/chests.html) see the same numbers: this match, this stream, and the best match.
@@ -159,9 +165,19 @@
   // ---------- the chip on the main screen (only while Fortnite mode is on) ----------
   const chipWrap = el("div", "fn-chip"); chipWrap.hidden = true;
   const chipCount = button("", () => openSection(), "fn-count");
-  chipCount.setAttribute("aria-label", "Chest counter: open it in Watch");
+  const chipMatch = el("b"), chipStream = el("small");
+  chipCount.append(chipMatch, chipStream);
   const chipAdd = button("+1 chest", () => tap(1), "fn-add");
-  chipWrap.append(chipCount, chipAdd);
+  // Fortnite has its own chip, so the clip button the other games' chip has (rosin-game.js) lives here too.
+  const chipClip = button("Clip", () => { try { B.game?.clip?.("the Clip button"); } catch {} }, "fn-clip");
+  chipClip.setAttribute("aria-label", "Clip this Fortnite moment");
+  chipWrap.append(chipCount, chipAdd, chipClip);
+
+  // ⋯ → Chests: the count's own button, next to Watch, while Fortnite is on or a chest was counted lately (rosin-menu.js TOP).
+  const menuBtn = button("Chests", () => openSection());
+  menuBtn.id = "btn-chests"; menuBtn.hidden = true;
+  menuBtn.setAttribute("aria-label", "Fortnite chest counter");
+  H.quick.append(menuBtn);
   const status = document.getElementById("status");
   status.parentNode.insertBefore(chipWrap, status.nextSibling);
 
@@ -170,8 +186,8 @@
   const head = el("p", "w-h", "Fortnite chests");
   const nowP = el("p", "fn-now"); nowP.setAttribute("aria-live", "polite");
   const nums = el("div", "fn-nums");
-  const numMatch = el("div", "fn-num"), numStream = el("div", "fn-num"), numBest = el("div", "fn-num");
-  nums.append(numMatch, numStream, numBest);
+  const numMatch = el("div", "fn-num"), numStream = el("div", "fn-num"), numBest = el("div", "fn-num"), numTotal = el("div", "fn-num");
+  nums.append(numMatch, numStream, numBest, numTotal);
   const big = button("+1 chest", () => tap(1), "fn-big");
   const row = el("div", "w-row");
   const undoBtn = button("Take one back", () => tap(-1));
@@ -194,8 +210,10 @@
   const keysP = el("p", "w-dim", "On the Rosin Windows app: Ctrl+Alt+C counts a chest, even in the game. Ctrl+Alt+X takes one back, Ctrl+Alt+N starts a new match. " +
     "On the Legion Go 2 you can set a back button to Ctrl+Alt+C in Legion Space.");
   const obsP = el("p", "w-dim", "For viewers: ⋯ → Pages → Copy chest counter link, then add it in OBS as a browser source. It shows only while Fortnite mode is on.");
+  const clipP = el("p", "w-dim", "Clips: Ctrl+Alt+K on the Windows app (even in the game), the Clip button on the chest chip, \"Rosin, clip that\", or a wave of RIPs or \"clip it\" in chat. " +
+    "They're cut from your saved Twitch stream, so they only work while you're live, and they land in ⋯ → Video → Clips.");
   const noteP = el("p", "w-log"); noteP.setAttribute("aria-live", "polite");
-  sec.append(head, nowP, nums, big, row, modeField, sayChk, streamBtn, help, keysP, obsP, noteP);
+  sec.append(head, nowP, nums, big, row, modeField, sayChk, streamBtn, help, keysP, clipP, obsP, noteP);
   function mount() {
     const watch = document.getElementById("watch");
     if (!watch || sec.parentNode === watch) return !!watch;
@@ -215,28 +233,51 @@
     if (j.ok) R.status(`Chests: ${j.match} this match, ${j.stream} this stream.`);
   }
 
+  // A chest counted in the last two hours keeps the count in sight after the game closes.
+  const RECENT = 2 * 3600 * SEC;
+  const recent = () => { const last = c?.log?.length ? c.log[c.log.length - 1].at : 0; return !!last && (c.stream || 0) > 0 && Date.now() - last < RECENT; };
+  let shownSig = "";
   function draw() {
-    const on = !!c?.on;
-    chipWrap.hidden = !on;
+    const on = !!c?.on, show = on || (c?.mode !== "off" && recent());   // switched Off: it all goes
+    chipWrap.hidden = !show;
+    chipAdd.hidden = chipClip.hidden = !on;
+    menuBtn.hidden = !show || !isSheamus();
     if (c) {
-      chipCount.textContent = `Chests ${c.match || 0}`;
-      chipCount.title = `${c.match || 0} this match, ${c.stream || 0} this stream`;
+      chipMatch.textContent = `Chests ${c.match || 0}`;
+      chipStream.textContent = `${c.stream || 0} this stream`;
+      chipCount.setAttribute("aria-label", `Chests: ${c.match || 0} this match, ${c.stream || 0} this stream. Open the chest counter`);
+      menuBtn.textContent = `Chests ${c.match || 0}`;
       numMatch.replaceChildren(el("b", "", String(c.match || 0)), el("span", "", "this match"));
       numStream.replaceChildren(el("b", "", String(c.stream || 0)), el("span", "", "this stream"));
       numBest.replaceChildren(el("b", "", String(c.best || 0)), el("span", "", "best match"));
+      numTotal.replaceChildren(el("b", "", String(c.total || 0)), el("span", "", "all time"));
       if (document.activeElement !== modeSel) modeSel.value = c.mode || "auto";
       sayBox.checked = c.say !== false;
       undoBtn.disabled = !(c.match > 0);
     }
     nowP.textContent = why ? why : !c ? "Asking the laptop for the count…"
       : on ? (c.running ? `Fortnite mode on: Fortnite is running on ${c.from || "the Windows app"}${c.matches ? `, match ${c.matches} this stream` : ""}.`
-        : c.scene ? `Fortnite mode on: OBS is on the "${c.scene}" scene.` : "Fortnite mode on.")
+        : c.scene ? `Fortnite mode on: OBS is on the "${c.scene}" scene.`
+        : c.playing === "twitch" ? "Fortnite mode on: your Twitch category is Fortnite."
+        : c.playing ? "Fortnite mode on: the Windows app sees Fortnite open." : "Fortnite mode on.")
       : c.mode === "off" ? "Fortnite mode is off." : c.running === false && c.epic ? "The Epic Games launcher is open; Fortnite mode starts with the game."
       : "Fortnite mode starts by itself when the Rosin Windows app sees Fortnite running, or OBS is on a Fortnite scene.";
     nowP.classList.toggle("on", on);
     const last = c?.log?.[c.log.length - 1];
     noteP.textContent = last ? `Last: ${describeLog(last)}` : "";
+    // The other games' chip steps aside while this one shows, and the Windows desktop's badge hears the count.
+    const sig = `${show}|${on}|${c?.match}|${c?.stream}`;
+    if (sig !== shownSig) {
+      shownSig = sig;
+      try { B.game?.draw?.(); } catch {}
+      window.dispatchEvent(new CustomEvent("rosin-chests", { detail: chestsNow() }));
+    }
     H.fit();
+  }
+  // What the Windows app shows beside Rosin on the desktop (apps/rosin-desktop/preload.js reads it).
+  function chestsNow() {
+    if (!c || !(c.on || (c.mode !== "off" && recent()))) return null;
+    return { on: !!c.on, match: c.match || 0, stream: c.stream || 0, best: c.best || 0 };
   }
   const HOW = { tap: "a tap", voice: "voice", hotkey: "the hotkey", chat: "Twitch chat" };
   function describeLog(l) {
@@ -248,8 +289,8 @@
 
   load();
   // Sync brings every change; this is the slow fallback, and turns Fortnite mode off when the app stops reporting.
-  H.tick(30 * SEC, () => { mount(); load(); });
+  H.tick(30 * SEC, () => { mount(); load(); draw(); });
   // While Fortnite runs, the Windows app's report keeps coming; this keeps it going if a message was missed.
   H.tick(20 * SEC, () => { if (game && game.fortnite) { gameSent = 0; report(game); } });
-  B.fortnite = { state: () => c, add: (n = 1) => add(n, "tap"), newMatch: () => newMatch("tap"), parse, open: openSection, draw };
+  B.fortnite = { state: () => c, shown: chestsNow, add: (n = 1) => add(n, "tap"), newMatch: () => newMatch("tap"), parse, open: openSection, draw };
 })();

@@ -88,8 +88,16 @@
   const gameName = () => (pl?.on && pl.name) || "";
   async function clipNow(how) {
     const j = await mark("tap", "Sheamus", gameName() ? `${gameName()}, ${how}` : how);
-    note = j.ok ? (j.merged ? "Added to the clip Rosin was already making." : "Clipped. Rosin cuts it once Twitch has saved this part of the stream.") : j.error || "Couldn't clip just now.";
+    note = j.ok ? (j.merged ? "Added to the clip Rosin was already making. It'll be in ⋯ → Video → Clips." : "Clipped. Rosin cuts it once Twitch has saved this part of the stream, then it's in ⋯ → Video → Clips.")
+      : j.error || "Couldn't clip just now.";
     R.status(note, !j.ok);
+    // The hotkey works inside a game, where he can't see the screen's words: Rosin says how it went.
+    if (/Ctrl\+Alt\+K/.test(how)) {
+      try {
+        if (!H.busy()) H.speak(j.ok ? "[happy] Clipped. It'll be in your Clips once Twitch saves it."
+          : j.why === "offline" ? "[neutral] You're not live, so there's nothing to clip." : "[confused] I couldn't clip that just now.");
+      } catch {}
+    }
     draw();
     return j;
   }
@@ -270,7 +278,8 @@
     return `Playing ${pl.name} (from ${where()}). ${moments}${kl ? " " + kl : ""}`;
   }
   function draw() {
-    const fortnite = !!document.querySelector(".fn-chip:not([hidden])") || /^fortnite$/i.test(pl?.name || "");
+    // Fortnite has its own chip with a Clip button (rosin-fortnite.js); this one shows only if that one doesn't.
+    const fortnite = !!document.querySelector(".fn-chip:not([hidden])");
     const on = !!pl?.on && pl.source !== "minecraft" && !fortnite && isSheamus();
     chip.hidden = !on;
     if (on) {
@@ -295,7 +304,7 @@
   H.tick(20 * SEC, () => { if (any) { sent = 0; report(any); } });
   // Watch starting or stopping changes what the kill lines say.
   H.tick(5 * SEC, () => { const sh = sharing(); if (sh !== draw.sharing) { draw.sharing = sh; draw(); } });
-  B.game = { state: () => pl, line, note: () => note, clip: clipNow, report, killBox, kills: { teaching, start: teachStart, stop: teachStop, press: teachPress,
+  B.game = { state: () => pl, line, note: () => note, clip: clipNow, report, draw, killBox, kills: { teaching, start: teachStart, stop: teachStop, press: teachPress,
     pause: killsPause, forget: killsForget, sign: () => mine(), lastKill: () => lastKill, looks: () => kLooks.length, debug: () => ({ ...kDbg, looks: kLooks.length,
     scored: kLooks.filter((L) => L.sc).length, moving: kLooks.slice(-5).map((L) => Math.round(L.moving * 100) / 100) }) } };
 })();

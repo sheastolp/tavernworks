@@ -199,7 +199,9 @@ raids, 5+ gifted subs and 100+ bit cheers; Rosin laughing, off by default; his o
 one clip; automatic ones are held to one a minute and 20 in six hours. Once Twitch's archive (`helix/videos`) covers the
 moment, yt-dlp fetches just that part and ffmpeg (under `nice`, one at a time, two threads) cuts the tall and wide
 versions and a picture; the model writes a title and a caption (emojis stripped, the Twitch link added). A clip that
-Twitch never saves fails after three hours with a note about Store past broadcasts.
+Twitch never saves fails after three hours with a note about Store past broadcasts. A `mark` while Twitch says
+he isn't live (`helix/streams`, asked at most once a minute) is turned down at once with `why: "offline"`, since there's
+nothing to cut; when Twitch can't be asked, the mark goes ahead as before.
 
 `/api/clips/*` (all need the key, all Sheamus's): `list`, `mark`, `settings`, `edit`, `keep`, `drop`, `retry`, and
 `youtube` (copies a cut onto the YouTube queue as a draft; uploading still needs his tap there). Nothing is posted
@@ -227,7 +229,7 @@ match; twice within a minute counts once), `stream` (a new stream's count), `set
 on or off) and `say` (Rosin's callouts). `POST /api/chests/game { fortnite, epic, label }` is the Windows app saying
 whether Fortnite is running (it only reads Windows' list of running programs; nothing touches the game). Fortnite mode is
 on while that report is under a minute old and says Fortnite runs, or OBS is live on a scene with "Fortnite" in its name,
-or it's switched on by hand. Fortnite starting begins a new match; a count with nothing for six hours
+or the game auto clips say he's playing Fortnite (`playing`: "app" or "twitch"), or it's switched on by hand. Fortnite starting begins a new match; a count with nothing for six hours
 (`GATE_CHEST_NEW_STREAM_MS`) starts a new stream's count. `GET /api/chests?since=REV&wait=25` takes the key or the
 stage pass (the chest counter page in OBS) and only reads. Every device also gets it as `chests` in `/api/sync`.
 

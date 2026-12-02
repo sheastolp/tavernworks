@@ -54,6 +54,7 @@
     refresh.at = Date.now();
     try { const j = await call("list", {}, 15 * SEC); st = { ...j, loaded: true, why: "" }; }
     catch (e) { st = { ...st, loaded: true, why: e.message }; }
+    tellReady();
     drawBadge();
     // Redraw only when something changed, and never under his finger (an open list, a half-typed caption).
     const sig = JSON.stringify([st.items, st.settings, st.why, st.tools, st.twitch, st.youtube]);
@@ -142,6 +143,20 @@
       draw(); refresh();
     } else { playing.clear(); for (const v of videos.values()) { try { v.pause(); } catch {} } }
     H.fit();
+  }
+  // A clip that's just finished: the status line says where it is (once, on every device he's using).
+  let readyIds = null;
+  function tellReady() {
+    if (!isSheamus() || !Array.isArray(st.items)) return;
+    const ids = new Set(st.items.filter((x) => x.state === "ready").map((x) => x.id));
+    if (readyIds) {
+      const fresh = st.items.filter((x) => x.state === "ready" && !readyIds.has(x.id));
+      if (fresh.length) {
+        const it = fresh[0], what = it.title ? `“${it.title}”` : it.game ? `your ${it.game} clip` : "your clip";
+        R.status(`Clip ready: ${what}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}. It's in ⋯ → Video → Clips${deskSave ? "; Save puts it in Videos\\Rosin Clips" : ""}.`);
+      }
+    }
+    readyIds = ids;
   }
   function drawBadge() {
     const n = (st.items || []).filter((x) => x.state === "ready" && x.at > seen).length;

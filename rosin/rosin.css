@@ -775,18 +775,24 @@ body.obs #discord, body.obs #btn-discord, html.buddy #discord, html.buddy #btn-d
 #watch .w-primary:disabled { opacity: 0.5; }
 @media (max-height: 500px) { #watch { width: 100%; } #watch .w-prev canvas { max-height: 40vh; width: auto; } }
 body.obs #watch, body.obs .watch-chip, html.buddy #watch, html.buddy #btn-watch, html.buddy .watch-chip { display: none !important; }
-/* Fortnite chests (rosin-fortnite.js): a chip on the main screen while Fortnite mode is on, and a section in Watch. */
+/* Fortnite chests (rosin-fortnite.js): a chip on the main screen while Fortnite mode is on (and two hours after the last
+   chest), with the match and stream counts, +1 chest and Clip, and a section in Watch. */
 #controls .fn-chip { align-self: center; display: inline-flex; gap: 0; max-width: 100%; border-radius: 999px; overflow: hidden;
   border: 1px solid #e0a84a; background: rgba(36, 24, 10, 0.92); }
 #controls .fn-chip[hidden] { display: none; }
 #controls .fn-chip button { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 0; background: transparent; color: #f5c873;
   font-size: 15px; font-weight: 700; white-space: nowrap; }
 #controls .fn-chip .fn-add { border-left: 1px solid #6b4a1f; background: rgba(224, 168, 74, 0.16); min-width: 44px; }
+#controls .fn-chip .fn-clip { border-left: 1px solid #6b4a1f; background: rgba(201, 138, 75, 0.18); min-width: 56px; flex-shrink: 0; color: #ffcf8a; }
+#controls .fn-chip button[hidden] { display: none; }
+#controls .fn-chip .fn-count { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; min-height: 44px; }
+#controls .fn-chip .fn-count small { font-size: 12px; font-weight: 600; opacity: 0.85; }
 #watch .fn-sec { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; border-top: 1px solid #3b2414; }
 #watch .fn-sec[hidden] { display: none; }
 #watch .fn-now { font-weight: 600; color: #e8d9bf; }
 #watch .fn-now.on { color: #f5c873; }
-#watch .fn-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#watch .fn-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 379px) { #watch .fn-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #watch .fn-num { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: 12px; border: 1px solid #3b2414;
   background: rgba(18, 12, 6, 0.6); text-align: center; min-width: 0; }
 #watch .fn-num b { font-size: 26px; line-height: 1.1; color: #f5c873; }

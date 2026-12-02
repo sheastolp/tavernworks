@@ -2160,11 +2160,16 @@ function chestScene() {
   const o = stage.pages.obs;
   return !!o && Date.now() - o.at < STAGE_LIVE_MS && /fortnite/i.test(String(o.status?.scene || ""));
 }
+// Also when the game he's playing is Fortnite by any other way auto clips know it: the Windows app's game list (any
+// game, games.js) or his Twitch category, so a missed report from one path never leaves the counter hidden.
+function chestPlaying() {
+  try { const p = gameShared(); return p.on && p.source !== "minecraft" && /fortnite/i.test(p.name || "") ? p.source : ""; } catch { return ""; }
+}
 function chestShared() {
   const g = chests.game, fresh = !!g && Date.now() - g.at < GAME_FRESH_MS, scene = chestScene();
-  const running = fresh ? !!g.fortnite : null;
-  const on = chests.mode === "on" || (chests.mode === "auto" && (running === true || scene));
-  return { rev: chests.rev, on, mode: chests.mode, say: chests.say, running, epic: fresh ? !!g.epic : null, from: fresh ? g.label : "", seenAt: g?.at || 0, scene,
+  const running = fresh ? !!g.fortnite : null, playing = running === true ? "" : chestPlaying();
+  const on = chests.mode === "on" || (chests.mode === "auto" && (running === true || scene || !!playing));
+  return { rev: chests.rev, on, mode: chests.mode, say: chests.say, running, epic: fresh ? !!g.epic : null, from: fresh ? g.label : "", seenAt: g?.at || 0, scene, playing,
     match: chests.match, stream: chests.stream, best: chests.best, total: chests.total, matches: chests.matches,
     matchAt: chests.matchAt, streamAt: chests.streamAt, log: chests.log.slice(-8) };
 }
@@ -4142,7 +4147,7 @@ const CLIP_DIR = join(STATE_DIR || tmpdir(), "clips");
 const CLIP_MAX = 60;
 const CLIP_REASONS = ["busy", "command", "event", "rosin", "game", "tap"];
 const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, game: true, kills: true, games: true, mc: "auto", before: 30, after: 15, say: true, keepDays: 14 };
-const ac = { items: [], settings: { ...CLIP_DEFAULTS }, making: false, vods: null, vodsAt: 0, lastSay: 0, game: null, play: null, cat: null };
+const ac = { items: [], settings: { ...CLIP_DEFAULTS }, live: null, making: false, vods: null, vodsAt: 0, lastSay: 0, game: null, play: null, cat: null };
 try {
   if (CLIP_FILE && existsSync(CLIP_FILE)) {
     const j = JSON.parse(readFileSync(CLIP_FILE, "utf8"));
@@ -4246,6 +4251,20 @@ function clipGameLater(it) {
   clipCategory().then((name) => {
     if (!it.game && name && !NOT_GAME_CATS.test(name) && ac.items.includes(it)) { it.game = name; clipsChanged(); }
   }).catch(() => {});
+}
+
+// Is the stream on right now? Asked at most once a minute (false: Twitch says offline; null: couldn't tell).
+const CLIP_OFFLINE = "You're not live on Twitch right now, so there's nothing for Rosin to clip. Clips are cut from your saved Twitch stream, so they work while you stream.";
+async function clipLive() {
+  if (ac.live && Date.now() - ac.live.at < 60000) return ac.live.on;
+  let on = null;
+  try {
+    const who = await ytTwitchWho();
+    const j = await helix("/streams?" + qs({ user_id: who.id, first: 1 }), { as: who.as });
+    if (Array.isArray(j?.data)) on = j.data.length > 0;
+  } catch {}
+  ac.live = { on, at: Date.now() - (on === null ? 45000 : 0) };   // couldn't tell: ask again in 15 s
+  return on;
 }
 
 // A moment worth a clip. Marks close together become one clip, a bit longer.
@@ -4385,6 +4404,9 @@ async function clipsRoute(kind, b) {
     minecraft: mcShared(), playing: gameShared() };
   if (kind === "game") return mcGame(b);
   if (kind === "mark") {
+    // Clips are cut from his saved Twitch stream, so with the stream off there's nothing to cut: say so now rather than
+    // keep a clip waiting hours for a stream that never was. Only when Twitch plainly says he's offline.
+    if ((await clipLive()) === false) return { ok: false, why: "offline", error: CLIP_OFFLINE };
     const r = clipMark({ kind: b.reason, by: b.by, note: b.note, at: b.at });
     if (r.ok && !r.merged && b.reason === "command") clipSay(`Clipped! Rosin cuts it once Twitch saves that part of the stream.`);
     return r;
