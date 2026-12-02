@@ -192,6 +192,8 @@ class RosinOverlay(private val context: Context) {
         micMark.visibility = if (mini) View.VISIBLE else View.GONE
         box.contentDescription = if (mini) "Rosin, minimized. Tap to talk, hold for full size." else "Rosin. Tap to open the app."
         if (!mini) { ringPulse?.cancel(); ringPulse = null; ring.scaleX = 1f; ring.scaleY = 1f; ringState = "" }
+        // The small orb holds still (its window is just the orb, so a bob would cut off its edge and mic mark).
+        if (mini) { bob?.pause(); box.translationY = 0f } else bob?.resume()
     }
 
     /** Minimizes Rosin to the small orb, or brings it back to full size, in the same spot. */
@@ -279,6 +281,7 @@ class RosinOverlay(private val context: Context) {
             aim()
             bob = ObjectAnimator.ofFloat(box, View.TRANSLATION_Y, -dp(3f).toFloat(), dp(3f).toFloat()).apply {
                 duration = 3000; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start()
+                if (mini) { pause(); box.translationY = 0f }
             }
         }
         val thinking = s.optBoolean("thinking")
