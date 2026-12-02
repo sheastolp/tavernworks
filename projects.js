@@ -64,23 +64,6 @@ window.TAVERN_PROJECTS = {
       }
     },
     {
-      "key": "sound",
-      "icon": "🔊",
-      "name": "Sound Bytes",
-      "href": "/soundbytes/",
-      "dir": "soundbytes",
-      "card": {
-        "section": "bots",
-        "title": "Sound Bytes",
-        "text": "Tavern sound effects fired from Twitch chat with GuildScribe's <code>!sound</code>. Nat 20 fanfares, sad trombones and dragon roars, played on stream by an OBS browser source.",
-        "href": "/soundbytes/",
-        "url": "tavernworks.dev/soundbytes",
-        "pill": "BETA",
-        "pillKind": "beta",
-        "links": []
-      }
-    },
-    {
       "key": "sudoku",
       "icon": "🧩",
       "name": "Sudoku on Stream",
@@ -476,18 +459,14 @@ window.TAVERN_PROJECTS = {
     ["discord","2026-10-06","GuildScribe for Discord joins The Bots (beta)","https://discord.gg/BmdDXCrAzK"],
     ["clerk","2026-10-06","Dashboard links straight to the val","/wandering-clerk/"],
     ["journal","2026-10-06","Adventurer's Journal: notes, attachments, ComfyUI art","/journal/"],
-    ["sound","2026-10-06","Sound Bytes: chat-fired sound effects","/soundbytes/"],
     ["home","2026-10-06","The Path So Far","#path"],
-    ["sound","2026-10-06","Suggests !kaboom instead of !fireball","/soundbytes/"],
     ["guildscribe","2026-10-06","Sound Bytes: !sound and a stream overlay","https://guildscribe.tavernworks.dev/"],
     ["guildscribe","2026-10-06","Sound Bytes built into all three scenes","https://guildscribe.tavernworks.dev/"],
-    ["sound","2026-10-06","\"fireball\" anywhere in chat plays the sound","/soundbytes/"],
     ["guildscribe","2026-10-06","Sound Bytes pop up in the Dungeon Gate","https://guildscribe.tavernworks.dev/"],
     ["guildscribe","2026-10-06","Overlays page starts every overlay minimized","https://guildscribe.tavernworks.dev/"],
     ["guildscribe","2026-10-06","Saving Throws tally in the brb and chat scenes","https://guildscribe.tavernworks.dev/"],
     ["guildscribe","2026-10-06","Now playing moves under the Battle Tracker","https://guildscribe.tavernworks.dev/"],
     ["guildscribe","2026-10-06","Starting soon and Ending soon scenes","https://guildscribe.tavernworks.dev/"],
-    ["sound","2026-10-06","Matches GuildScribe's built-in !sound","/soundbytes/"],
     ["clerk","2026-10-06","The Wandering Clerk goes live","/wandering-clerk/"],
     ["guildscribe","2026-10-06","Public Gear page","https://guildscribe.tavernworks.dev/"],
     ["guildscribe","2026-10-06","!gear list links the Gear page from chat","https://guildscribe.tavernworks.dev/"],
