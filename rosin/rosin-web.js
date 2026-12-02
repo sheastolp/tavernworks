@@ -1652,7 +1652,7 @@
     miniBox.addEventListener("change", () => {
       try {
         MINI.setMinimized(miniBox.checked);
-        R.status(miniBox.checked ? "Rosin shrinks to a small orb when you leave the app. Tap the orb to talk; hold it (right-click on Windows) for full size." : "Rosin is full size again.");
+        R.status(miniBox.checked ? "Rosin shrinks to a small orb when you leave the app. Tap the orb to talk; double-tap it or tap its top corner (right-click on Windows) for full size." : "Rosin is full size again.");
       } catch { miniBox.checked = !miniBox.checked; R.status("The app couldn't change that. Update the app.", true); }
     });
     screenAnchor.after(miniChk);

@@ -72,11 +72,14 @@ class RosinOverlay(private val context: Context) {
     }
     private val ring = View(context).apply { background = ringBg; visibility = View.GONE }
     private val micMark = ImageView(context).apply { setImageResource(R.drawable.mini_mic); visibility = View.GONE }
+    // The maximize mark at the orb's top corner: a tap on it brings full-size Rosin back (so do a double tap and a hold).
+    private val maxMark = ImageView(context).apply { setImageResource(R.drawable.mini_max); visibility = View.GONE }
     private val box = android.widget.FrameLayout(context).apply {
         clipChildren = false
         addView(ring, android.widget.FrameLayout.LayoutParams(-1, -1).apply { val m = dp(3f); setMargins(m, m, m, m) })
         addView(rosin, android.widget.FrameLayout.LayoutParams(-1, -1))
         addView(micMark, android.widget.FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.BOTTOM or Gravity.END))
+        addView(maxMark, android.widget.FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.TOP or Gravity.START))
     }
     private var ringPulse: ObjectAnimator? = null
     private var ringState = ""
@@ -190,7 +193,8 @@ class RosinOverlay(private val context: Context) {
         rosin.setPadding(pad, pad, pad, pad)
         ring.visibility = if (mini) View.VISIBLE else View.GONE
         micMark.visibility = if (mini) View.VISIBLE else View.GONE
-        box.contentDescription = if (mini) "Rosin, minimized. Tap to talk, hold for full size." else "Rosin. Tap to open the app."
+        maxMark.visibility = if (mini) View.VISIBLE else View.GONE
+        box.contentDescription = if (mini) "Rosin, minimized. Tap to talk; double-tap, hold or tap the top corner for full size." else "Rosin. Tap to open the app."
         if (!mini) { ringPulse?.cancel(); ringPulse = null; ring.scaleX = 1f; ring.scaleY = 1f; ringState = "" }
         // The small orb holds still (its window is just the orb, so a bob would cut off its edge and mic mark).
         if (mini) { bob?.pause(); box.translationY = 0f } else bob?.resume()
@@ -552,11 +556,15 @@ class RosinOverlay(private val context: Context) {
     }
 
     /** Tap opens the app (on the small orb: talks); drag moves Rosin (and remembers where). Holding Rosin shows or
-     *  hides the music bar; holding the small orb brings Rosin back to full size. */
+     *  hides the music bar. On the small orb, a double tap, a hold or a tap on the maximize mark in its top corner
+     *  brings Rosin back to full size; a single tap talks once the double-tap wait has passed. */
     private inner class Dragger : View.OnTouchListener {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f; private var downY = 0f; private var startX = 0; private var startY = 0; private var dragging = false
         private var held = false
+        private var lastTap = 0L
+        private val tapTalk = Runnable { if (mini) talk() }
+        private val doubleTap = 350L
         private val hold = Runnable {
             if (!dragging) { held = true; rosin.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); if (mini) setMini(false) else toggleBar() }
         }
@@ -588,7 +596,14 @@ class RosinOverlay(private val context: Context) {
                         if (shrink) { setMini(true); return true }   // back where it was, as the small orb
                         saveSpot()
                     }
-                    else if (mini) { v.performClick(); talk() }
+                    else if (mini) {
+                        v.performClick()
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val corner = dp(28f)
+                        if (e.x < corner && e.y < corner) { main.removeCallbacks(tapTalk); lastTap = 0L; setMini(false) }   // the maximize mark
+                        else if (now - lastTap < doubleTap) { main.removeCallbacks(tapTalk); lastTap = 0L; setMini(false) }   // double tap
+                        else { lastTap = now; main.postDelayed(tapTalk, doubleTap) }
+                    }
                     else {
                         v.performClick()
                         context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN)

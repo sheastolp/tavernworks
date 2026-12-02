@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The maximize mark on the minimized Rosin orb: tap it (or double-tap the orb, or hold it) for full-size Rosin. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="#F01C120C" />
+            <stroke android:width="1.5dp" android:color="#FFFFBF3F" />
+        </shape>
+    </item>
+    <item android:gravity="center" android:width="12dp" android:height="12dp">
+        <vector android:width="12dp" android:height="12dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="#FFF6E7D2"
+                android:pathData="M3,3h8v2.5H7.27l4.36,4.36l-1.77,1.77L5.5,7.27V11H3V3zM21,21h-8v-2.5h3.73l-4.36,-4.36l1.77,-1.77l4.36,4.36V13H21v8z" />
+        </vector>
+    </item>
+</layer-list>

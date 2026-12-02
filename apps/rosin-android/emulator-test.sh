@@ -160,6 +160,23 @@ sleep 3
 shot 5e-full-again $X $Y
 BACKW=$(ROSINW); echo "---- after holding the small orb: Rosin ${BACKW:-unknown} px wide (expect ${FULLW:-full size})"
 if [ -n "$BACKW" ] && [ -n "$FULLW" ] && [ "$BACKW" -lt "$FULLW" ]; then echo "!!!! holding the small orb didn't bring full-size Rosin back"; finish 1; fi
+# The maximize mark at the small orb's top corner, and a double tap, each bring full-size Rosin back too.
+a shell input swipe $X $Y $MX $CY 1500
+sleep 3
+KX=$(( X - 22 * D / 160 )); KY=$(( Y - 22 * D / 160 ))
+shot 5f-mini-max-mark $X $Y
+a shell input tap $KX $KY
+sleep 3
+BACKW=$(ROSINW); echo "---- after tapping the maximize mark: Rosin ${BACKW:-unknown} px wide (expect ${FULLW:-full size})"
+if [ -n "$BACKW" ] && [ -n "$FULLW" ] && [ "$BACKW" -lt "$FULLW" ]; then echo "!!!! the maximize mark didn't bring full-size Rosin back"; finish 1; fi
+a shell input swipe $X $Y $MX $CY 1500
+sleep 3
+# Two taps together in one go, so they land within the double-tap wait.
+a shell "input tap $X $Y & input tap $X $Y; wait"
+sleep 3
+shot 5g-after-double-tap $X $Y
+BACKW=$(ROSINW); echo "---- after double-tapping the small orb: Rosin ${BACKW:-unknown} px wide (expect ${FULLW:-full size})"
+if [ -n "$BACKW" ] && [ -n "$FULLW" ] && [ "$BACKW" -lt "$FULLW" ]; then echo "!!!! double-tapping the small orb didn't bring full-size Rosin back"; finish 1; fi
 sleep 2
 # Close floating Rosin by dropping it on the ✕ that shows at the bottom middle while it's dragged.
 a shell input swipe $X $Y $CX $CY 1500
