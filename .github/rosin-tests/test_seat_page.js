@@ -171,7 +171,7 @@ async function sayAndGet(page, asks, text) {
     // ---------- Twitch off and no OBS: nobody else is listening, so no note at all ----------
     {
       const asks = [];
-      const d = await device(browser, { w: 412, h: 915, mob: true, ua: PHONE, asks, seed: { twitchOn: false } });
+      const d = await device(browser, { w: 412, h: 915, mob: true, ua: PHONE, asks, seed: { twitchOn: false }, live: false });
       ok(await until(() => hooks(d.page, "H.ready()")), "off stream: ready");
       ok((await hooks(d.page, "H.seatNote()")) === "", "off stream: no co-host note (only Sheamus is there)");
       await d.ctx.close();
