@@ -651,11 +651,14 @@ app.whenReady().then(() => {
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     const rosin = isRosinUrl(details.requestingUrl || wc.getURL());
     if (LOCAL_NET.has(permission) || permission === "clipboard-sanitized-write") return cb(rosin);   // copy buttons (write only, never read)
+    // ⋯ → Watch: the app asks "display-capture" before it hands over to setDisplayMediaRequestHandler below, which
+    // shows the picker. Turning it down here meant the window list never opened ("Sharing was cancelled").
+    if (permission === "display-capture") return cb(rosin && details.isMainFrame !== false && (!details.mediaTypes || details.mediaTypes.every((t) => t === "video")));
     const ok = rosin && (permission === "media" || permission === "speaker-selection");
     cb(ok && (!details.mediaTypes || details.mediaTypes.every((t) => t === "audio")));
   });
   ses.setPermissionCheckHandler((wc, permission, origin) =>
-    (permission === "media" || permission === "speaker-selection" || permission === "clipboard-sanitized-write" || LOCAL_NET.has(permission)) && isRosinUrl(origin));
+    (permission === "media" || permission === "speaker-selection" || permission === "display-capture" || permission === "clipboard-sanitized-write" || LOCAL_NET.has(permission)) && isRosinUrl(origin));
   // ⋯ → Watch → "Share the game window": Rosin's page asks to see one window, and Sheamus picks which in a big,
   // touch-friendly list (picker.html). Nothing is shared until he taps one; only tavernworks.dev can ask.
   ses.setDisplayMediaRequestHandler((request, callback) => {
@@ -740,6 +743,23 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
     win.setBounds({ ...win.getBounds(), width: MIN[0], height: MIN[1] }); await wait(1500); await save(win, "3-app-smallest");
     await page(`document.getElementById("btn-more") && document.getElementById("btn-more").click(); true`);
     await wait(1000); await save(win, "4-app-more");
+    // ⋯ → Watch → Share the game window: the window list opens, and a tap shares that window.
+    await page(`document.getElementById("btn-watch") && (document.getElementById("watch").hidden && document.getElementById("btn-watch").click(), true)`);
+    await wait(800);
+    await page(`(() => { const b = [...document.querySelectorAll("#watch button")].find((x) => /^Share/.test(x.textContent)); b && b.click(); return !!b; })()`);
+    let pw = null;
+    for (let i = 0; i < 20 && !pw; i++) { await wait(500); pw = picking && picking.win && !picking.win.isDestroyed() && picking.win.isVisible() ? picking.win : null; }
+    const pickerOpened = !!pw;
+    if (pw) {
+      await wait(800); await save(pw, "4b-watch-picker");
+      await pw.webContents.executeJavaScript(`document.querySelector(".pick") && document.querySelector(".pick").click(); true`);
+      await wait(2500);
+    }
+    const sharing = await page(`!!(window.RosinBrain && window.RosinBrain.watch && window.RosinBrain.watch.state().sharing)`);
+    await save(win, "4c-watch-sharing");
+    await page(`window.RosinBrain && window.RosinBrain.watch && window.RosinBrain.watch.stop(); true`);
+    console.log("ROSIN-WATCH-CHECK", JSON.stringify({ pickerOpened, sharing }));
+    if (!pickerOpened || !sharing) throw new Error("⋯ → Watch couldn't open the window list or share a window");
     setStream(true); await wait(6000);
     await page(`window.Rosin && (window.Rosin.setExpression("happy", 8000), window.Rosin.subs("This is the stream window. Only Rosin shows here."), window.Rosin.talking(true)); true`);
     await wait(1500); await save(streamWin, "5-stream");
