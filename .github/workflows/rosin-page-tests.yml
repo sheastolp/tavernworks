@@ -44,6 +44,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_menu_page.js
+      - name: Minimize Rosin switch
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_mini_page.js
       - name: Chat picking rules
         if: always()
         working-directory: .github/rosin-tests

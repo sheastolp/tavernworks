@@ -111,7 +111,7 @@
     ["you", /^Save key/],
     ["voice", /^(Mood|Voice$|Rosin's voice|Speed|Pitch|Test voice|Subtitles|Want a better voice|The laptop's natural voices)/],
     ["listen", /^(Speech to text|Pause before sending|On a call|Microphone|Listen for)/],
-    ["screen", /^(Keep screen on|Float over other apps|Full screen|Hide controls|Demo mode)/],
+    ["screen", /^(Keep screen on|Float over other apps|Minimize Rosin|Full screen|Hide controls|Demo mode)/],
   ];
   const tabRow = el("div", "menu-tabs"); tabRow.setAttribute("role", "tablist");
   const panes = {}, tabBtns = {};
