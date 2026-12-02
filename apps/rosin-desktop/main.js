@@ -9,16 +9,28 @@
 // the app can stay open with its menus while the stream shows only Rosin. Background: the dark grove, or green for
 // OBS's Chroma Key. It keeps drawing while other windows cover it; minimising it would stop OBS seeing it.
 //
+// Minimized (tray, right-click Rosin, Ctrl+Alt+M, or ⋯ → Settings → Screen): just-Rosin shrinks to a small orb with a
+// mic mark, out of the way of a game, in its own spot. Click the orb to talk (click again to send), as does
+// Ctrl+Alt+T, and Rosin answers out loud from the app window as always; the orb's ring shows it listening, thinking
+// and talking, and it stays small. Its words show beside it only while Rosin's voice is off. Right-click the orb, or
+// Ctrl+Alt+M, for full size.
+//
 // Hotkeys (anywhere in Windows):
 //   Ctrl+Alt+R   show or hide Rosin
+//   Ctrl+Alt+M   minimize Rosin to the small orb, or back to full size
 //   Ctrl+Alt+T   talk to Rosin (starts listening; press again to send)
 //   Ctrl+Alt+Y   type to Rosin (opens the app and puts the cursor in the text box)
 //   While Fortnite runs (the treasure chest counter, rosin/rosin-fortnite.js):
 //   Ctrl+Alt+C   one more chest      Ctrl+Alt+X   take one back      Ctrl+Alt+N   a new match
+//   While Minecraft runs (Bedrock or Java, rosin/rosin-minecraft.js):
+//   Ctrl+Alt+K   clip that (the last half minute or so goes to ⋯ → Video → Clips)
 //
 // Fortnite: every few seconds the app reads Windows' list of running programs (tasklist, the same list Task Manager
 // shows) and tells the Rosin page whether Fortnite and the Epic Games launcher are running. That's all: it never
 // opens, reads or touches the game, its files or its memory, so the game's anti-cheat has nothing to see.
+// Minecraft the same way: Bedrock Edition is Minecraft.Windows.exe (from the Microsoft Store or the Xbox app, Preview
+// too); Java Edition is javaw.exe, and only a javaw.exe whose window title says Minecraft counts (the same list, with
+// window titles, asked for javaw.exe alone).
 //
 // The laptop key is entered once under ⋯ → Laptop key, the same as in a browser, and stays in this app's
 // own storage on this PC.
@@ -32,6 +44,8 @@ const START_URL = `https://${HOST}/rosin/?app=desktop&device=windows-app`;   // 
 const SIZES = { Small: [460, 700], Medium: [540, 820], Large: [680, 940] };
 const MIN = [440, 620];        // room for the whole page: Rosin, the status line, the text box and every button
 const BUDDY = [250, 414];      // just Rosin, with room above it for the speech bubble and below it for the music bar
+const MINI = 96;               // the small orb's window: the 64 px orb with room for its ring
+const MINI_GROW = [300, 96 + 176];   // while the orb shows Rosin's words (voice off): room for the bubble
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 // Windows: Chromium stops drawing a window it thinks is covered, which freezes it in OBS's Window Capture.
@@ -39,7 +53,7 @@ app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 
 // ---------- settings, kept in %APPDATA%\Rosin\desktop.json ----------
 const settingsFile = () => path.join(app.getPath("userData"), "desktop.json");
-let settings = { onTop: false, buddy: true, size: "Medium", appBounds: null, buddyPos: null,
+let settings = { onTop: false, buddy: true, mini: false, miniPos: null, size: "Medium", appBounds: null, buddyPos: null,
   stream: false, streamBg: "grove", streamSubs: true, streamBounds: null };
 function loadSettings() {
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), "utf8")) }; } catch {}
@@ -107,6 +121,39 @@ function buddyBounds() {
   const a = screen.getPrimaryDisplay().workArea;
   return { width: BUDDY[0], height: BUDDY[1], x: a.x + a.width - BUDDY[0] - 16, y: a.y + a.height - BUDDY[1] - 8 };
 }
+/** The small orb's middle: where it was last, else where full-size Rosin's middle is. */
+function miniCenter() {
+  const p = settings.miniPos;
+  if (p && onScreen({ x: p.x - MINI / 2, y: p.y - MINI / 2, width: MINI, height: MINI })) return p;
+  const b = buddyBounds();
+  return { x: b.x + BUDDY[0] / 2, y: b.y + BUDDY[1] - 80 - 75 };   // Rosin is 150 px, 80 px up from the bottom
+}
+let miniGrown = false, miniOrb = { x: 0, y: 0 };
+/** The orb's window, and where the orb sits in it: just the orb, or with room for words above it (below it near the top). */
+function miniLayout() {
+  const c = miniCenter();
+  if (!miniGrown) return { bounds: { x: Math.round(c.x - MINI / 2), y: Math.round(c.y - MINI / 2), width: MINI, height: MINI }, orb: { x: 0, y: 0 }, below: false };
+  const a = screen.getDisplayNearestPoint({ x: Math.round(c.x), y: Math.round(c.y) }).workArea;
+  const [w, h] = MINI_GROW;
+  const x = Math.round(Math.min(Math.max(c.x - w / 2, a.x), a.x + a.width - w));
+  const below = c.y + MINI / 2 - h < a.y;
+  const y = Math.round(below ? c.y - MINI / 2 : c.y + MINI / 2 - h);
+  return { bounds: { x, y, width: w, height: h }, orb: { x: Math.round(c.x - MINI / 2 - x), y: Math.round(c.y - MINI / 2 - y) }, below };
+}
+function placeBuddy() {
+  if (!buddy || buddy.isDestroyed()) return;
+  if (settings.mini) {
+    const L = miniLayout();
+    miniOrb = L.orb;
+    buddy.setBounds(L.bounds);
+    buddy.webContents.send("rosin-mini-layout", { mini: true, orb: L.orb, below: L.below, grown: miniGrown });
+  } else {
+    buddy.setBounds(buddyBounds());
+    buddy.webContents.send("rosin-mini-layout", { mini: false });
+  }
+  aimEye();
+}
+
 /** Where the app opens: where it was last, else next to just-Rosin's spot, always fully on the screen. */
 function appBounds() {
   const saved = settings.appBounds;
@@ -220,7 +267,9 @@ function aimEye() {
   if (!buddy || buddy.isDestroyed()) return;
   const b = buddy.getBounds(), a = screen.getDisplayMatching(b).workArea;
   // Rosin is 150 px square at the bottom middle of its window; the eye is a little right of and below its centre.
-  const ex = b.x + b.width / 2 + 0.0748 * 150, ey = b.y + b.height - 6 - 150 + 0.5736 * 150;
+  // The small orb: its middle.
+  const ex = settings.mini ? b.x + miniOrb.x + MINI / 2 : b.x + b.width / 2 + 0.0748 * 150;
+  const ey = settings.mini ? b.y + miniOrb.y + MINI / 2 : b.y + b.height - 6 - 150 + 0.5736 * 150;
   let x = (a.x + a.width / 2 - ex) / (a.width / 2), y = (a.y + a.height / 2 - ey) / (a.height / 2);
   const len = Math.hypot(x, y);
   if (len > 1) { x /= len; y /= len; }
@@ -289,7 +338,7 @@ function applyMode(focus) {
   if (hidden) { win.hide(); buddy.hide(); refreshTray(); return; }
   if (settings.buddy) {
     win.hide();
-    buddy.setBounds(buddyBounds());
+    placeBuddy();
     buddy.showInactive();
   } else {
     buddy.hide();
@@ -306,6 +355,16 @@ function openApp() {
   setBuddy(false);
   page(`(() => { const b = document.getElementById("say-text"); if (b) b.focus(); return true; })()`);
 }
+
+/** Minimizes just-Rosin to the small orb, or back to full size. now: also leave the app for it (tray, hotkey, orb menu). */
+function setMini(on, now = true) {
+  settings.mini = !!on; miniGrown = false; saveSettings();
+  if (now && on && (!settings.buddy || hidden)) { setBuddy(true, false); }
+  else applyMode(false);
+  if (win && !win.isDestroyed()) win.webContents.send("rosin-mini", settings.mini);   // the page's ⋯ switch follows
+  refreshTray();
+}
+const toggleMini = () => setMini(!settings.mini);
 
 const rosinShowing = () => !hidden && ((settings.buddy ? buddy : win)?.isVisible() || false);
 function showRosin(focus = true) { hidden = false; applyMode(focus); }
@@ -333,6 +392,7 @@ function refreshTray() {
     { label: rosinShowing() ? "Hide Rosin\tCtrl+Alt+R" : "Show Rosin\tCtrl+Alt+R", click: toggleRosin },
     { label: "Talk to Rosin\tCtrl+Alt+T", click: talk },
     { label: "Type to Rosin\tCtrl+Alt+Y", click: typeToRosin },
+    { label: "Minimize Rosin (small orb, still talks)\tCtrl+Alt+M", type: "checkbox", checked: !!settings.mini, click: (m) => setMini(m.checked) },
     { type: "separator" },
     { label: "Keep the app on top", type: "checkbox", checked: settings.onTop, click: (m) => {
         settings.onTop = m.checked; win.setAlwaysOnTop(m.checked, "floating"); saveSettings(); } },
@@ -365,8 +425,10 @@ ipcMain.on("rosin-desktop", (e, what) => {
   else if (what === "menu") buddyMenu();
   else if (what === "ready") greetSoon();
   else if (what === "stream") setStream(true);
+  else if (what === "mini-on") setMini(true, false);    // ⋯ → Settings → Screen: takes effect when the app closes
+  else if (what === "mini-off") setMini(false, false);
 });
-ipcMain.handle("rosin-desktop-state", (e) => (win && e.sender === win.webContents ? { onTop: settings.onTop, buddy: settings.buddy } : null));
+ipcMain.handle("rosin-desktop-state", (e) => (win && e.sender === win.webContents ? { onTop: settings.onTop, buddy: settings.buddy, mini: !!settings.mini } : null));
 
 // What Rosin is doing (face, words, talking), from the page to just-Rosin on the desktop.
 let lastState = {};
@@ -375,7 +437,7 @@ ipcMain.on("rosin-state", (e, s) => {
   lastState = {
     face: String(s.face || "normal").slice(0, 20), subs: String(s.subs || "").slice(-600),
     talking: !!s.talking, thinking: !!s.thinking, busy: !!s.busy, listening: !!s.listening, heard: !!s.heard,
-    music: cleanMusic(s.music), musicBarOff: !!settings.musicBarOff,
+    music: cleanMusic(s.music), musicBarOff: !!settings.musicBarOff, quiet: !!s.quiet,
   };
   if (buddy && !buddy.isDestroyed()) buddy.webContents.send("rosin-state", lastState);
 });
@@ -403,8 +465,10 @@ ipcMain.on("rosin-buddy-music", (e, cmd) => {
 // ---------- just Rosin: right-click ----------
 function buddyMenu() {
   Menu.buildFromTemplate([
+    ...(settings.mini ? [{ label: "Full size Rosin\tCtrl+Alt+M", click: () => setMini(false) }] : []),
     { label: "Open the app", click: openApp },
-    { label: "Talk to Rosin", click: talk },
+    { label: "Talk to Rosin\tCtrl+Alt+T", click: talk },
+    ...(settings.mini ? [] : [{ label: "Minimize Rosin (small orb, still talks)\tCtrl+Alt+M", click: () => setMini(true) }]),
     ...(lastState.music ? [{ label: settings.musicBarOff ? "Show the music controls" : "Hide the music controls", click: toggleMusicBar }] : []),
     { type: "separator" },
     { label: "Close Rosin (bring it back from the tray icon or Ctrl+Alt+R)", click: () => { hidden = true; applyMode(false); } },
@@ -416,14 +480,26 @@ function buddyMenu() {
 let dragFrom = null;
 ipcMain.on("rosin-buddy", (e, what) => {
   if (!buddy || e.sender !== buddy.webContents) return;
-  if (what === "ready") { buddy.webContents.send("rosin-state", { ...lastState, musicBarOff: !!settings.musicBarOff }); aimEye(); }
+  if (what === "ready") { buddy.webContents.send("rosin-state", { ...lastState, musicBarOff: !!settings.musicBarOff }); placeBuddy(); }
   // take the mouse only while it's over Rosin, so clicks everywhere else reach the desktop
   else if (what === "over") buddy.setIgnoreMouseEvents(false);
   else if (what === "out") buddy.setIgnoreMouseEvents(true, { forward: true });
   else if (what === "drag-start") dragFrom = buddy.getPosition();
-  else if (what === "drag-end") { dragFrom = null; const [x, y] = buddy.getPosition(); settings.buddyPos = { x, y }; saveSettings(); }
+  else if (what === "drag-end") {
+    dragFrom = null; const [x, y] = buddy.getPosition();
+    if (settings.mini) settings.miniPos = { x: x + miniOrb.x + MINI / 2, y: y + miniOrb.y + MINI / 2 };
+    else settings.buddyPos = { x, y };
+    saveSettings();
+  }
   else if (what === "open") openApp();
   else if (what === "menu") buddyMenu();
+  else if (what === "talk") talk();                 // a click on the small orb
+  else if (what === "full") setMini(false);
+  // The small orb shows Rosin's words (voice off): its window grows to fit them, the orb staying put.
+  else if ((what === "grow" || what === "shrink") && settings.mini && !dragFrom) {
+    const g = what === "grow";
+    if (g !== miniGrown) { miniGrown = g; placeBuddy(); }
+  }
 });
 ipcMain.on("rosin-buddy-drag", (e, dx, dy) => {
   if (!buddy || e.sender !== buddy.webContents || !dragFrom) return;
@@ -492,26 +568,56 @@ async function pickWindow() {
   });
 }
 
-// ---------- Fortnite: is it running? (rosin/rosin-fortnite.js keeps the chest count) ----------
+// ---------- Fortnite and Minecraft: is either running? (rosin/rosin-fortnite.js keeps the chest count, ----------
+// ---------- rosin/rosin-minecraft.js tells auto clips) ----------
 const { execFile } = require("child_process");
 const FORTNITE_RX = /^fortniteclient-win64-shipping(?:_eac_eos|_eac|_be)?\.exe$/i;
 const EPIC_RX = /^epicgameslauncher\.exe$/i;
-const game = { fortnite: false, epic: false, at: 0, keys: false };
+const BEDROCK_RX = /^minecraft\.windows\.exe$/i;                 // Bedrock Edition (Store / Xbox app, Preview too)
+const MC_LAUNCHER_RX = /^minecraft(?:launcher)?\.exe$/i;          // the Minecraft Launcher on its own
+const JAVA_RX = /^javaw?\.exe$/i;
+const JAVA_TITLE_RX = /minecraft|lunar client|badlion|feather client/i;
+const game = { fortnite: false, epic: false, minecraft: "", mcLauncher: false, at: 0, keys: false, clipKey: false, javaAt: 0, java: false };
+const csvNames = (out) => String(out).split(/\r?\n/).map((l) => (l.match(/^"([^"]+)"/) || [])[1] || "").filter(Boolean);
+// Java Edition runs as javaw.exe like any Java program, so the window title decides. Asked for at most every 10 s,
+// and only for javaw.exe / java.exe (the full list with titles is slow).
+function checkJava(done) {
+  if (Date.now() - game.javaAt < 10000) return done(game.java);
+  game.javaAt = Date.now();
+  execFile("tasklist", ["/V", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq javaw.exe"], { windowsHide: true, timeout: 8000, maxBuffer: 1024 * 1024 }, (err, out) => {
+    const titles = err ? [] : String(out).split(/\r?\n/).map((l) => (l.match(/"([^"]*)"\s*$/) || [])[1] || "");
+    const seen = titles.some((t) => JAVA_TITLE_RX.test(t));
+    if (seen) { game.java = true; return done(true); }
+    execFile("tasklist", ["/V", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq java.exe"], { windowsHide: true, timeout: 8000, maxBuffer: 1024 * 1024 }, (err2, out2) => {
+      const t2 = err2 ? [] : String(out2).split(/\r?\n/).map((l) => (l.match(/"([^"]*)"\s*$/) || [])[1] || "");
+      game.java = t2.some((t) => JAVA_TITLE_RX.test(t));
+      done(game.java);
+    });
+  });
+}
 function checkGame() {
   if (process.platform !== "win32") return;
   execFile("tasklist", ["/FO", "CSV", "/NH"], { windowsHide: true, timeout: 8000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => {
     if (err) return;
-    const names = String(out).split(/\r?\n/).map((l) => (l.match(/^"([^"]+)"/) || [])[1] || "").filter(Boolean);
+    const names = csvNames(out);
     const fortnite = names.some((n) => FORTNITE_RX.test(n)), epic = names.some((n) => EPIC_RX.test(n));
-    const changed = fortnite !== game.fortnite || epic !== game.epic;
-    game.fortnite = fortnite; game.epic = epic;
-    chestKeys(fortnite);
-    // The page hears it when it changes and every 20 seconds anyway, so the laptop knows the app is still there.
-    if (changed || Date.now() - game.at > 20000) { game.at = Date.now(); sendGame(); }
+    const bedrock = names.some((n) => BEDROCK_RX.test(n)), mcLauncher = names.some((n) => MC_LAUNCHER_RX.test(n));
+    const javaUp = names.some((n) => JAVA_RX.test(n));
+    const finish = (java) => {
+      const minecraft = bedrock ? "bedrock" : java ? "java" : "";
+      const changed = fortnite !== game.fortnite || epic !== game.epic || minecraft !== game.minecraft || mcLauncher !== game.mcLauncher;
+      game.fortnite = fortnite; game.epic = epic; game.minecraft = minecraft; game.mcLauncher = mcLauncher;
+      chestKeys(fortnite);
+      clipKey(!!minecraft);
+      // The page hears it when it changes and every 20 seconds anyway, so the laptop knows the app is still there.
+      if (changed || Date.now() - game.at > 20000) { game.at = Date.now(); sendGame(); }
+    };
+    if (!bedrock && javaUp) checkJava(finish);
+    else { if (!javaUp) game.java = false; finish(false); }
   });
 }
 function sendGame() {
-  if (win && !win.isDestroyed()) win.webContents.send("rosin-game", { fortnite: game.fortnite, epic: game.epic });
+  if (win && !win.isDestroyed()) win.webContents.send("rosin-game", { fortnite: game.fortnite, epic: game.epic, minecraft: game.minecraft, mcLauncher: game.mcLauncher });
 }
 // The chest hotkeys are only taken while Fortnite runs, so Ctrl+Alt+C, X and N work as usual in other apps.
 function chestKeys(on) {
@@ -522,6 +628,14 @@ function chestKeys(on) {
     if (on) { try { globalShortcut.register(k, () => { if (win && !win.isDestroyed()) win.webContents.send("rosin-chest", what); }); } catch {} }
     else { try { globalShortcut.unregister(k); } catch {} }
   }
+}
+// Ctrl+Alt+K clips the moment, only while Minecraft runs (it's free in every other app).
+function clipKey(on) {
+  if (on === game.clipKey) return;
+  game.clipKey = on;
+  const k = "CommandOrControl+Alt+K";
+  if (on) { try { globalShortcut.register(k, () => { if (win && !win.isDestroyed()) win.webContents.send("rosin-clip", "minecraft"); }); } catch {} }
+  else { try { globalShortcut.unregister(k); } catch {} }
 }
 
 app.on("second-instance", (_e, argv) => { if (!finishSpotify(argv)) openApp(); });   // opening Rosin again opens the app
@@ -566,6 +680,7 @@ app.whenReady().then(() => {
 
   globalShortcut.register("CommandOrControl+Alt+R", toggleRosin);
   globalShortcut.register("CommandOrControl+Alt+T", talk);
+  try { globalShortcut.register("CommandOrControl+Alt+M", toggleMini); } catch {}
   globalShortcut.register("CommandOrControl+Alt+Y", typeToRosin);
 
   checkGame();
@@ -602,6 +717,25 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
     const shownAgain = await barOn();
     console.log("ROSIN-BAR-CHECK", JSON.stringify({ hiddenStays, shownAgain }));
     if (!hiddenStays || !shownAgain) throw new Error("the music bar didn't stay hidden, or didn't come back");
+    // Minimized: the small orb, its ring while listening and talking, its words only with the voice off, then full size.
+    buddy.webContents.send("rosin-state", { face: "normal", music: null });
+    setMini(true); await wait(1500); await save(buddy, "1g-mini");
+    const miniBox = buddy.getBounds();
+    buddy.webContents.send("rosin-state", { face: "normal", listening: true, heard: true, subs: "what's in my inventory" });
+    await wait(1200); await save(buddy, "1h-mini-listening");
+    buddy.webContents.send("rosin-state", { face: "happy", talking: true, subs: "Three potions and a very sad sandwich." });
+    await wait(1200); await save(buddy, "1i-mini-talking-voice-on");
+    const noWords = buddy.getBounds().height === MINI;
+    buddy.webContents.send("rosin-state", { face: "happy", talking: true, quiet: true, subs: "Three potions and a very sad sandwich. With my voice off, my words show here." });
+    await wait(1500); await save(buddy, "1j-mini-words-voice-off");
+    const grown = buddy.getBounds();
+    buddy.webContents.send("rosin-state", { face: "normal", quiet: true }); await wait(2500);
+    const shrunk = buddy.getBounds();
+    const clickTalks = await buddy.webContents.executeJavaScript(`typeof window.__miniTalk === "function"`);
+    setMini(false); await wait(1200);
+    const full = buddy.getBounds();
+    console.log("ROSIN-MINI-CHECK", JSON.stringify({ miniBox, noWords, grown, shrunk, full, clickTalks }));
+    if (miniBox.width !== MINI || !noWords || grown.height <= MINI || shrunk.height !== MINI || full.width !== BUDDY[0]) throw new Error("the small orb didn't size right");
     openApp(); await wait(3000); await save(win, "2-app");
     win.setBounds({ ...win.getBounds(), width: MIN[0], height: MIN[1] }); await wait(1500); await save(win, "3-app-smallest");
     await page(`document.getElementById("btn-more") && document.getElementById("btn-more").click(); true`);

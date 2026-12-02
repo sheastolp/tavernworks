@@ -3,7 +3,7 @@
 // The app window is a normal, solid, resizable window with the full Rosin page and its controls. Closing or
 // minimising it, Esc, or the ▾ button goes back to just Rosin on the desktop (buddy.html), and this page keeps
 // running hidden: it does the thinking, the chatter and the talking, and tells the buddy what Rosin is doing.
-const { ipcRenderer, webFrame } = require("electron");
+const { ipcRenderer, webFrame, contextBridge } = require("electron");
 
 // Electron has no speech-to-text service behind the browser's recogniser (it always fails with "network"),
 // so take it away before the page looks. The page then records and asks the laptop's Whisper instead.
@@ -25,14 +25,29 @@ window.addEventListener("message", (e) => {
   ipcRenderer.send("rosin-desktop", "stream");
 });
 
-// Fortnite (main.js reads Windows' list of running programs) and the chest hotkeys, passed to the page
-// (rosin/rosin-fortnite.js) as window messages.
+// Fortnite and Minecraft (main.js reads Windows' list of running programs), the chest hotkeys and the Minecraft
+// clip hotkey, passed to the page (rosin/rosin-fortnite.js, rosin/rosin-minecraft.js) as window messages.
 ipcRenderer.on("rosin-game", (_e, g) => {
-  window.postMessage({ __rosinGame: true, game: { fortnite: !!g?.fortnite, epic: !!g?.epic } }, location.origin);
+  const minecraft = g?.minecraft === "bedrock" || g?.minecraft === "java" ? g.minecraft : "";
+  window.postMessage({ __rosinGame: true, game: { fortnite: !!g?.fortnite, epic: !!g?.epic, minecraft, mcLauncher: !!g?.mcLauncher } }, location.origin);
+});
+ipcRenderer.on("rosin-clip", (_e, what) => {
+  if (what === "minecraft") window.postMessage({ __rosinClip: "minecraft" }, location.origin);
 });
 ipcRenderer.on("rosin-chest", (_e, what) => {
   if (["add", "undo", "match"].includes(what)) window.postMessage({ __rosinChest: what }, location.origin);
 });
+
+// ⋯ → Settings → Screen → Minimize Rosin (rosin-web.js): just-Rosin as a small orb that still listens and talks.
+// The page reads it with RosinDesk.minimized() and hears "rosin-mini" when it changes (tray, Ctrl+Alt+M, the orb).
+let mini = false;
+const miniChanged = () => webFrame.executeJavaScript(`window.dispatchEvent(new Event("rosin-mini"))`).catch(() => {});
+contextBridge.exposeInMainWorld("RosinDesk", {
+  minimized: () => mini,
+  setMinimized: (on) => { mini = !!on; ipcRenderer.send("rosin-desktop", mini ? "mini-on" : "mini-off"); },
+});
+ipcRenderer.invoke("rosin-desktop-state").then((s) => { if (s && !!s.mini !== mini) { mini = !!s.mini; miniChanged(); } }).catch(() => {});
+ipcRenderer.on("rosin-mini", (_e, on) => { mini = !!on; miniChanged(); });
 
 // What Rosin is doing, posted by the page (below) and passed on to just-Rosin on the desktop.
 window.addEventListener("message", (e) => {
@@ -61,6 +76,7 @@ window.addEventListener("DOMContentLoaded", () => {
         busy: document.getElementById("send")?.dataset.stop === "true",
         listening: !!document.getElementById("mic")?.classList.contains("live"),
         music: (() => { try { return (window.RosinMusic && window.RosinMusic.now && window.RosinMusic.now()) || null; } catch { return null; } })(),
+        quiet: (() => { try { const B = window.RosinBrain; return !!B && (!B.settings.voiceOn || !!window.Rosin.MUTE); } catch (e) { return false; } })(),   // voice off: the small orb shows Rosin's words
       };
       const s = JSON.stringify(state);
       if (s !== last) { last = s; window.postMessage({ __rosinState: true, state }, location.origin); }

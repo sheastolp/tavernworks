@@ -342,23 +342,27 @@
   // The board's one solution by the variant's rules, or null when it has none or more than one (a misread, or the
   // variant isn't known) or takes too long. Only then is a cell's answer certain without a simple rule finding it.
   const solveCache = new Map();
+  let lastSolved = null;   // { variant, grid, sol }: the last board the search settled
   function solve(grid, variant) {
     const key = (variant || "classic") + "|" + grid.join("");
     if (solveCache.has(key)) return solveCache.get(key);
+    // The same board with more of its cells filled in has the same one solution: no need to search again.
+    if (lastSolved && lastSolved.variant === (variant || "classic") && lastSolved.grid.every((x, i) => !x || grid[i] === x) && grid.every((x, i) => !x || lastSolved.sol[i] === x)) return lastSolved.sol;
     const { units, peers } = geometry(variant);
     const val = grid.slice();
     let found = null, count = 0, steps = 0;
     const candOf = (i) => { let m = 0x3fe; for (const j of peers[i]) if (val[j]) m &= ~(1 << val[j]); return m; };
     const bits = (m) => { let n = 0; while (m) { m &= m - 1; n++; } return n; };
     (function go() {
-      if (count > 1 || ++steps > 200000) return;
+      if (count > 1 || ++steps > 1500000) return;
       let best = -1, bestM = 0, bestN = 10;
       for (let i = 0; i < 81; i++) if (!val[i]) { const m = candOf(i), n = bits(m); if (n < bestN) { best = i; bestM = m; bestN = n; if (n <= 1) break; } }
       if (best < 0) { count++; if (!found) found = val.slice(); return; }
       if (!bestN) return;
       for (let v = 1; v <= 9; v++) if (bestM & (1 << v)) { val[best] = v; go(); val[best] = 0; if (count > 1) return; }
     })();
-    const out = count === 1 && steps <= 200000 && units.every((u) => new Set(u.map((i) => found[i])).size === 9) ? found : null;
+    const out = count === 1 && steps <= 1500000 && units.every((u) => new Set(u.map((i) => found[i])).size === 9) ? found : null;
+    if (out) lastSolved = { variant: variant || "classic", grid: grid.slice(), sol: out };
     if (solveCache.size > 50) solveCache.clear();
     solveCache.set(key, out);
     return out;

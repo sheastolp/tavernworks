@@ -175,6 +175,7 @@
         busy: send?.dataset.stop === "true",
         listening: !!document.getElementById("mic")?.classList.contains("live"),
         music: (() => { try { return window.RosinMusic?.now?.() || null; } catch { return null; } })(),   // Spotify, for its buttons and glow
+        quiet: (() => { try { const B = window.RosinBrain; return !!B && (!B.settings.voiceOn || !!window.Rosin.MUTE); } catch { return false; } })(),   // voice off: the small orb shows Rosin's words
       };
       const s = JSON.stringify(state);
       if (s !== last) { last = s; N.state(s); }

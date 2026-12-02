@@ -208,6 +208,15 @@ off. `GET /api/clips/file?id=&shape=tall|wide|thumb&peek=` (with `&dl=1` to save
 The list is `clips.json` in the state folder, files in `clips/`; clips older than the keep time (14 days by default)
 go unless kept. `GATE_CLIPS_NICE=0` turns off the low priority, `GATE_FFPROBE` points at ffprobe.
 
+Minecraft (Bedrock and Java Edition; steps: tavernworks.dev/local-ai/#minecraft): `POST /api/clips/game { minecraft:
+"bedrock"|"java"|"", launcher, label }` is the Windows app saying whether Minecraft runs on that PC (it only reads Windows'
+list of running programs; nothing touches the game). Minecraft mode (`minecraft` in `list`, `settings` and `/api/sync`)
+is on while that report is under a minute old and names an edition, or OBS is live on a scene with "Minecraft" in its
+name, unless the `mc` setting says `on` or `off`. While it's on, every new clip carries `game` (the edition's name) and
+its title knows the game. The page marks Minecraft moments with reason `game` (his death screen seen in ⋯ → Watch, a wave
+of F/RIP/o7 from three viewers, held to the usual one a minute); the `game` setting switches those off. His Ctrl+Alt+K
+and the chip's Clip button are taps.
+
 ## Fortnite chest counter
 
 Fortnite (launched through the Epic Games launcher) and a treasure chest count. Steps: tavernworks.dev/local-ai/#fortnite.

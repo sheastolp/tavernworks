@@ -42,7 +42,7 @@ async function device(browser, { w, h, mob, ua, twitch, asks, seed = { "chat.mod
       return r.fulfill({ status: 200, contentType: "application/x-ndjson", headers: H, body: JSON.stringify({ message: { content: reply } }) + "\n" + JSON.stringify({ done: true, done_reason: "stop" }) + "\n" });
     }
     if (u.pathname.startsWith("/api/models") || u.pathname === "/api/voices") return r.fulfill({ status: 503, contentType: "application/json", headers: H, body: '{"error":"no"}' });
-    try { return r.fulfill({ response: await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 }) }); } catch { return r.abort(); }
+    try { return await r.fulfill({ response: await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 }) }); } catch { return r.abort().catch(() => {}); }
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   await twitch.attach(ctx);

@@ -29,6 +29,14 @@ import kotlin.math.abs
  * top antennae glow with the song (gold for liked songs), as in the main app. The bar stays while the song plays and
  * for 5 minutes after it's paused; holding Rosin down shows or hides it.
  *
+ * Minimized (⋯ → Settings → Screen, the notification, or dropping Rosin on the shrink mark beside the ✕ while dragging):
+ * Rosin is a small orb with a mic mark, out of the way of a game. Tap the orb to talk (tap again to send, as with
+ * 🎙 Talk); Rosin answers out loud as usual and the orb's ring shows it listening, thinking and talking. Its words
+ * show in a bubble only while Rosin's voice is off. Hold the orb for full size again; drag it, or drop it on the ✕.
+ * Android only lets Rosin hear with the app closed if Rosin's service was set up for the microphone while the app
+ * was on screen or from the notification; if it wasn't, the first tap opens a see-through screen for a blink to
+ * do that (MicArm), then Rosin listens.
+ *
  * It needs "Display over other apps", which the app asks for. It hides while the app itself is open.
  */
 class RosinOverlay(private val context: Context) {
@@ -39,6 +47,9 @@ class RosinOverlay(private val context: Context) {
         fun enabled(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", true)
         fun setEnabled(context: Context, on: Boolean) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
+        fun minimized(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("mini", false)
+        fun setMinimized(context: Context, on: Boolean) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("mini", on).apply()
     }
 
     private val wm = context.getSystemService(WindowManager::class.java)
@@ -46,13 +57,29 @@ class RosinOverlay(private val context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, context.resources.displayMetrics).toInt()
 
-    private val size = dp(128f)   // Rosin is 118 dp; the rest is room to turn in
+    private val fullSize = dp(128f)   // Rosin is 118 dp; the rest is room to turn in
+    private val miniSize = dp(64f)    // the small orb
+    private var mini = minimized(context)
+    private val size get() = if (mini) miniSize else fullSize
     private val rosin = RosinFace(context) { turned() }.apply {
         setFace("normal", R.drawable.rosin_normal)
         scaleType = ImageView.ScaleType.FIT_CENTER
         setPadding(dp(5f), dp(5f), dp(5f), dp(5f))
-        contentDescription = "Rosin. Tap to open the app."
     }
+    // Minimized: a dark ring behind Rosin (amber, green while listening, orange while talking) and a small mic mark.
+    private val ringBg = android.graphics.drawable.GradientDrawable().apply {
+        shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xE61C120C.toInt()); setStroke(dp(2.5f), 0x99FFBF3F.toInt())
+    }
+    private val ring = View(context).apply { background = ringBg; visibility = View.GONE }
+    private val micMark = ImageView(context).apply { setImageResource(R.drawable.mini_mic); visibility = View.GONE }
+    private val box = android.widget.FrameLayout(context).apply {
+        clipChildren = false
+        addView(ring, android.widget.FrameLayout.LayoutParams(-1, -1).apply { val m = dp(3f); setMargins(m, m, m, m) })
+        addView(rosin, android.widget.FrameLayout.LayoutParams(-1, -1))
+        addView(micMark, android.widget.FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.BOTTOM or Gravity.END))
+    }
+    private var ringPulse: ObjectAnimator? = null
+    private var ringState = ""
     private val bubbleText = TextView(context).apply {
         setBackgroundResource(R.drawable.bubble)
         setTextColor(0xFF2A1308.toInt())
@@ -119,11 +146,15 @@ class RosinOverlay(private val context: Context) {
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
     private val rosinLp = params(true, size, size)
-    // The ✕ at the bottom of the screen while Rosin is dragged: drop Rosin on it to close floating Rosin.
+    // The ✕ at the bottom of the screen while Rosin is dragged: drop Rosin on it to close floating Rosin. Beside it, while
+    // Rosin is full size, the shrink mark: drop Rosin there to minimize it to the small orb.
     private val closeSize = dp(64f)
     private val closeTarget = ImageView(context).apply { setImageResource(R.drawable.close_target); contentDescription = "Drop Rosin here to close it" }
     private val closeLp = params(false, closeSize, closeSize)
     private var closeShown = false
+    private val miniTarget = ImageView(context).apply { setImageResource(R.drawable.mini_target); contentDescription = "Drop Rosin here to minimize it" }
+    private val miniLp = params(false, closeSize, closeSize)
+    private var miniShown = false
     private val bubbleLp = params(false, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
     private val barLp = params(true, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
     private var rosinShown = false
@@ -133,12 +164,101 @@ class RosinOverlay(private val context: Context) {
     private val stateFn: (JSONObject) -> Unit = { render(it) }
 
     fun start() {
-        val dm = context.resources.displayMetrics
-        rosinLp.x = prefs.getInt("x", dm.widthPixels - size - dp(8f))
-        rosinLp.y = prefs.getInt("y", (dm.heightPixels * 0.55f).toInt())
-        clamp()
-        rosin.setOnTouchListener(Dragger())
+        loadSpot()
+        styleMode()
+        box.setOnTouchListener(Dragger())
         RosinHost.listen(stateFn)
+    }
+
+    /** Where Rosin floats: kept as Rosin's middle, so the full-size Rosin and the small orb sit in the same spot. */
+    private fun loadSpot() {
+        val dm = context.resources.displayMetrics
+        val cx = if (prefs.contains("cx")) prefs.getInt("cx", 0) else prefs.getInt("x", dm.widthPixels - fullSize - dp(8f)) + fullSize / 2
+        val cy = if (prefs.contains("cy")) prefs.getInt("cy", 0) else prefs.getInt("y", (dm.heightPixels * 0.55f).toInt()) + fullSize / 2
+        rosinLp.width = size; rosinLp.height = size
+        rosinLp.x = cx - size / 2; rosinLp.y = cy - size / 2
+        clamp()
+    }
+    private fun saveSpot() {
+        prefs.edit().putInt("cx", rosinLp.x + size / 2).putInt("cy", rosinLp.y + size / 2)
+            .putInt("x", rosinLp.x + size / 2 - fullSize / 2).putInt("y", rosinLp.y + size / 2 - fullSize / 2).apply()
+    }
+
+    /** The full-size Rosin or the small orb: sizes, the ring, the mic mark and what TalkBack says. */
+    private fun styleMode() {
+        val pad = if (mini) dp(7f) else dp(5f)
+        rosin.setPadding(pad, pad, pad, pad)
+        ring.visibility = if (mini) View.VISIBLE else View.GONE
+        micMark.visibility = if (mini) View.VISIBLE else View.GONE
+        box.contentDescription = if (mini) "Rosin, minimized. Tap to talk, hold for full size." else "Rosin. Tap to open the app."
+        if (!mini) { ringPulse?.cancel(); ringPulse = null; ring.scaleX = 1f; ring.scaleY = 1f; ringState = "" }
+        // The small orb holds still (its window is just the orb, so a bob would cut off its edge and mic mark).
+        if (mini) { bob?.pause(); box.translationY = 0f } else bob?.resume()
+    }
+
+    /** Minimizes Rosin to the small orb, or brings it back to full size, in the same spot. */
+    fun setMini(on: Boolean) {
+        setMinimized(context, on)
+        if (on == mini) { render(RosinHost.state); return }
+        val cx = rosinLp.x + size / 2; val cy = rosinLp.y + size / 2
+        mini = on
+        rosinLp.width = size; rosinLp.height = size
+        rosinLp.x = cx - size / 2; rosinLp.y = cy - size / 2
+        clamp(); styleMode()
+        if (rosinShown) try { wm.updateViewLayout(box, rosinLp) } catch (_: Exception) {}
+        saveSpot()
+        if (mini) { hideBar(); hideBubble() }
+        render(RosinHost.state)
+        if (rosinShown) aim()
+        RosinHost.js("window.dispatchEvent(new Event('rosin-mini'))")   // the page's ⋯ switch follows
+        RosinService.start(context)   // the notification's buttons follow
+    }
+
+    /** The settings switch, the notification or the page changed it: follow. */
+    fun followMini() { val m = minimized(context); if (m != mini) setMini(m) }
+
+    /** The orb's ring shows what Rosin is doing: listening (green, pulsing), thinking (amber), talking (orange). */
+    private fun ring(s: JSONObject) {
+        if (!mini) return
+        val st = when {
+            s.optBoolean("listening") || s.optBoolean("heard") -> "listen"
+            s.optBoolean("thinking") -> "think"
+            s.optBoolean("talking") || s.optBoolean("busy") -> "talk"
+            else -> "idle"
+        }
+        if (st == ringState) return
+        ringState = st
+        ringBg.setStroke(dp(if (st == "idle") 2.5f else 3.5f), when (st) {
+            "listen" -> 0xFF6FE3A0.toInt(); "think" -> 0xFFFFBF3F.toInt(); "talk" -> 0xFFFF8A3D.toInt(); else -> 0x99FFBF3F.toInt()
+        })
+        ringPulse?.cancel(); ringPulse = null; ring.scaleX = 1f; ring.scaleY = 1f
+        if (st == "listen" || st == "talk") {
+            ringPulse = ObjectAnimator.ofPropertyValuesHolder(ring,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.08f),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.08f)).apply {
+                duration = if (st == "listen") 700 else 450; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start()
+            }
+        }
+    }
+
+    /** A tap on the small orb: start listening, or send what was heard (the page's 🎙 Talk does the rest). */
+    private fun talk() {
+        if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            android.widget.Toast.makeText(context, "Open Rosin and tap Talk once to let it use the microphone.", android.widget.Toast.LENGTH_LONG).show()
+            context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            return
+        }
+        if (!RosinService.micArmed) {
+            // Android lets Rosin's service use the mic only if it was set up while Rosin was on screen: a see-through
+            // screen does that for a blink, then Rosin listens (MicArm).
+            try {
+                context.startActivity(Intent(context, MicArm::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+                return
+            } catch (_: Exception) {}
+        }
+        RosinHost.js("window.RosinBrain && window.RosinBrain.micStart()")
     }
 
     fun stop() {
@@ -146,21 +266,22 @@ class RosinOverlay(private val context: Context) {
         hideClose()
         main.removeCallbacksAndMessages(null)
         hideBubble(); hideBar()
-        if (rosinShown) { try { wm.removeView(rosin) } catch (_: Exception) {}; rosinShown = false }
-        bob?.cancel(); bob = null
+        if (rosinShown) { try { wm.removeView(box) } catch (_: Exception) {}; rosinShown = false }
+        bob?.cancel(); bob = null; ringPulse?.cancel(); ringPulse = null
     }
 
     /** Re-checks whether Rosin should be on screen (permission, the on/off switch, the app being open). */
-    fun refresh() = render(RosinHost.state)
+    fun refresh() { if (minimized(context) != mini) followMini() else render(RosinHost.state) }
 
     private fun render(s: JSONObject) {
         val show = allowed(context) && enabled(context) && !RosinHost.appOnScreen
-        if (!show) { hideBubble(); hideBar(); if (rosinShown) { try { wm.removeView(rosin) } catch (_: Exception) {}; rosinShown = false; bob?.cancel() }; return }
+        if (!show) { hideBubble(); hideBar(); if (rosinShown) { try { wm.removeView(box) } catch (_: Exception) {}; rosinShown = false; bob?.cancel() }; return }
         if (!rosinShown) {
-            try { wm.addView(rosin, rosinLp); rosinShown = true } catch (_: Exception) { return }
+            try { wm.addView(box, rosinLp); rosinShown = true } catch (_: Exception) { return }
             aim()
-            bob = ObjectAnimator.ofFloat(rosin, View.TRANSLATION_Y, -dp(3f).toFloat(), dp(3f).toFloat()).apply {
+            bob = ObjectAnimator.ofFloat(box, View.TRANSLATION_Y, -dp(3f).toFloat(), dp(3f).toFloat()).apply {
                 duration = 3000; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start()
+                if (mini) { pause(); box.translationY = 0f }
             }
         }
         val thinking = s.optBoolean("thinking")
@@ -168,11 +289,14 @@ class RosinOverlay(private val context: Context) {
         rosin.setFace(f, face(f))
 
         showMusic(s.optJSONObject("music"))
+        ring(s)
 
         val talking = s.optBoolean("talking") || s.optBoolean("busy")
         val heard = s.optBoolean("listening") || s.optBoolean("heard")
         val words = s.optString("subs", "").replace(Regex("\\s+"), " ").trim()
-        if (talking && !thinking && !heard && words.isNotEmpty()) {
+        // The small orb shows Rosin's words only while its voice is off; with the voice on, you hear them instead.
+        val wordsShow = !mini || s.optBoolean("quiet")
+        if (wordsShow && talking && !thinking && !heard && words.isNotEmpty()) {
             main.removeCallbacksAndMessages(HIDE)
             if (words != lastWords || !bubbleShown) { lastWords = words; bubbleText.text = tailOf(words, 220); showBubble() }
         } else if (bubbleShown) {
@@ -201,10 +325,10 @@ class RosinOverlay(private val context: Context) {
         bLike.visibility = if (m.optBoolean("canLike", true)) View.VISIBLE else View.GONE
         barBg.setStroke(dp(1.5f), ((color ?: 0xFFBF3F) and 0xFFFFFF) or 0x88000000.toInt())
         val recent = playing || android.os.SystemClock.uptimeMillis() - pausedAt < PAUSED_SHOW_MS
-        if (!barOff && (barForced || recent)) showBar() else hideBar()
+        if (!mini && !barOff && (barForced || recent)) showBar() else hideBar()   // the small orb never shows the bar
         // Paused: check back once the 5 minutes are up, in case nothing else changes by then.
         main.removeCallbacksAndMessages(BAR_TIMEOUT)
-        if (!playing && !barOff && !barForced && recent)
+        if (!mini && !playing && !barOff && !barForced && recent)
             main.postAtTime({ render(RosinHost.state) }, BAR_TIMEOUT, pausedAt + PAUSED_SHOW_MS + 100)
     }
     private val BAR_TIMEOUT = Any()
@@ -342,7 +466,7 @@ class RosinOverlay(private val context: Context) {
     /** Rosin's eye turns toward the middle of the screen from wherever Rosin floats. */
     private fun aim() {
         val (w, h) = screen()
-        val pad = dp(5f); val img = size - 2 * pad
+        val pad = rosin.paddingLeft; val img = size - 2 * pad
         val ex = rosinLp.x + pad + img * RosinFace.EYE_X
         val ey = rosinLp.y + pad + img * RosinFace.EYE_Y
         var vx = (w / 2f - ex) / (w / 2f)
@@ -356,7 +480,7 @@ class RosinOverlay(private val context: Context) {
     private fun turned() {
         if (!rosinShown) return
         clamp()
-        try { wm.updateViewLayout(rosin, rosinLp) } catch (_: Exception) {}
+        try { wm.updateViewLayout(box, rosinLp) } catch (_: Exception) {}
         if (barShown) { measureBar(); placeBar() }
         placeBubble(); aim()
     }
@@ -369,12 +493,27 @@ class RosinOverlay(private val context: Context) {
         closeTarget.scaleX = 1f; closeTarget.scaleY = 1f; closeTarget.alpha = 0f
         try { wm.addView(closeTarget, closeLp); closeShown = true } catch (_: Exception) { return }
         closeTarget.animate().alpha(1f).setDuration(150).start()
+        if (!mini && !miniShown) {
+            miniLp.x = closeLp.x - closeSize * 2; miniLp.y = closeLp.y
+            miniTarget.scaleX = 1f; miniTarget.scaleY = 1f; miniTarget.alpha = 0f
+            try { wm.addView(miniTarget, miniLp); miniShown = true } catch (_: Exception) {}
+            if (miniShown) miniTarget.animate().alpha(1f).setDuration(150).start()
+        }
     }
 
     private fun hideClose() {
+        if (miniShown) { miniShown = false; try { wm.removeView(miniTarget) } catch (_: Exception) {} }
         if (!closeShown) return
         closeShown = false
         try { wm.removeView(closeTarget) } catch (_: Exception) {}
+    }
+
+    /** Whether Rosin's middle is over the shrink mark (and nearer it than the ✕). */
+    private fun overMini(): Boolean {
+        if (!miniShown) return false
+        val d = kotlin.math.hypot(rosinLp.x + size / 2f - (miniLp.x + closeSize / 2f), rosinLp.y + size / 2f - (miniLp.y + closeSize / 2f))
+        val dc = kotlin.math.hypot(rosinLp.x + size / 2f - (closeLp.x + closeSize / 2f), rosinLp.y + size / 2f - (closeLp.y + closeSize / 2f))
+        return d < closeSize * 1.1f && d < dc
     }
 
     /** Whether Rosin's middle is over the ✕ (with some room, since a finger covers it). */
@@ -382,12 +521,13 @@ class RosinOverlay(private val context: Context) {
         if (!closeShown) return false
         val cx = rosinLp.x + size / 2f - (closeLp.x + closeSize / 2f)
         val cy = rosinLp.y + size / 2f - (closeLp.y + closeSize / 2f)
-        return kotlin.math.hypot(cx, cy) < closeSize * 1.1f
+        return kotlin.math.hypot(cx, cy) < closeSize * 1.1f && !overMini()
     }
 
     private fun markClose(over: Boolean) {
         val s = if (over) 1.25f else 1f
         if (closeTarget.scaleX != s) closeTarget.animate().scaleX(s).scaleY(s).setDuration(120).start()
+        if (miniShown) { val m = if (overMini()) 1.25f else 1f; if (miniTarget.scaleX != m) miniTarget.animate().scaleX(m).scaleY(m).setDuration(120).start() }
     }
 
     /** Dropped on the ✕: floating Rosin goes away until it's switched back on (notification or the app's ⋯ menu). */
@@ -395,10 +535,7 @@ class RosinOverlay(private val context: Context) {
         setEnabled(context, false)
         render(RosinHost.state)
         // Next time it's switched on, Rosin comes back where it was before the drag, not on the ✕.
-        val dm = context.resources.displayMetrics
-        rosinLp.x = prefs.getInt("x", dm.widthPixels - size - dp(8f))
-        rosinLp.y = prefs.getInt("y", (dm.heightPixels * 0.55f).toInt())
-        clamp()
+        loadSpot()
         RosinService.start(context)   // the notification's button now says "Show on screen"
         android.widget.Toast.makeText(context, "Rosin's closed. Bring it back from Rosin's notification.",
             android.widget.Toast.LENGTH_LONG).show()
@@ -414,13 +551,14 @@ class RosinOverlay(private val context: Context) {
         else -> R.drawable.rosin_normal
     }
 
-    /** Tap opens the app; drag moves Rosin (and remembers where). */
+    /** Tap opens the app (on the small orb: talks); drag moves Rosin (and remembers where). Holding Rosin shows or
+     *  hides the music bar; holding the small orb brings Rosin back to full size. */
     private inner class Dragger : View.OnTouchListener {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f; private var downY = 0f; private var startX = 0; private var startY = 0; private var dragging = false
         private var held = false
         private val hold = Runnable {
-            if (!dragging) { held = true; rosin.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); toggleBar() }
+            if (!dragging) { held = true; rosin.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); if (mini) setMini(false) else toggleBar() }
         }
         override fun onTouch(v: View, e: MotionEvent): Boolean {
             when (e.actionMasked) {
@@ -428,13 +566,13 @@ class RosinOverlay(private val context: Context) {
                     downX = e.rawX; downY = e.rawY; startX = rosinLp.x; startY = rosinLp.y; dragging = false; held = false
                     main.postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
                 }
-                MotionEvent.ACTION_CANCEL -> { main.removeCallbacks(hold); if (dragging) { hideClose(); prefs.edit().putInt("x", rosinLp.x).putInt("y", rosinLp.y).apply() } }
+                MotionEvent.ACTION_CANCEL -> { main.removeCallbacks(hold); if (dragging) { hideClose(); saveSpot() } }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
                     if (!dragging && !held && (abs(dx) > slop || abs(dy) > slop)) { dragging = true; main.removeCallbacks(hold); showClose() }
                     if (dragging) {
                         rosinLp.x = startX + dx.toInt(); rosinLp.y = startY + dy.toInt(); clamp()
-                        try { wm.updateViewLayout(rosin, rosinLp) } catch (_: Exception) {}
+                        try { wm.updateViewLayout(box, rosinLp) } catch (_: Exception) {}
                         placeBar(); placeBubble(); aim()
                         markClose(overClose())
                     }
@@ -443,11 +581,14 @@ class RosinOverlay(private val context: Context) {
                     main.removeCallbacks(hold)
                     if (held) return true   // held down: the music bar was shown or hidden, nothing else
                     if (dragging) {
-                        val close = overClose()
+                        val close = overClose(); val shrink = overMini()
+                        if (shrink) { rosinLp.x = startX; rosinLp.y = startY; try { wm.updateViewLayout(box, rosinLp) } catch (_: Exception) {} }
                         hideClose()
                         if (close) { closeFloating(); return true }
-                        prefs.edit().putInt("x", rosinLp.x).putInt("y", rosinLp.y).apply()
+                        if (shrink) { setMini(true); return true }   // back where it was, as the small orb
+                        saveSpot()
                     }
+                    else if (mini) { v.performClick(); talk() }
                     else {
                         v.performClick()
                         context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN)

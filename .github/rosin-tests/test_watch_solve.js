@@ -23,6 +23,19 @@ for (const variant of ["classic", "diagonal", "windoku", "centerdot", "asterisk"
   }
   ok(!stuck && !wrong && !grid.some((v) => !v), `${variant} level ${lv}: Rosin plays it to the end, every move right`, { stuck, wrong });
 }
+// A sparse diagonal board (18 clues) that once ran past the search's budget, so Rosin stopped guessing (Dec 1 CI).
+{
+  const grid = "000800000000000009040203010810000000050000030000000068070301080500000000000006000".split("").map(Number), sol = "162859374735614829948273516816937452257468931493125768679341285581792643324586197".split("").map(Number);
+  let wrong = null, stuck = false;
+  while (grid.some((v) => !v)) {
+    const moves = RD.sureMoves(grid, [], "diagonal");
+    if (!moves.length) { stuck = true; break; }
+    const m = moves[Math.floor(Math.random() * moves.length)];
+    if (m.value !== sol[m.cell]) { wrong = m; break; }
+    grid[m.cell] = m.value;
+  }
+  ok(!stuck && !wrong, "a very sparse diagonal board: Rosin still plays it to the end", { stuck, wrong });
+}
 ok(stalledBefore > 0, "hard boards do stall the simple rules (what stopped Rosin before)");
 // A board with many answers: nothing to play.
 const thin = Array(81).fill(0); thin[0] = 1; thin[10] = 2;
