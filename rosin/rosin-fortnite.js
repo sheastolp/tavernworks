@@ -238,7 +238,7 @@
   const recent = () => { const last = c?.log?.length ? c.log[c.log.length - 1].at : 0; return !!last && (c.stream || 0) > 0 && Date.now() - last < RECENT; };
   let shownSig = "";
   function draw() {
-    const on = !!c?.on, show = on || recent();
+    const on = !!c?.on, show = on || (c?.mode !== "off" && recent());   // switched Off: it all goes
     chipWrap.hidden = !show;
     chipAdd.hidden = chipClip.hidden = !on;
     menuBtn.hidden = !show || !isSheamus();
@@ -276,7 +276,7 @@
   }
   // What the Windows app shows beside Rosin on the desktop (apps/rosin-desktop/preload.js reads it).
   function chestsNow() {
-    if (!c || !(c.on || recent())) return null;
+    if (!c || !(c.on || (c.mode !== "off" && recent()))) return null;
     return { on: !!c.on, match: c.match || 0, stream: c.stream || 0, best: c.best || 0 };
   }
   const HOW = { tap: "a tap", voice: "voice", hotkey: "the hotkey", chat: "Twitch chat" };
