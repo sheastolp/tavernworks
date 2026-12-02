@@ -137,8 +137,8 @@ NOV=$(WIN); MINIW=$(ROSINW)
 echo "---- after dropping Rosin on the shrink mark: $NOV floating window(s), Rosin ${MINIW:-unknown} px wide (expect 1, about $(( 64 * D / 160 )))"
 [ "$NOV" -ge 1 ] || { echo "!!!! Rosin went away instead of minimizing"; finish 1; }
 if [ -n "$MINIW" ] && [ "$MINIW" -gt $(( 80 * D / 160 )) ]; then echo "!!!! Rosin didn't shrink to the small orb"; finish 1; fi
-echo "---- the notification's buttons while minimized (expect Full size):"
-a shell dumpsys notification --noredact | tr -d '\r' | grep -A60 "pkg=$PKG" | grep -oE "(Full size|Minimize|Hide from screen|Show on screen|Switch off)" | sort -u
+echo "---- the notification's buttons while minimized (expect Maximize):"
+a shell dumpsys notification --noredact | tr -d '\r' | grep -A60 "pkg=$PKG" | grep -oE "(Maximize|Minimize|Hide from screen|Show on screen|Switch off)" | sort -u
 a shell am start -n $PKG/.MainActivity --es rosin.test_music "'Song While Small'"
 sleep 3
 a shell input keyevent KEYCODE_HOME
@@ -150,6 +150,7 @@ sleep 3
 alive || { echo "!!!! the emulator stopped answering after a tap on the small orb"; finish 1; }
 a shell pidof $PKG >/dev/null || { echo "!!!! Rosin stopped after a tap on the small orb"; finish 1; }
 shot 5d-mini-tapped $X $Y
+echo "---- the small orb's taps so far:"; grep "RosinMini" logcat.txt | tail -6
 echo "---- after tapping the small orb (expect no Rosin app screen; the orb listens):"
 a shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -3
 a shell dumpsys activity services $PKG | grep -E "isForeground|foregroundServiceType|types=" | head -4
@@ -175,6 +176,7 @@ sleep 3
 a shell "input tap $X $Y & input tap $X $Y; wait"
 sleep 3
 shot 5g-after-double-tap $X $Y
+echo "---- the small orb's taps:"; grep "RosinMini" logcat.txt | tail -12
 BACKW=$(ROSINW); echo "---- after double-tapping the small orb: Rosin ${BACKW:-unknown} px wide (expect ${FULLW:-full size})"
 if [ -n "$BACKW" ] && [ -n "$FULLW" ] && [ "$BACKW" -lt "$FULLW" ]; then echo "!!!! double-tapping the small orb didn't bring full-size Rosin back"; finish 1; fi
 sleep 2
