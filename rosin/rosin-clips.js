@@ -169,10 +169,12 @@
     if (setOpen && s) out.push(settingsBox(s));
     return out;
   }
+  // A settings change can turn Minecraft mode or the game on or off: tell the chips now, not at the next check.
+  const shareGame = (j) => { if (j && (j.minecraft || j.playing)) window.dispatchEvent(new CustomEvent("rosin-game-state", { detail: { minecraft: j.minecraft || undefined, playing: j.playing || undefined } })); };
   function settingsBox(s) {
     const box = el("div", "cl-set");
     const put = async (patch) => {
-      try { const j = await call("settings", patch); st.settings = j.settings; } catch (e) { R.status(e.message, true); }
+      try { const j = await call("settings", patch); st.settings = j.settings; shareGame(j); } catch (e) { R.status(e.message, true); }
       draw();
     };
     const tick = (label, k) => { const [w, i] = H.check(label); i.checked = !!s[k]; i.addEventListener("change", () => put({ [k]: i.checked })); return w; };
@@ -196,7 +198,7 @@
     const mcSel = el("select"); mcSel.setAttribute("aria-label", "Minecraft mode");
     for (const [v, t] of [["auto", "Auto: when Minecraft or a Minecraft scene is on"], ["on", "On"], ["off", "Off"]]) { const o = el("option", "", t); o.value = v; o.selected = (s.mc || "auto") === v; mcSel.append(o); }
     mcSel.addEventListener("change", async () => {
-      try { const j = await call("settings", { mc: mcSel.value }); st.settings = j.settings; if (j.minecraft) window.dispatchEvent(new CustomEvent("rosin-sync-state", { detail: { minecraft: j.minecraft } })); }
+      try { const j = await call("settings", { mc: mcSel.value }); st.settings = j.settings; shareGame(j); }
       catch (e) { R.status(e.message, true); }
       draw();
     });

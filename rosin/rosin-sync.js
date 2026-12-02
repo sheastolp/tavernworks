@@ -82,7 +82,8 @@
       if (Object.keys(seed).length) { for (const [k, v] of Object.entries(seed)) queue.set(k, v); push(); }
     }
     siteCheck(snap.site);
-    window.dispatchEvent(new CustomEvent("rosin-sync-state", { detail: { persist: sync.persist, spotify: snap.spotify || {}, twitch: snap.twitch || {}, discord: snap.discord || null, stage: snap.stage || null, chests: snap.chests || null } }));
+    window.dispatchEvent(new CustomEvent("rosin-sync-state", { detail: { persist: sync.persist, spotify: snap.spotify || {}, twitch: snap.twitch || {}, discord: snap.discord || null, stage: snap.stage || null, chests: snap.chests || null,
+      minecraft: snap.minecraft || null, playing: snap.playing || null } }));
     drawTwitch();
   }
   let pulling = false, first = true;

@@ -152,6 +152,7 @@ const folderNote = (p) => p.evaluate(() => document.querySelector("#clips .cl-fo
       ok(c && c.game === "Dying Light", `${s.name}: labelled Dying Light`, c);
       const k0 = (await reasons(/Ctrl\+Alt\+K/)).length;
       await fromApp(p, { __rosinClip: "game" });
+      const tapAt = Date.now();
       ok(await until(async () => (await reasons(/Ctrl\+Alt\+K/)).length === k0 + 1), `${s.name}: Ctrl+Alt+K clips it`, await clips());
       ok(await until(async () => /lip/.test(await p.evaluate(() => document.getElementById("status")?.textContent || ""))), `${s.name}: and says so`);
 
@@ -203,7 +204,8 @@ const folderNote = (p) => p.evaluate(() => document.querySelector("#clips .cl-fo
 
       if (chat) {
         ok(await until(() => p.evaluate(() => window.RosinBrain._hooks.twitchStatus().state === "watching")), `${s.name}: watching the fake chat`);
-        await wait(Math.max(0, lastMoment + 31000 - Date.now()));   // the laptop makes one auto clip a minute
+        // The laptop makes one automatic clip a minute, and joins moments within 45 s into one clip: wait past both.
+        await wait(Math.max(0, Math.max(lastMoment, tapAt) + 31000 - Date.now()));
         if (first) {
           const r0 = (await reasons(/chat said RIP/)).length;
           chat.say("viewerann", "RIP"); chat.say("viewerbo", "F");
@@ -233,14 +235,14 @@ const folderNote = (p) => p.evaluate(() => document.querySelector("#clips .cl-fo
         await fromApp(p, appGame({ name: "Minecraft Bedrock Edition", store: "", exe: "Minecraft.Windows.exe" }, "bedrock"));
         ok(await until(() => shown(p, ".mc-chip")), "Windows app: Minecraft running: the Minecraft chip shows");
         ok(await until(async () => !(await chipShown(p))), "Windows app: and the game chip doesn't");
-        ok((await playing()).source === "minecraft", "Windows app: the laptop says it's Minecraft");
+        ok(await until(async () => (await playing()).source === "minecraft"), "Windows app: the laptop says it's Minecraft");
         await fromApp(p, appGame(DL));
       }
 
       // The game closes.
       await fromApp(p, appGame(null));
       ok(await until(async () => !(await chipShown(p))), `${s.name}: the game closes: the chip goes`);
-      ok((await playing()).on === false, `${s.name}: and the laptop says nothing's playing`, await playing());
+      ok(await until(async () => (await playing()).on === false), `${s.name}: and the laptop says nothing's playing`, await playing());
       ok(!p.errors.length, `${s.name}: no page errors`, p.errors);
       await ctx.close();
       first = false;

@@ -45,6 +45,7 @@
     draw();
   }
   window.addEventListener("rosin-sync-state", (e) => got(e.detail?.playing));
+  window.addEventListener("rosin-game-state", (e) => got(e.detail?.playing));   // a Clips settings change, right away
   async function load() { try { got((await call("list")).playing); } catch {} }
 
   // ---------- the Windows app: the game running, and Ctrl+Alt+K ----------
