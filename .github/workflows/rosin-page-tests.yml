@@ -80,6 +80,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_host_page.js
+      - name: Rosin talks to Sheamus unless in the host seat
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_seat_page.js
       - name: Song changes have no time holds
         if: always()
         working-directory: .github/rosin-tests
