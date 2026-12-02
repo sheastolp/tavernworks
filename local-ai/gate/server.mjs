@@ -1938,7 +1938,7 @@ function twitchShared() {
 function syncSnapshot() {
   return { rev: sync.rev, persist: persists(), values: sync.values, site: sync.site, twitch: twitchShared(),
     spotify: links.spotify ? { linked: true, clientId: links.spotify.clientId, by: links.spotify.by || "", at: links.spotify.at || 0 } : { linked: false },
-    discord: discordShared(), stage: stageShared(), chests: chestShared() };
+    discord: discordShared(), stage: stageShared(), chests: chestShared(), minecraft: mcShared() };
 }
 const cleanKey = (k) => String(k || "").slice(0, 40);
 function syncValue(v) {
@@ -3891,8 +3891,13 @@ function ytFile(req, url, res, origin) {
 // and "To YouTube" only puts one on the YouTube list, where it still needs his tap. Old clips go after two weeks
 // unless kept. Instagram has no upload API for personal accounts, so posting there is his, from the phone's share sheet.
 //   POST /api/clips/list                 the clips, the settings, and what the laptop has (ffmpeg, yt-dlp, Twitch)
-//   POST /api/clips/mark { reason, by, note, at }   mark a moment (reason: command, event, rosin, tap)
-//   POST /api/clips/settings { on, busy, command, events, rosin, before, after, say, keepDays }
+//   POST /api/clips/mark { reason, by, note, at }   mark a moment (reason: command, event, rosin, game, tap)
+//   POST /api/clips/settings { on, busy, command, events, rosin, game, mc, before, after, say, keepDays }
+//   POST /api/clips/game { minecraft, launcher, label }   the Windows app: is Minecraft running (bedrock, java or "")
+// Minecraft (Bedrock or Java Edition): while he plays, every clip says so (the title and caption know the game), and
+// the page marks Minecraft moments (reason "game"): his death screen seen in ⋯ → Watch, a wave of F / RIP in chat,
+// and Ctrl+Alt+K on the Windows app. Minecraft mode ("mc") is auto (the Windows app sees it running, or OBS's live
+// scene says Minecraft), on or off. Nothing reads or touches the game itself.
 //   POST /api/clips/edit { id, title, caption }   POST /api/clips/keep { id, keep }   POST /api/clips/drop { id }
 //   POST /api/clips/retry { id }          try a failed one again
 //   POST /api/clips/youtube { id, shape } put the tall or wide cut on the YouTube list (still waits for his tap there)
@@ -3900,9 +3905,9 @@ function ytFile(req, url, res, origin) {
 const CLIP_FILE = STATE_DIR && join(STATE_DIR, "clips.json");
 const CLIP_DIR = join(STATE_DIR || tmpdir(), "clips");
 const CLIP_MAX = 60;
-const CLIP_REASONS = ["busy", "command", "event", "rosin", "tap"];
-const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, before: 30, after: 15, say: true, keepDays: 14 };
-const ac = { items: [], settings: { ...CLIP_DEFAULTS }, making: false, vods: null, vodsAt: 0, lastSay: 0 };
+const CLIP_REASONS = ["busy", "command", "event", "rosin", "game", "tap"];
+const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, game: true, mc: "auto", before: 30, after: 15, say: true, keepDays: 14 };
+const ac = { items: [], settings: { ...CLIP_DEFAULTS }, making: false, vods: null, vodsAt: 0, lastSay: 0, game: null };
 try {
   if (CLIP_FILE && existsSync(CLIP_FILE)) {
     const j = JSON.parse(readFileSync(CLIP_FILE, "utf8"));
@@ -3921,7 +3926,8 @@ const clipsChanged = () => { saveClips(); bump(); };
 for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => { if (clipSaveTimer) clipSaveNow(); process.exit(0); });
 function clipSettingsFrom(b, base) {
   const s = { ...base };
-  for (const k of ["on", "busy", "command", "events", "rosin", "say"]) if (typeof b[k] === "boolean") s[k] = b[k];
+  for (const k of ["on", "busy", "command", "events", "rosin", "game", "say"]) if (typeof b[k] === "boolean") s[k] = b[k];
+  if (["auto", "on", "off"].includes(b.mc)) s.mc = b.mc;
   if ([15, 20, 30, 45, 60].includes(Number(b.before))) s.before = Number(b.before);
   if ([10, 15, 20, 30].includes(Number(b.after))) s.after = Number(b.after);
   if ([3, 7, 14, 30].includes(Number(b.keepDays))) s.keepDays = Number(b.keepDays);
@@ -3931,9 +3937,39 @@ const clipName = (it, shape) => `${it.id}-${shape}.${shape === "thumb" ? "jpg" :
 function clipForget(it) { for (const s of ["tall", "wide", "thumb"]) try { unlinkSync(join(CLIP_DIR, clipName(it, s))); } catch {} it.files = {}; }
 const clipShow = (it) => ({ id: it.id, at: it.at, state: it.state, step: it.step || "", error: it.error || "", reasons: it.reasons || [], secs: it.secs || 0,
   title: it.title || "", caption: it.caption || "", source: it.source || "", kept: !!it.kept, files: { tall: !!it.files?.tall, wide: !!it.files?.wide, thumb: !!it.files?.thumb },
-  sizes: it.sizes || {}, peek: it.files?.tall || it.files?.wide ? it.peek : "", youtube: it.youtube || {} });
-const clipWhy = (r) => ({ busy: "chat got busy", command: "!clip", event: "a stream event", rosin: "Rosin reacted", tap: "you asked" })[r.kind] || "a moment";
-function clipLabel(r) { return r.kind === "command" ? `!clip by ${r.by}` : r.kind === "event" ? r.note || "a stream event" : r.kind === "busy" ? `chat got busy (${r.note})` : r.kind === "rosin" ? r.note || "Rosin reacted" : r.by ? `${r.by} asked` : "you asked"; }
+  sizes: it.sizes || {}, peek: it.files?.tall || it.files?.wide ? it.peek : "", youtube: it.youtube || {}, game: it.game || "" });
+function clipLabel(r) {
+  if (r.kind === "command") return `!clip by ${r.by}`;
+  if (r.kind === "event") return r.note || "a stream event";
+  if (r.kind === "busy") return `chat got busy (${r.note})`;
+  if (r.kind === "rosin") return r.note || "Rosin reacted";
+  if (r.kind === "game") return r.note || "a Minecraft moment";
+  return `${r.by ? r.by + " asked" : "you asked"}${r.note ? ` (${r.note})` : ""}`;
+}
+
+// ---- Minecraft: is he playing it? ----
+// The Windows app says every 20 s or so whether Minecraft runs on that PC (Bedrock or Java); OBS's live scene's name
+// counts too. "on" and "off" are his own switch over both.
+const MC_EDITIONS = { bedrock: "Minecraft Bedrock Edition", java: "Minecraft Java Edition" };
+function mcScene() {
+  const o = stage.pages.obs;
+  return !!o && Date.now() - o.at < STAGE_LIVE_MS && /minecraft/i.test(String(o.status?.scene || ""));
+}
+function mcShared() {
+  const g = ac.game, fresh = !!g && Date.now() - g.at < GAME_FRESH_MS, scene = mcScene(), mode = ac.settings.mc || "auto";
+  const edition = fresh ? g.minecraft : "";
+  const on = mode === "on" || (mode === "auto" && (!!edition || scene));
+  return { on, mode, edition, running: fresh ? !!edition : null, launcher: fresh ? !!g.launcher : null, from: fresh && edition ? g.label : "", scene,
+    name: on ? MC_EDITIONS[edition] || "Minecraft" : "", moments: ac.settings.game !== false };
+}
+function mcGame(b) {
+  const before = JSON.stringify(mcShared());
+  const m = String(b.minecraft || "").toLowerCase();
+  ac.game = { minecraft: MC_EDITIONS[m] ? m : "", launcher: b.launcher === true, label: String(b.label || "the Windows app").replace(/[\u0000-\u001f]/g, " ").slice(0, 40), at: Date.now() };
+  const now = mcShared();
+  if (JSON.stringify(now) !== before) bump();   // every device's sync hears it
+  return { ok: true, minecraft: now };
+}
 
 // A moment worth a clip. Marks close together become one clip, a bit longer.
 function clipMark(m) {
@@ -3948,6 +3984,7 @@ function clipMark(m) {
     near.reasons = [...(near.reasons || []), clipLabel(reason)].slice(-6);
     near.end = Math.min(near.start + 120000, Math.max(near.end, at + s.after * 1000));
     near.secs = Math.round((near.end - near.start) / 1000);
+    if (!near.game) { const mc = mcShared(); if (mc.on) near.game = mc.name; }
     clipsChanged();
     return { ok: true, item: clipShow(near), merged: true };
   }
@@ -3956,6 +3993,8 @@ function clipMark(m) {
   if (kind !== "tap" && (recent.some((x) => now - x.made < 60000) || recent.length >= 20)) return { ok: false, why: "busy" };
   const it = { id: randomUUID().slice(0, 10), at, made: now, ch, state: "waiting", step: "Waiting for Twitch to save that part of the stream…", reasons: [clipLabel(reason)],
     start: at - s.before * 1000, end: at + s.after * 1000, secs: s.before + s.after, tries: 0, next: now + 3 * 60000, peek: randomBytes(12).toString("hex"), files: {}, title: "", caption: "" };
+  const mc = mcShared();
+  if (mc.on) it.game = mc.name;   // the title and caption know what he was playing
   ac.items.push(it);
   while (ac.items.length > CLIP_MAX) { const i = ac.items.findIndex((x) => !x.kept && x.state !== "making"); if (i < 0) break; clipForget(ac.items[i]); ac.items.splice(i, 1); }
   clipsChanged();
@@ -4022,6 +4061,7 @@ async function clipCut(it) {
       it.step = "Rosin is writing the title…"; clipsChanged();
       try {
         const w = await ytWrite(`Write a title and a caption for a ${secs}-second clip from Stoned Sheamus's Twitch stream "${v.title}", for Instagram Reels and YouTube Shorts. `
+          + (it.game ? `He was playing ${it.game}. ` : "")
           + `Rosin clipped it because: ${it.reasons.join("; ")}. You can't see the video, so don't claim what happens in it beyond that. `
           + "The title is catchy and under 70 characters. The caption is 1 or 2 short, playful sentences.", '"title" and "caption"', 400, 0.8);
         it.title = ytLine(w.title, 100); it.caption = ytText(w.caption, 600);
@@ -4063,13 +4103,15 @@ async function clipSay(text) {
 async function clipsRoute(kind, b) {
   const tools = () => ytToolCheck();
   if (kind === "list") return { items: ac.items.slice().reverse().map(clipShow), settings: ac.settings, tools: tools(), persist: persists(),
-    twitch: { linked: !!(links.host || links.twitch), channel: twitchHere.status?.channel || String(syncVal("channel") || "") }, youtube: !!GOOGLE && gHas("youtube") };
+    twitch: { linked: !!(links.host || links.twitch), channel: twitchHere.status?.channel || String(syncVal("channel") || "") }, youtube: !!GOOGLE && gHas("youtube"),
+    minecraft: mcShared() };
+  if (kind === "game") return mcGame(b);
   if (kind === "mark") {
     const r = clipMark({ kind: b.reason, by: b.by, note: b.note, at: b.at });
     if (r.ok && !r.merged && b.reason === "command") clipSay(`Clipped! Rosin cuts it once Twitch saves that part of the stream.`);
     return r;
   }
-  if (kind === "settings") { ac.settings = clipSettingsFrom(b, ac.settings); clipsChanged(); return { ok: true, settings: ac.settings }; }
+  if (kind === "settings") { ac.settings = clipSettingsFrom(b, ac.settings); clipsChanged(); return { ok: true, settings: ac.settings, minecraft: mcShared() }; }
   const it = ac.items.find((x) => x.id === String(b.id || ""));
   if (!it) throw fail(404, "That clip isn't here any more.");
   if (kind === "edit") {
@@ -4138,7 +4180,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
@@ -4231,10 +4273,10 @@ const server = http.createServer(async (req, res) => {
       if (!allowed("yt:" + clientIp(req), YT_PER_IP)) return send(res, 429, { error: "Too many YouTube requests. Wait a few minutes." }, origin);
       return send(res, 200, await youtubeRoute(ytKind, await readJson(req)), origin);
     }
-    const clipKind = /^\/api\/clips\/(list|mark|settings|edit|keep|drop|retry|youtube)$/.exec(url.pathname)?.[1];
+    const clipKind = /^\/api\/clips\/(list|mark|settings|edit|keep|drop|retry|youtube|game)$/.exec(url.pathname)?.[1];
     if (clipKind && req.method === "POST") {
       // The list is polled while ⋯ → Clips is open (every few seconds), so it gets more room than the changes.
-      if (!allowed((clipKind === "list" ? "clipslist:" : "clips:") + clientIp(req), clipKind === "list" ? { n: 900, ms: 10 * 60 * 1000 } : YT_PER_IP)) return send(res, 429, { error: "Too many clip requests. Wait a few minutes." }, origin);
+      if (!allowed((clipKind === "list" || clipKind === "game" ? "clipslist:" : "clips:") + clientIp(req), clipKind === "list" || clipKind === "game" ? { n: 900, ms: 10 * 60 * 1000 } : YT_PER_IP)) return send(res, 429, { error: "Too many clip requests. Wait a few minutes." }, origin);
       return send(res, 200, await clipsRoute(clipKind, await readJson(req)), origin);
     }
     if (url.pathname === "/api/sync" && (req.method === "GET" || req.method === "POST")) {

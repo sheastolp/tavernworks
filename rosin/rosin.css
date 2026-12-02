@@ -782,6 +782,15 @@ body.obs #watch, body.obs .watch-chip, html.buddy #watch, html.buddy #btn-watch,
 #watch .fn-sec .chk { min-height: 44px; display: flex; align-items: center; gap: 8px; }
 @media (min-width: 900px) { #watch .fn-num b { font-size: 30px; } }
 body.obs .fn-chip, html.buddy .fn-chip { display: none !important; }
+/* Minecraft mode (rosin-minecraft.js): a chip with a Clip button while he plays, Bedrock or Java */
+#controls .mc-chip { align-self: center; display: inline-flex; gap: 0; max-width: 100%; border-radius: 999px; overflow: hidden;
+  border: 1px solid #7fb35a; background: rgba(14, 26, 10, 0.92); }
+#controls .mc-chip[hidden] { display: none; }
+#controls .mc-chip button { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 0; background: transparent; color: #b9e39a;
+  font-size: 15px; font-weight: 700; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#controls .mc-chip .mc-clip { border-left: 1px solid #3f5f2c; background: rgba(127, 179, 90, 0.18); min-width: 56px; flex-shrink: 0; }
+#clips .cl-mc { color: #b9e39a; }
+body.obs .mc-chip, html.buddy .mc-chip { display: none !important; }
 /* ⋯ → Pages (rosin-stage.js): Rosin changing Sheamus's own pages in OBS */
 #obs-pages { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
          background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;

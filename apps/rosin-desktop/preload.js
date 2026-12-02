@@ -25,10 +25,14 @@ window.addEventListener("message", (e) => {
   ipcRenderer.send("rosin-desktop", "stream");
 });
 
-// Fortnite (main.js reads Windows' list of running programs) and the chest hotkeys, passed to the page
-// (rosin/rosin-fortnite.js) as window messages.
+// Fortnite and Minecraft (main.js reads Windows' list of running programs), the chest hotkeys and the Minecraft
+// clip hotkey, passed to the page (rosin/rosin-fortnite.js, rosin/rosin-minecraft.js) as window messages.
 ipcRenderer.on("rosin-game", (_e, g) => {
-  window.postMessage({ __rosinGame: true, game: { fortnite: !!g?.fortnite, epic: !!g?.epic } }, location.origin);
+  const minecraft = g?.minecraft === "bedrock" || g?.minecraft === "java" ? g.minecraft : "";
+  window.postMessage({ __rosinGame: true, game: { fortnite: !!g?.fortnite, epic: !!g?.epic, minecraft, mcLauncher: !!g?.mcLauncher } }, location.origin);
+});
+ipcRenderer.on("rosin-clip", (_e, what) => {
+  if (what === "minecraft") window.postMessage({ __rosinClip: "minecraft" }, location.origin);
 });
 ipcRenderer.on("rosin-chest", (_e, what) => {
   if (["add", "undo", "match"].includes(what)) window.postMessage({ __rosinChest: what }, location.origin);
