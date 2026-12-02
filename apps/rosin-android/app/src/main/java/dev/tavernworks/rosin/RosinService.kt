@@ -114,10 +114,14 @@ class RosinService : Service() {
                 .put("canLike", true).put("color", "#ffbf3f")
             RosinHost.onState(JSONObject().put("face", "normal").put("music", m), pinMs = 15_000)
         }
-        // Also for emulator tests only: Rosin thinking ("yes"), for the "..." thought bubble, then answering ("no").
+        // Also for emulator tests only: Rosin thinking ("yes"), for the "..." thought bubble, then answering ("no") or just done ("off").
         intent?.getStringExtra(EXTRA_TEST_THINK)?.takeIf { Build.TYPE != "user" }?.let { v ->
-            RosinHost.onState(if (v == "no") JSONObject().put("face", "happy").put("talking", true).put("subs", "Got it.")
-                else JSONObject().put("face", "normal").put("thinking", true), pinMs = if (v == "no") 6_000 else 15_000)
+            val st = when (v) {
+                "no" -> JSONObject().put("face", "happy").put("talking", true).put("subs", "Got it.")
+                "off" -> JSONObject().put("face", "normal")
+                else -> JSONObject().put("face", "normal").put("thinking", true)
+            }
+            RosinHost.onState(st, pinMs = if (v == "yes") 15_000 else 3_000)
         }
         return START_STICKY
     }

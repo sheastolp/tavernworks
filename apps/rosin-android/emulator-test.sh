@@ -175,7 +175,7 @@ sleep 4
 a shell input keyevent KEYCODE_HOME
 sleep 3
 shot 5d2-mini-thinking $X $Y
-a shell am start -n $PKG/.MainActivity --es rosin.test_think "'no'"
+a shell am start -n $PKG/.MainActivity --es rosin.test_think "'off'"
 sleep 4
 a shell input keyevent KEYCODE_HOME
 sleep 3
