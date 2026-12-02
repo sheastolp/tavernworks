@@ -21,6 +21,7 @@ const sizes = [
   { name: "phone", w: 360, h: 740, mob: true, ua: PHONE },
   { name: "phone-sideways", w: 740, h: 360, mob: true, ua: PHONE },
   { name: "android-app", w: 412, h: 915, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app" },
+  { name: "android-app-sideways", w: 915, h: 412, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app" },
   { name: "legion-go-2", w: 1280, h: 800, touch: true, ua: LEGION },
   { name: "legion-go-2-windows-app", w: 1280, h: 800, touch: true, ua: WINAPP, q: "?app=desktop&device=windows-app" },
   { name: "pc", w: 1920, h: 1080 },
@@ -45,7 +46,7 @@ async function open(browser, s, gateDelay = 0) {
 
 const look = (page) => page.evaluate(() => {
   const t = document.getElementById("think"), r = t?.getBoundingClientRect();
-  const rect = (el) => { if (!el || !el.offsetParent) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? b : null; };
+  const rect = (el) => { if (!el) return null; const cs = getComputedStyle(el); if (cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? b : null; };
   const hit = (a, b) => !!(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
   const ctrl = rect(document.getElementById("controls")), badge = rect(document.getElementById("badge"));
   return t && {
