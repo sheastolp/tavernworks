@@ -61,6 +61,8 @@
   const soloOn = () => { try { return !!H.solo?.on(); } catch { return false; } };
   // Rosin leading the show (solo host, or main host with Sheamus here: rosin-host.js) starts topics and fills chat sooner.
   const leads = () => soloOn() || (() => { try { return !!window.RosinBrain?.host?.lead?.(); } catch { return false; } })();
+  // The host seat (rosin-web.js): out of it Rosin is Sheamus's co-host and talks to him, not to chat or the viewers.
+  const seat = () => { try { return H.inSeat ? !!H.inSeat() : leads(); } catch { return leads(); } };
   const hostMod = () => { try { return !!window.RosinBrain?.host?.modLive?.(); } catch { return false; } };
   const quietNow = () => hushed() || (inQuietTimes() && !soloOn());
   const away = () => R.LITE && document.hidden;   // a phone with the page in the background
@@ -273,7 +275,9 @@
   H.chatterTopics.push(() => {
     if (!onStream() || (!I.topics && !leads())) return [];
     const quiet = lastChatAt ? Math.round((Date.now() - lastChatAt) / MIN) : 0;
-    return quiet >= 2 ? [`Twitch chat has gone quiet for about ${quiet} minutes, so start a fun topic the viewers can jump in on`, "ask chat a playful either-or question to get them talking", "start a fun topic the viewers can jump in on"] : [];
+    if (quiet < 2) return [];
+    if (!seat()) return [`Twitch chat has gone quiet for about ${quiet} minutes, so start a fun topic with Sheamus`, "ask Sheamus a playful either-or question", "make a little joke to Sheamus about how quiet chat has gotten"];
+    return [`Twitch chat has gone quiet for about ${quiet} minutes, so start a fun topic the viewers can jump in on`, "ask chat a playful either-or question to get them talking", "start a fun topic the viewers can jump in on"];
   });
 
   // ---------- the screen: OBS or a shared screen ----------
@@ -349,8 +353,8 @@
   const nextGap = () => { const g = SCREEN_GAP[I.level]; return g ? (g[0] + Math.random() * (g[1] - g[0])) * MIN : Infinity; };
   let screenAt = Date.now() + nextGap();
   function screenCue() {
-    const air = H.onAir();
-    return `This isn't from anyone: here's a picture of what's on Sheamus's screen right now${air ? ", which the viewers can see too" : ""}. Make one short, fun comment about it, like a co-host watching along${air ? " with the viewers" : ""}. Don't describe the whole picture, and never read out names, messages, numbers or other private text you can see. One or two short sentences, starting with a face tag. If you can't make out the picture, just make a little joke about squinting at it.${sudokuNow() ? " It's Sheamus's stream sudoku: a 9x9 numbers puzzle the viewers fill in from chat, not a jigsaw." : ""}`;
+    const air = H.onAir(), host = air && seat();
+    return `This isn't from anyone: here's a picture of what's on Sheamus's screen right now${air ? ", which the viewers can see too" : ""}. ${host ? "Make one short, fun comment about it, like a host watching along with the viewers." : "Make one short, fun comment about it to Sheamus, like a co-host watching along with him."} Don't describe the whole picture, and never read out names, messages, numbers or other private text you can see. One or two short sentences, starting with a face tag. If you can't make out the picture, just make a little joke about squinting at it.${sudokuNow() ? " It's Sheamus's stream sudoku: a 9x9 numbers puzzle the viewers fill in from chat, not a jigsaw." : ""}`;
   }
   // The stream's sudoku is on screen: the sudoku scene is live, or the sudoku page is open in OBS. Colored cells can pass for jigsaw pieces in a picture.
   function sudokuNow() {
