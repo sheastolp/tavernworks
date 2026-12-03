@@ -20,6 +20,7 @@
     r.onstart = () => { piece.start = Date.now(); Rec.state({ recording: true, sound, type, segStart: piece.start }); };
     r.onstop = async () => {
       const end = piece.end || Date.now();
+      console.log("stop", !!piece.start, piece.chunks.length, piece.chunks.reduce((t, c) => t + c.size, 0));
       if (!piece.start || !piece.chunks.length) return;
       const data = new Uint8Array(await new Blob(piece.chunks, { type }).arrayBuffer());
       Rec.piece({ start: piece.start, end, type, data });
@@ -37,6 +38,7 @@
     try { stream = await navigator.mediaDevices.getDisplayMedia({ ...want, audio: true }); }
     catch { try { stream = await navigator.mediaDevices.getDisplayMedia(want); } catch (e) { Rec.failed("Windows didn't let Rosin record the screen: " + e.message); return; } }
     sound = stream.getAudioTracks().length > 0;
+    { const v = stream.getVideoTracks()[0]; console.log("track", v && v.readyState, JSON.stringify(v && v.getSettings())); }
     type = (sound ? TYPES : VTYPES).find((t) => MediaRecorder.isTypeSupported(t)) || "";
     if (!type) { Rec.failed("This PC can't record video here."); return; }
     stream.getVideoTracks()[0].addEventListener("ended", () => Rec.failed("The screen recording ended."));
