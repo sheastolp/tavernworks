@@ -5,7 +5,7 @@
  *
  *   top row (one tap):  Host, I'm back (only while Rosin hosts alone), Watch, Chests (only around Fortnite), Music
  *   groups (tap to open one at a time, the last one opened stays open on this device):
- *     Stream ›    Twitch, OBS, Pages, Words, Stream window, Discord
+ *     Stream ›    Twitch, OBS, Pages, Words, Races, Stream window, Discord
  *     Video ›     Clip, Clips, YouTube (AI video waits for the AI Pool split and isn't in the menu)
  *     Rosin ›     Faces (Blink now sits inside Faces), Compass, Initiative, Changes, Mail
  *     Settings ›  tabs: You & laptop · Voice · Listening · Screen (and Other, for anything new)
@@ -25,7 +25,7 @@
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
   const GROUPS = [
-    { key: "stream", label: "Stream", ids: ["btn-twitch", "btn-obsws", "btn-stage", "btn-wos", "btn-stream", "btn-discord"] },
+    { key: "stream", label: "Stream", ids: ["btn-twitch", "btn-obsws", "btn-stage", "btn-wos", "btn-marbles", "btn-stream", "btn-discord"] },
     { key: "video", label: "Video", ids: ["btn-clip", "btn-clips", "btn-yt"] },
     { key: "rosin", label: "Rosin", ids: ["btn-faces", "btn-compass", "btn-initiative", "btn-changes", "btn-mail"] },
   ];

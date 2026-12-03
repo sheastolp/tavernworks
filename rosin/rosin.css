@@ -932,6 +932,26 @@ body.obs #obsws, html.buddy #obsws, html.buddy #btn-obsws { display: none !impor
 @media (max-height: 500px) { #wos { width: 100%; } #wos button, #wos select, #wos .chk { min-height: 40px; } }
 body.obs #wos, html.buddy #wos, html.buddy #btn-wos { display: none !important; }
 
+/* ⋯ → Races: Rosin joins Marbles on Stream races from its chat account (rosin-marbles.js) */
+#marbles { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+       background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+       max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+       -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#marbles > * { min-width: 0; flex-shrink: 0; }
+#marbles[hidden], #marbles [hidden] { display: none !important; }
+#marbles p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#marbles .mb-h { font-weight: 600; color: #e8c877; }
+#marbles .mb-dim { opacity: 0.8; font-size: 14px; }
+#marbles .mb-ok { color: #b9f0bb; }
+#marbles .mb-log { display: flex; flex-direction: column; gap: 2px; max-height: 9em; overflow-y: auto; }
+#marbles .chk { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+#marbles .chk input { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; accent-color: #d0602a; }
+#marbles button { min-height: 44px; }
+#marbles button:disabled { opacity: 0.5; }
+#marbles .mb-primary { min-height: 48px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
+@media (max-height: 500px) { #marbles { width: 100%; } #marbles button, #marbles .chk { min-height: 40px; } }
+body.obs #marbles, html.buddy #marbles, html.buddy #btn-marbles { display: none !important; }
+
 /* ⋯ sorted into groups (rosin-menu.js): a top row of stream buttons, then Stream, Video, Rosin and Settings, one open at a
    time. Same button look as before; the open group's button is lit like any open tray's. */
 #more .menu-groups { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; }
