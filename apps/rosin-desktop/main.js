@@ -649,7 +649,7 @@ function sendGame() {
 // Any game: the hidden PowerShell (games.js) writes one line every 8 seconds; it's started again if it ever stops.
 let gamePs = null, gamePsTries = 0, gameAnyAt = 0;
 function watchGames() {
-  if (process.platform !== "win32" || gamePs || quitting) return;
+  if (process.platform !== "win32" || gamePs || quitting || process.env.ROSIN_REPLAY_TEST) return;   // the self-check pretends a game runs
   const { spawn } = require("child_process");
   const enc = Buffer.from(GAMES.PS_SCRIPT, "utf16le").toString("base64");
   let ps;
