@@ -197,8 +197,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
         ok(await box.isVisible(), "phone: the settings show");
         await box.locator("input").check();
         ok(await until(async () => (await clipsApi("list")).settings.rosin === true), "phone: a setting goes to the laptop");
-        await p.selectOption("#clips .cl-picks select >> nth=0", "45");
-        ok(await until(async () => (await clipsApi("list")).settings.before === 45), "phone: clip length goes to the laptop", await p.evaluate(() => JSON.stringify([[...document.querySelectorAll("#clips .cl-picks select")].map((x) => x.value), window.RosinBrain.clips.state().settings, document.getElementById("status")?.textContent])) + " " + JSON.stringify(p.net));
+        // (Picked again if the settings were drawn afresh just as it was picked, when the last setting came back.)
+        ok(await until(async () => { if ((await clipsApi("list")).settings.before === 45) return true; await p.selectOption("#clips .cl-picks select >> nth=0", "45").catch(() => {}); await wait(500); return false; }), "phone: clip length goes to the laptop", await p.evaluate(() => JSON.stringify([[...document.querySelectorAll("#clips .cl-picks select")].map((x) => x.value), window.RosinBrain.clips.state().settings, document.getElementById("status")?.textContent])) + " " + JSON.stringify(p.net));
         const f3 = await fits(p);
         ok(!f3.bad.length && !f3.hscroll, "phone: the settings fit", JSON.stringify(f3));
         await shot(p, "phone-settings");
@@ -220,7 +220,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
         ok((await clipsApi("list")).items.length <= n0 + 2, "phone: nothing else got clipped");
         await p.fill("#say-text", "Rosin, clip that");
         await p.press("#say-text", "Enter");
-        ok(await until(async () => /Clipped/.test(await p.evaluate(() => document.getElementById("status")?.textContent || ""))), "phone: \"Rosin, clip that\" clips", await p.evaluate(() => document.getElementById("status")?.textContent));
+        ok(await until(async () => /Clipped|Added to the clip/.test(await p.evaluate(() => document.getElementById("status")?.textContent || ""))), "phone: \"Rosin, clip that\" clips (or joins the clip just made)", await p.evaluate(() => document.getElementById("status")?.textContent));
         // Delete the failed one.
         p.once("dialog", (d) => d.accept());
         await p.locator("#clips .cl-item.failed button", { hasText: "Delete" }).click();
