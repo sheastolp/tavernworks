@@ -7,6 +7,7 @@
 //  - pieces come in (any order, sizes that differ, with or without sound) and are joined, trimmed and cut tall and wide
 //  - the app can say it has nothing; a recording that never comes fails after a while; a gone recording can't be retried
 //  - wrong pieces are turned away (no key, wrong type, wrong clip, too many)
+//  - his game moments while a recording comes in: inside it they join it, just after it they start where it ends
 // Run: node test_offstream_gate.js   (needs ffmpeg and ffprobe with libvpx and libopus)
 const http = require("http");
 const { spawn, execFileSync } = require("child_process");
@@ -96,7 +97,11 @@ const send = async (id, i, n, file, start, end, type = "video/webm", key = KEY) 
     r = await fetch(`${G}/api/clips/recorder`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...REC }) });
     ok(r.status === 401, "checking in needs the laptop key", r.status);
 
+    // The stand-in pieces, made now so nothing waits on ffmpeg once the clip's recording starts coming in.
+    const p0 = piece("p0.webm", 10, 320, 180), p1 = piece("p1.webm", 10, 320, 240), p2 = piece("p2.webm", 10, 320, 180);
+
     // A kill seen in Watch: an off-stream clip.
+    await checkIn();    // the app checks in every 10 s; the test's clock runs 30x
     r = await api("mark", { reason: "game", note: "Dying Light: Sheamus got a kill" });
     const A = r.j.item;
     ok(r.j.ok && A?.local === true && A.state === "waiting" && A.secs === 25 && A.game === "Dying Light", "off stream, a moment marks a clip from the PC's recording, named for the game", r.j);
@@ -114,7 +119,6 @@ const send = async (id, i, n, file, start, end, type = "video/webm", key = KEY) 
     const S = w.start, E = w.end, span = E - S;
     // Three pieces as the app makes them: 10 s each in the app's time (here real seconds), starting a bit before.
     // Gate time runs 30x, so a piece that's 10 real seconds stands for 10 gate seconds: times are what the app says.
-    const p0 = piece("p0.webm", 10, 320, 180), p1 = piece("p1.webm", 10, 320, 240), p2 = piece("p2.webm", 10, 320, 180);
     const t0 = S - 4000;
     const parts = [[p0, t0, t0 + 10000], [p1, t0 + 10000, t0 + 20000], [p2, t0 + 20000, t0 + 30000]];
     ok(t0 + 30000 >= E, "the stand-in pieces cover the whole moment", { span, t0, E });
@@ -136,6 +140,17 @@ const send = async (id, i, n, file, start, end, type = "video/webm", key = KEY) 
     ok(r.s === 200 && r.j.have === 1 && r.j.of === 3, "a piece comes in", r);
     const mid = await find(A.id);
     ok(mid.state === "waiting" && /1 of 3/.test(mid.step), "the list shows how much of the recording is in", mid.step);
+    // His game moments while that recording comes in: one just after it is a clip of its own that starts where that one
+    // ends (not turned away as too soon, no footage twice); one inside it is added to it.
+    {
+      const gnow = (await checkIn()).j.now;
+      r = await api("mark", { reason: "game", note: "Dying Light: Sheamus got another kill", at: Math.min(gnow, E + 5000) });
+      const K = r.j.item;
+      ok(r.j.ok && !r.j.merged && K?.local && K.id !== A.id, "a kill just after it, while its recording comes in, is its own clip", r.j);
+      ok(K && K.at - (K.secs - 15) * 1000 >= E - 1000, "that clip starts where the first one ends", { K, E });
+      r = await api("mark", { reason: "game", note: "Dying Light: Sheamus died", at: E - 3000 });
+      ok(r.j.ok && r.j.merged && r.j.item?.id === A.id && r.j.item.reasons.includes("Dying Light: Sheamus died"), "a moment inside it is added to it", r.j);
+    }
     r = await send(A.id, 0, 3, ...parts[0]);
     r = await send(A.id, 1, 3, ...parts[1]);
     ok(r.s === 200 && r.j.have === 3, "all three pieces are in", r);

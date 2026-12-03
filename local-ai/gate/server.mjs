@@ -4383,10 +4383,21 @@ function clipMark(m) {
   // Off stream the recording only reaches back a few minutes: a moment from longer ago can't be cut.
   const at = Math.min(now, Math.max(now - (local ? 60000 : 10 * 60000), Number(m.at) || now));
   const reason = { kind, by: String(m.by || "").replace(/[^\w ]/g, "").slice(0, 30), note: ytText(m.note, 120), at };
+  // His own game moments (his deaths and kills) are never turned away for being close together: one already inside a
+  // clip on its way is added to that clip, and the next one starts where the last one ends (no footage twice).
+  const isGame = kind === "game";
+  const same = ac.items.filter((x) => x.ch === ch && !!x.local === local && x.state !== "failed" && now - x.made < 15 * 60000);
+  const covering = isGame && same.find((x) => x.start <= at && at <= x.end);
+  if (covering) {
+    covering.reasons = [...(covering.reasons || []), clipLabel(reason)].slice(-6);
+    clipsChanged();
+    return { ok: true, item: clipShow(covering), merged: true };
+  }
   // (Not an off-stream one whose recording has started coming in: the pieces on the way wouldn't cover more.)
   const near = ac.items.find((x) => x.ch === ch && !!x.local === local && x.state === "waiting" && !x.got && !(x.parts || []).some(Boolean) && Math.abs(at - x.at) < 45000);
   if (near) {
     near.reasons = [...(near.reasons || []), clipLabel(reason)].slice(-6);
+    near.start = Math.min(near.start, at - 5000);   // a moment from just before it still shows (it may start late, after the last clip)
     near.end = Math.min(near.start + 120000, Math.max(near.end, at + s.after * 1000));
     near.secs = Math.round((near.end - near.start) / 1000);
     if (!near.game) near.game = gameNow();
@@ -4394,11 +4405,15 @@ function clipMark(m) {
     clipGameLater(near);
     return { ok: true, item: clipShow(near), merged: true };
   }
-  // Not a flood: at most one automatic clip a minute and 20 in six hours (his own taps always count).
+  // Not a flood: at most one automatic clip a minute and 20 in six hours (his own taps always count). His game moments
+  // have their own limit, 40 in six hours (the page also rests kill clips during a mob farm).
   const recent = ac.items.filter((x) => x.ch === ch && now - x.made < 6 * 3600000);
-  if (kind !== "tap" && (recent.some((x) => now - x.made < 60000) || recent.length >= 20)) return { ok: false, why: "busy" };
+  if (isGame ? recent.length >= 40
+    : kind !== "tap" && (recent.some((x) => now - x.made < 60000) || recent.length >= 20)) return { ok: false, why: "busy" };
+  const lastEnd = isGame ? Math.max(-Infinity, ...same.map((x) => x.end).filter((e) => e < at)) : -Infinity;
+  const start = Math.min(at - 5000, Math.max(at - s.before * 1000, lastEnd));
   const it = { id: randomUUID().slice(0, 10), at, made: now, ch, state: "waiting", step: "Waiting for Twitch to save that part of the stream…", reasons: [clipLabel(reason)],
-    start: at - s.before * 1000, end: at + s.after * 1000, secs: s.before + s.after, tries: 0, next: now + 3 * 60000, peek: randomBytes(12).toString("hex"), files: {}, title: "", caption: "" };
+    start, end: at + s.after * 1000, secs: Math.round((at + s.after * 1000 - start) / 1000), tries: 0, next: now + 3 * 60000, peek: randomBytes(12).toString("hex"), files: {}, title: "", caption: "" };
   if (local) Object.assign(it, { local: true, rec: ac.rec?.id || "", recLabel: ac.rec?.label || "your PC", parts: [], got: false, next: 0,
     step: `Recording the rest of the moment on ${ac.rec?.label || "your PC"}, then it comes here…` });
   it.game = gameNow() || (local && ac.rec?.game) || "";   // the title and caption know what he was playing

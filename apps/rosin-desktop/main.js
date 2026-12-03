@@ -591,6 +591,34 @@ async function pickWindow() {
   });
 }
 
+// ---------- sharing Minecraft's own window with Watch, without the picker ----------
+// While Minecraft runs, rosin/rosin-minecraft.js asks once (rosin-auto-share), then asks the browser to share: that one
+// ask gets Minecraft's window (its title starts "Minecraft", never the Launcher), or the main screen when the window
+// can't be found, so Rosin sees his deaths and kills without him opening ⋯ → Watch. Only pixels, on this PC.
+let autoShare = null;   // { what, until }: the next share ask within 15 s takes the game's window
+// Bedrock: "Minecraft" or "Minecraft Preview". Java: "Minecraft 1.21.4", "Minecraft* 1.21.4 - Multiplayer (3rd-party Server)".
+// Not a browser tab about Minecraft, and never the Launcher.
+const MC_WINDOW_RX = /^minecraft(?:\s+preview)?\*?(?:\s+\d[^\s]*(?:\s+-\s+.*)?)?$/i;
+const BROWSER_TITLE_RX = /(?:google chrome|microsoft.? edge|firefox|opera|brave|vivaldi)$/i;
+async function gameSource(what) {
+  let sources = [];
+  try {
+    sources = await Promise.race([
+      desktopCapturer.getSources({ types: ["window", "screen"], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false }),
+      new Promise((_, no) => setTimeout(() => no(new Error("the window list took too long")), 15000)),
+    ]);
+  } catch { return null; }
+  const own = new Set([win, buddy, streamWin].filter((w) => w && !w.isDestroyed()).map((w) => w.getMediaSourceId()));
+  const wins = sources.filter((s) => !own.has(s.id) && !s.id.startsWith("screen:") && s.name);
+  const pick = what === "minecraft" ? wins.find((s) => MC_WINDOW_RX.test(s.name.trim())) || wins.find((s) => game.minecraft === "java" && JAVA_TITLE_RX.test(s.name) && !/launcher/i.test(s.name) && !BROWSER_TITLE_RX.test(s.name.trim())) : null;
+  return pick || sources.find((s) => s.id.startsWith("screen:")) || null;
+}
+ipcMain.handle("rosin-auto-share", (e, what) => {
+  if (!win || e.sender !== win.webContents || what !== "minecraft" || !game.minecraft) return false;
+  autoShare = { what, until: Date.now() + 15000 };
+  return true;
+});
+
 // ---------- Fortnite and Minecraft: is either running? (rosin/rosin-fortnite.js keeps the chest count, ----------
 // ---------- rosin/rosin-minecraft.js tells auto clips) ----------
 const { execFile } = require("child_process");
@@ -754,6 +782,9 @@ app.whenReady().then(() => {
     let answered = false;
     const answer = (src) => { if (answered) return; answered = true; try { callback(src ? { video: src } : null); } catch {} };   // null: nothing picked
     if (!isRosinUrl(from) || !request.videoRequested) { answer(null); return; }
+    const auto = autoShare && autoShare.until > Date.now() ? autoShare : null;
+    autoShare = null;
+    if (auto) { gameSource(auto.what).then(answer, () => answer(null)); return; }
     pickWindow().then(answer, () => { picking = null; answer(null); });
   });
 
