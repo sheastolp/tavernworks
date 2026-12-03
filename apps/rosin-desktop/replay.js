@@ -67,6 +67,7 @@ function start() {
   rec.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   rec.webContents.on("will-navigate", (e) => e.preventDefault());
   rec.on("closed", () => { rec = null; st.recording = false; st.segStart = 0; });
+  if (process.env.ROSIN_REPLAY_TEST) rec.webContents.on("console-message", (...a) => console.log("ROSIN-REPLAY info recorder:", String(a[2] ?? a[0]?.message ?? "")));
   rec.loadFile(path.join(__dirname, "recorder.html"));
 }
 function stop(why) {
@@ -134,7 +135,8 @@ function init(h) {
 
   // ---------- the page's side (preload.js → window.RosinDesk.replay, used by rosin/rosin-replay.js) ----------
   ipcMain.handle("rosin-replay-state", (e) => (fromPage(e) ? state() : null));
-  ipcMain.handle("rosin-replay-want", (e, on) => (fromPage(e) ? setWant(on) : null));
+  // The self-check (main.js, ROSIN_REPLAY_TEST) says when to record itself, without the page or a laptop.
+  ipcMain.handle("rosin-replay-want", (e, on) => (!fromPage(e) ? null : process.env.ROSIN_REPLAY_TEST ? state() : setWant(on)));
   ipcMain.handle("rosin-replay-parts", (e, from, to) => (fromPage(e) ? partsFor(from, to) : null));
   ipcMain.handle("rosin-replay-part", (e, name) => {
     if (!fromPage(e) || !PART_RX.test(String(name || ""))) return null;
