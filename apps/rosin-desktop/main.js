@@ -649,7 +649,7 @@ function sendGame() {
 // Any game: the hidden PowerShell (games.js) writes one line every 8 seconds; it's started again if it ever stops.
 let gamePs = null, gamePsTries = 0, gameAnyAt = 0;
 function watchGames() {
-  if (process.platform !== "win32" || gamePs || quitting) return;
+  if (process.platform !== "win32" || gamePs || quitting || process.env.ROSIN_REPLAY_TEST) return;   // the self-check pretends a game runs
   const { spawn } = require("child_process");
   const enc = Buffer.from(GAMES.PS_SCRIPT, "utf16le").toString("base64");
   let ps;
@@ -797,7 +797,7 @@ if (process.env.ROSIN_REPLAY_TEST) app.whenReady().then(() => setTimeout(async (
     REPLAY.setWant(true);
     ok(await until(() => REPLAY.state().recording, 20000), "it starts recording when asked, while a game runs", REPLAY.state());
     console.log("ROSIN-REPLAY info", JSON.stringify({ type: REPLAY.state().type, sound: REPLAY.state().sound }));
-    await wait(23000); REPLAY.setWant(true);
+    await wait(23000); console.log("ROSIN-REPLAY info state", JSON.stringify(REPLAY.state())); REPLAY.setWant(true);
     const p = REPLAY.pieces();
     ok(p.length >= 2, "10 second pieces are kept", p);
     ok(p.every((x) => fs.statSync(path.join(REPLAY.dir(), x.name)).size > 2000 && x.end - x.start > 8000 && x.end - x.start < 12500), "each piece is a real recording, about 10 seconds", p.map((x) => [x.end - x.start, fs.statSync(path.join(REPLAY.dir(), x.name)).size]));

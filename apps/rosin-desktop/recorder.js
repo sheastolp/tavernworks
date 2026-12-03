@@ -14,7 +14,7 @@
     clearTimeout(timer);
     let r;
     try { r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6000000, audioBitsPerSecond: 128000 }); }
-    catch (e) { Rec.failed("The recorder couldn't start: " + e.message); return; }
+    catch (e) { console.warn("Rosin recorder:", e.message); Rec.failed("The recorder couldn't start: " + e.message); return; }
     const piece = { r, start: 0, chunks: [] };
     r.ondataavailable = (e) => { if (e.data && e.data.size) piece.chunks.push(e.data); };
     r.onstart = () => { piece.start = Date.now(); Rec.state({ recording: true, sound, type, segStart: piece.start }); };

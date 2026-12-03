@@ -63,7 +63,7 @@
       if (j.now) offset = j.now - (sent + back) / 2;
       await RP.want(!!j.record && s.on !== false);
       for (const w of j.want || []) send(w);
-    } catch { try { await RP.want(false); } catch {} }
+    } catch {}   // laptop out of reach: the PC keeps recording for up to 45 seconds, then stops by itself (replay.js)
   }
   // Each check-in has its own timer, so the PC keeps up while the app is hidden behind a game.
   if (window.KeepAwake && window.KeepAwake.ticker) window.KeepAwake.ticker(10 * SEC, tick); else setInterval(tick, 10 * SEC);
