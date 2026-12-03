@@ -53,7 +53,8 @@ contextBridge.exposeInMainWorld("RosinDesk", {
   openClips: () => ipcRenderer.invoke("rosin-open-clips"),
   clipsDir: () => ipcRenderer.invoke("rosin-clips-dir"),
   minimized: () => mini,
-  // While Minecraft runs (rosin/rosin-minecraft.js): the next share ask takes Minecraft's own window, no picker. Answers true/false.
+  // While Minecraft or Fortnite runs (rosin/rosin-minecraft.js, rosin/rosin-fortnite.js): the next share ask takes that
+  // game's own window, no picker. Answers true/false.
   autoShare: (what) => ipcRenderer.invoke("rosin-auto-share", String(what || "")),
   // Off-stream clips (apps/rosin-desktop/replay.js, rosin/rosin-replay.js): this PC's short rolling recording of games.
   replay: {

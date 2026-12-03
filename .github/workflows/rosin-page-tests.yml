@@ -15,7 +15,7 @@ permissions:
 jobs:
   page:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -206,6 +206,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_fortnite_kills_page.js
+      - name: Fortnite chests (drawn frames)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_chest_eyes.js
+      - name: Fortnite chests counted by themselves in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_fortnite_chests_auto_page.js
       - name: Thought bubble while Rosin thinks or loads
         if: always()
         working-directory: .github/rosin-tests
