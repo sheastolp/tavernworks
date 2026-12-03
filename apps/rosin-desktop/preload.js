@@ -53,6 +53,13 @@ contextBridge.exposeInMainWorld("RosinDesk", {
   openClips: () => ipcRenderer.invoke("rosin-open-clips"),
   clipsDir: () => ipcRenderer.invoke("rosin-clips-dir"),
   minimized: () => mini,
+  // Off-stream clips (apps/rosin-desktop/replay.js, rosin/rosin-replay.js): this PC's short rolling recording of games.
+  replay: {
+    state: () => ipcRenderer.invoke("rosin-replay-state"),
+    want: (on) => ipcRenderer.invoke("rosin-replay-want", !!on),
+    parts: (from, to) => ipcRenderer.invoke("rosin-replay-parts", Number(from), Number(to)),
+    part: (name) => ipcRenderer.invoke("rosin-replay-part", String(name || "")),
+  },
   setMinimized: (on) => { mini = !!on; ipcRenderer.send("rosin-desktop", mini ? "mini-on" : "mini-off"); },
 });
 ipcRenderer.invoke("rosin-desktop-state").then((s) => { if (s && !!s.mini !== mini) { mini = !!s.mini; miniChanged(); } }).catch(() => {});

@@ -201,7 +201,19 @@ moment, yt-dlp fetches just that part and ffmpeg (under `nice`, one at a time, t
 versions and a picture; the model writes a title and a caption (emojis stripped, the Twitch link added). A clip that
 Twitch never saves fails after three hours with a note about Store past broadcasts. A `mark` while Twitch says
 he isn't live (`helix/streams`, asked at most once a minute) is turned down at once with `why: "offline"`, since there's
-nothing to cut; when Twitch can't be asked, the mark goes ahead as before.
+nothing to cut, unless the Windows app is recording (below); when Twitch can't be asked, the mark goes ahead as before.
+
+Off stream (steps: tavernworks.dev/local-ai/#offstream): the Rosin Windows app (apps/rosin-desktop/replay.js) keeps a
+rolling recording of its main screen and sound in 10 s webm pieces while a game runs, and the page (rosin/rosin-replay.js)
+checks in every 10 s with `POST /api/clips/recorder { id, label, now, state: { recording, game, sound, secs, err } }`.
+The answer says whether to record (`record`: not while Twitch says he's live, and not with the `offline` setting off),
+the gate's clock (`now`, so the PC's clock doesn't matter) and `want`: off-stream clips whose moment (with its "after"
+part) is over. While a recorder that checked in within 45 s is recording and he isn't live, a `mark` makes a `local`
+clip from that PC (state `waiting`, its game from the recorder when nothing else names one). The page then sends the
+pieces that cover it, `POST /api/clips/part?id=&i=&n=&start=&end=` with the webm as the body (up to 24 pieces of 80 MB),
+or `POST /api/clips/missing { id, why }` when the PC has nothing. ffmpeg joins them (each scaled to the first piece's size,
+30 fps; with sound only when every piece has it), trims to the moment and cuts it like a Twitch clip; the pieces are
+deleted once it's cut. A recording that never comes fails after five minutes. `list` carries `recorder` (or null).
 
 `/api/clips/*` (all need the key, all Sheamus's): `list`, `mark`, `settings`, `edit`, `keep`, `drop`, `retry`, and
 `youtube` (copies a cut onto the YouTube queue as a draft; uploading still needs his tap there). Nothing is posted

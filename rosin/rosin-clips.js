@@ -14,6 +14,9 @@
  *     Ctrl+Alt+K); clips made then are labelled with the game too
  * Once Twitch has saved that part of the stream, the laptop cuts it two ways: tall 1080x1920 (Reels, Shorts, TikTok)
  * and wide (YouTube, X). Rosin writes a title and a caption with the Twitch link.
+ * Off stream (not live on Twitch), the same moments clip from the Rosin Windows app's own short recording of the game
+ * instead (apps/rosin-desktop/replay.js, rosin-replay.js): a line here says whether that PC is recording, and
+ * Settings has "Record my games when I'm not live" to turn it off.
  *
  * ⋯ → ✂️ Clips: watch each one, Save it (the phone's Movies/Rosin in the Android app, a download elsewhere), Share it
  * (the share sheet, straight to Instagram or YouTube), copy the caption, edit, keep, delete, or put it on the 📺 YouTube
@@ -57,7 +60,7 @@
     tellReady();
     drawBadge();
     // Redraw only when something changed, and never under his finger (an open list, a half-typed caption).
-    const sig = JSON.stringify([st.items, st.settings, st.why, st.tools, st.twitch, st.youtube]);
+    const sig = JSON.stringify([st.items, st.settings, st.why, st.tools, st.twitch, st.youtube, st.recorder && { ...st.recorder, at: 0 }]);
     if (!panel.hidden && sig !== refresh.sig && !panel.contains(document.activeElement?.matches?.("select, input, textarea") ? document.activeElement : null)) { refresh.sig = sig; draw(); }
   }
   const fileUrl = (it, shape, dl) => `${H.GATE}/api/clips/file?id=${encodeURIComponent(it.id)}&shape=${shape}&peek=${encodeURIComponent(it.peek)}${dl ? "&dl=1" : ""}`;
@@ -76,7 +79,9 @@
   }
   async function clipThat() {
     const j = await mark("tap", "Sheamus", "");
-    tapNote = j.ok ? (j.merged ? "Added to the clip Rosin was already making of this moment." : "Clipped. Rosin cuts it once Twitch has saved this part of the stream, usually a few minutes.")
+    tapNote = j.ok ? (j.merged ? "Added to the clip Rosin was already making of this moment."
+      : j.item?.local ? `Clipped from ${j.item.recLabel || "your PC"}'s recording. It'll be in Clips in a minute or so.`
+      : "Clipped. Rosin cuts it once Twitch has saved this part of the stream, usually a few minutes.")
       : j.error || "Couldn't clip just now.";
     R.status(tapNote, !j.ok);
     if (!panel.hidden) draw();
@@ -170,7 +175,8 @@
     let line;
     if (!st.loaded) line = "Checking the laptop…";
     else if (st.why) line = st.why;
-    else if (!t.ffmpeg || !t.ytdlp) line = `The laptop needs ${[!t.ffmpeg && "ffmpeg", !t.ytdlp && "yt-dlp"].filter(Boolean).join(" and ")} to cut clips. Steps: ${SETUP}`;
+    else if (!t.ffmpeg) line = `The laptop needs ffmpeg to cut clips. Steps: ${SETUP}`;
+    else if (!t.ytdlp && !st.recorder) line = `The laptop needs ${[!t.ffmpeg && "ffmpeg", !t.ytdlp && "yt-dlp"].filter(Boolean).join(" and ")} to cut clips. Steps: ${SETUP}`;
     else if (!st.twitch?.linked) line = `Link Rosin's Twitch account first (⋯ → Host or ⋯ → Twitch). Steps: ${SETUP}`;
     else line = `${s?.on ? "Auto clipping is on" : "Auto clipping is off"}${st.twitch.channel ? " for #" + st.twitch.channel : ""}. Tall clips fit Instagram Reels, YouTube Shorts and TikTok; wide ones fit YouTube.`;
     out.push(el("p", st.why ? "cl-note cl-bad" : "cl-dim", line));
@@ -179,6 +185,8 @@
       button(setOpen ? "Hide settings" : "Settings", () => { setOpen = !setOpen; draw(); }));
     out.push(row);
     if (folderNote) out.push(el("p", "cl-note cl-folder-note", folderNote));
+    const recLine = recNote();
+    if (recLine) out.push(el("p", "cl-note cl-rec", recLine));
     const mcLine = B.minecraft?.state?.()?.on ? B.minecraft.line() : "";
     if (mcLine) out.push(el("p", "cl-note cl-mc", mcLine));
     const gmLine = !mcLine && B.game?.line ? B.game.line() : "";
@@ -188,6 +196,20 @@
     if (tapNote) out.push(el("p", "cl-note", tapNote));
     if (setOpen && s) out.push(settingsBox(s));
     return out;
+  }
+  // Off stream: how the Rosin Windows app's recording is doing (the laptop hears from it every 10 seconds).
+  function recNote() {
+    const r = st.recorder, s = st.settings;
+    if (!st.loaded || st.why || !s) return "";
+    if (!r) return s.offline === false ? "" : RD?.replay ? "" : "Off stream, clips come from the Rosin Windows app's own recording while you game. Open the Windows app (1.4.0 or newer) on your gaming PC for that.";
+    const pc = r.label || "your PC";
+    if (!r.fresh) return Date.now() - (r.at || 0) < 24 * 3600 * SEC ? `Off-stream clips are paused: the Rosin Windows app on ${pc} isn't checking in. Is it open?` : "";
+    if (r.why === "live") return `You're live, so clips come from Twitch and ${pc} isn't recording.`;
+    if (r.why === "off") return `Recording games for off-stream clips is off. Turn it on in Settings.`;
+    if (r.recording) return `Off stream, ${pc} is recording ${r.game || "your game"} for clips${r.sound ? "" : " (no sound)"}${r.secs ? `, the last ${Math.max(1, Math.round(r.secs / 60))} min kept` : ""}.${r.err ? " " + r.err : ""}`;
+    if (r.err) return `${pc} couldn't record for off-stream clips: ${r.err}`;
+    if (r.why === "starting") return `${pc} is starting its recording of ${r.game || "your game"}…`;
+    return `Off stream, ${pc} records for clips once a game is running.`;
   }
   // A settings change can turn Minecraft mode or the game on or off: tell the chips now, not at the next check.
   const shareGame = (j) => { if (j && (j.minecraft || j.playing)) window.dispatchEvent(new CustomEvent("rosin-game-state", { detail: { minecraft: j.minecraft || undefined, playing: j.playing || undefined } })); };
@@ -207,6 +229,9 @@
     if ("kills" in s) sub.append(tick("My Minecraft kills", "kills"));
     sub.hidden = !s.on;
     box.append(sub, tick("Notice what game I'm playing", "games"), tick('Rosin says "Clipped!" in chat after !clip', "say"));
+    // Off stream: the Rosin Windows app's own recording, once the laptop knows the switch (its gate update).
+    if ("offline" in s) box.append(tick("Record my games when I'm not live (Rosin Windows app)", "offline"),
+      el("p", "cl-dim", "While a game runs and you're off stream, the Windows app keeps the last few minutes of your screen and sound on the PC. Only the part a clip needs goes to the laptop."));
     const pick = (label, k, vals, fmt) => {
       const sel = el("select"); sel.setAttribute("aria-label", label);
       for (const v of vals) { const o = el("option", "", fmt(v)); o.value = v; o.selected = s[k] === v; sel.append(o); }
@@ -229,7 +254,7 @@
     return box;
   }
 
-  const STATE = { waiting: "Waiting for Twitch", making: "Being cut", ready: "Ready", failed: "Didn't work" };
+  const STATE = { waiting: "Waiting for the recording", making: "Being cut", ready: "Ready", failed: "Didn't work" };
   function card(it) {
     const c = el("div", "cl-item " + it.state);
     const shape = shapeOf.get(it.id) || "tall";
@@ -310,7 +335,7 @@
     const top = panel.scrollTop;
     const items = st.items || [];
     const list = el("div", "cl-list");
-    if (st.loaded && !items.length && !st.why) list.append(el("p", "cl-dim", "No clips yet. They show up here while you stream: busy chat, !clip, raids, or your Clip that."));
+    if (st.loaded && !items.length && !st.why) list.append(el("p", "cl-dim", "No clips yet. They show up here while you stream (busy chat, !clip, raids, or your Clip that) and, with the Windows app, while you game off stream."));
     for (const it of items) list.append(card(it));
     const close = button("Close", () => { openPanel(false); openBtn.focus(); }, "cl-close");
     for (const [k, v] of videos) if (!playing.has(k.split(":")[0]) || !(st.items || []).some((x) => x.id === k.split(":")[0])) { try { v.pause(); v.removeAttribute("src"); v.load(); } catch {} videos.delete(k); }
@@ -431,11 +456,12 @@
   // ---------- Rosin's tool: marking a moment when he asks in his own words ----------
   const fn = (name, description, properties, required = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
   H.extraTools.push({ on: () => isSheamus() && !H.noTools() && !!st.settings,
-    def: fn("clip_that", "Clip the last half minute or so of Sheamus's Twitch stream, when he asks you to clip something. The laptop cuts a tall and a wide version for him to save or share from ⋯ → ✂️ Clips.",
+    def: fn("clip_that", "Clip the last half minute or so of Sheamus's Twitch stream (or, off stream, of his game from his PC's own recording), when he asks you to clip something. The laptop cuts a tall and a wide version for him to save or share from ⋯ → ✂️ Clips.",
       { note: { type: "string", description: "A few words on what just happened, for the title" } }),
     run: async (a) => {
       const j = await mark("tap", "Sheamus", a.note || "");
-      return j.ok ? "Marked. The clip shows up in ⋯ → ✂️ Clips once Twitch has saved that part of the stream; nothing gets posted anywhere. Tell him it's clipped."
+      return j.ok ? (j.item?.local ? "Marked from his PC's own recording, since he isn't live. The clip shows up in ⋯ → ✂️ Clips in a minute or so; nothing gets posted anywhere. Tell him it's clipped."
+        : "Marked. The clip shows up in ⋯ → ✂️ Clips once Twitch has saved that part of the stream; nothing gets posted anywhere. Tell him it's clipped.")
         : `Couldn't clip it: ${j.error || "auto clipping isn't set up"}.`;
     } });
   H.extraPrompt.push(() => isSheamus() && st.settings ? "When Sheamus asks you to clip something on stream, use clip_that. Clips land in ⋯ → ✂️ Clips for him to save or share; you never post them anywhere." : "");

@@ -4163,12 +4163,21 @@ function ytFile(req, url, res, origin) {
 //   POST /api/clips/retry { id }          try a failed one again
 //   POST /api/clips/youtube { id, shape } put the tall or wide cut on the YouTube list (still waits for his tap there)
 //   GET  /api/clips/file?id=…&shape=tall|wide|thumb&peek=…&dl=1   play, show or save a clip (its own peek code)
+// Off stream (he's gaming but not live): there's no saved Twitch stream to cut from, so the Rosin Windows app keeps its
+// own short recording of the screen and the PC's sound while a game runs (the last few minutes, on that PC only, thrown
+// away as it goes). The same moments mark clips (kills and deaths seen in ⋯ → Watch, Ctrl+Alt+K, Clip that), and the
+// app sends just that part of its recording here, where it's cut tall and wide like any other clip. "offline" (on by
+// default) switches it off. Nothing records while he's live: Twitch keeps the stream then.
+//   POST /api/clips/recorder { id, label, now, state: { recording, game, from, to, sound, err } }   the app, every 10 s:
+//        answers { record, live, now, want: [clips waiting for this recording] }
+//   POST /api/clips/part?id=…&i=…&n=…&start=…&end=…   one piece (a webm, up to 10 s) of the recording for an off-stream clip
+//   POST /api/clips/missing { id, why }  the app has no recording for that clip
 const CLIP_FILE = STATE_DIR && join(STATE_DIR, "clips.json");
 const CLIP_DIR = join(STATE_DIR || tmpdir(), "clips");
 const CLIP_MAX = 60;
 const CLIP_REASONS = ["busy", "command", "event", "rosin", "game", "tap"];
-const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, game: true, kills: true, games: true, mc: "auto", before: 30, after: 15, say: true, keepDays: 14 };
-const ac = { items: [], settings: { ...CLIP_DEFAULTS }, live: null, making: false, vods: null, vodsAt: 0, lastSay: 0, game: null, play: null, cat: null };
+const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, game: true, kills: true, games: true, mc: "auto", before: 30, after: 15, say: true, keepDays: 14, offline: true };
+const ac = { items: [], settings: { ...CLIP_DEFAULTS }, live: null, making: false, vods: null, vodsAt: 0, lastSay: 0, game: null, play: null, cat: null, rec: null };
 try {
   if (CLIP_FILE && existsSync(CLIP_FILE)) {
     const j = JSON.parse(readFileSync(CLIP_FILE, "utf8"));
@@ -4187,7 +4196,7 @@ const clipsChanged = () => { saveClips(); bump(); };
 for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => { if (clipSaveTimer) clipSaveNow(); process.exit(0); });
 function clipSettingsFrom(b, base) {
   const s = { ...base };
-  for (const k of ["on", "busy", "command", "events", "rosin", "game", "kills", "games", "say"]) if (typeof b[k] === "boolean") s[k] = b[k];
+  for (const k of ["on", "busy", "command", "events", "rosin", "game", "kills", "games", "say", "offline"]) if (typeof b[k] === "boolean") s[k] = b[k];
   if (["auto", "on", "off"].includes(b.mc)) s.mc = b.mc;
   if ([15, 20, 30, 45, 60].includes(Number(b.before))) s.before = Number(b.before);
   if ([10, 15, 20, 30].includes(Number(b.after))) s.after = Number(b.after);
@@ -4195,10 +4204,10 @@ function clipSettingsFrom(b, base) {
   return s;
 }
 const clipName = (it, shape) => `${it.id}-${shape}.${shape === "thumb" ? "jpg" : "mp4"}`;
-function clipForget(it) { for (const s of ["tall", "wide", "thumb"]) try { unlinkSync(join(CLIP_DIR, clipName(it, s))); } catch {} it.files = {}; }
+function clipForget(it) { for (const s of ["tall", "wide", "thumb"]) try { unlinkSync(join(CLIP_DIR, clipName(it, s))); } catch {} it.files = {}; clipPartsForget(it); }
 const clipShow = (it) => ({ id: it.id, at: it.at, state: it.state, step: it.step || "", error: it.error || "", reasons: it.reasons || [], secs: it.secs || 0,
   title: it.title || "", caption: it.caption || "", source: it.source || "", kept: !!it.kept, files: { tall: !!it.files?.tall, wide: !!it.files?.wide, thumb: !!it.files?.thumb },
-  sizes: it.sizes || {}, peek: it.files?.tall || it.files?.wide ? it.peek : "", youtube: it.youtube || {}, game: it.game || "" });
+  sizes: it.sizes || {}, peek: it.files?.tall || it.files?.wide ? it.peek : "", youtube: it.youtube || {}, game: it.game || "", local: !!it.local, recLabel: it.local ? it.recLabel || "" : "" });
 function clipLabel(r) {
   if (r.kind === "command") return `!clip by ${r.by}`;
   if (r.kind === "event") return r.note || "a stream event";
@@ -4268,14 +4277,14 @@ async function clipCategory() {
 }
 const gameNow = () => { const g = gameShared(); return g.on && g.naming !== false ? g.name : ""; };
 function clipGameLater(it) {
-  if (it.game || ac.settings.games === false) return;
+  if (it.game || it.local || ac.settings.games === false) return;   // off stream, the last stream's category isn't the game
   clipCategory().then((name) => {
     if (!it.game && name && !NOT_GAME_CATS.test(name) && ac.items.includes(it)) { it.game = name; clipsChanged(); }
   }).catch(() => {});
 }
 
 // Is the stream on right now? Asked at most once a minute (false: Twitch says offline; null: couldn't tell).
-const CLIP_OFFLINE = "You're not live on Twitch right now, so there's nothing for Rosin to clip. Clips are cut from your saved Twitch stream, so they work while you stream.";
+const CLIP_OFFLINE = "You're not live on Twitch right now, so there's nothing for Rosin to clip. Off stream, Rosin clips from the Rosin Windows app's own recording while a game runs there (1.4.0 or newer, with Record my games off stream on in ⋯ → Video → Clips → Settings).";
 async function clipLive() {
   if (ac.live && Date.now() - ac.live.at < 60000) return ac.live.on;
   let on = null;
@@ -4288,15 +4297,94 @@ async function clipLive() {
   return on;
 }
 
+// ---- off stream: the Windows app's own recording ----
+// The app (rosin/rosin-replay.js in it) checks in every 10 s with what it's recording. It's "fresh" for 45 s after.
+const REC_FRESH_MS = 45000;
+const REC_PART_MAX = 80 * 1024 * 1024;   // one 10 s piece; 1080p at 8 Mbit/s is about 10 MB
+const REC_PARTS_MAX = 24;                // a two-minute clip is 13 pieces
+const REC_WAIT_MS = 5 * 60000;           // no recording by five minutes after the moment: it isn't coming
+const recFresh = () => !!ac.rec && Date.now() - ac.rec.at < REC_FRESH_MS;
+const recUsable = () => ac.settings.offline !== false && recFresh() && !!ac.rec.recording;
+const recShow = () => (ac.rec ? { fresh: recFresh(), id: ac.rec.id, label: ac.rec.label, recording: !!ac.rec.recording, game: ac.rec.game, sound: ac.rec.sound,
+  secs: ac.rec.secs, err: ac.rec.err, at: ac.rec.at, why: ac.rec.why } : null);
+async function recCheckIn(b) {
+  const id = String(b.id || "").replace(/[^\w-]/g, "").slice(0, 40);
+  if (!id) throw fail(400, "Which recorder is this?");
+  const s = b.state && typeof b.state === "object" ? b.state : {};
+  const live = await clipLive();
+  const before = JSON.stringify(recShow());
+  // Recording only makes sense off stream (Twitch keeps the stream while he's live) and with the switch on.
+  const record = ac.settings.offline !== false && live !== true;
+  ac.rec = { id, label: String(b.label || "the Windows app").replace(/[\u0000-\u001f<>]/g, " ").slice(0, 40), recording: s.recording === true && record,
+    game: playName(s.game), sound: s.sound !== false, secs: Math.max(0, Math.min(3600, Math.round(Number(s.secs) || 0))), err: ytLine(s.err || "", 200),
+    why: !record ? (live === true ? "live" : "off") : s.recording ? "" : s.game ? "starting" : "no-game", at: Date.now() };
+  const now = Date.now();
+  // Off-stream clips this recording owes: their moment is over (with its "after" part), and nothing's been sent yet.
+  const want = ac.items.filter((x) => x.local && x.rec === id && x.state === "waiting" && !x.got && now >= x.end + 1500)
+    .map((x) => ({ id: x.id, start: x.start, end: x.end }));
+  if (JSON.stringify(recShow()) !== before) bump();
+  return { ok: true, record, live, now, want };
+}
+function clipPartsForget(it) {
+  for (const p of it.parts || []) if (p?.f) try { unlinkSync(join(CLIP_DIR, p.f)); } catch {}
+  it.parts = []; it.got = false;
+}
+// One piece of the app's recording for an off-stream clip, sent as the request's body (a webm or an mp4).
+async function recPart(req, url) {
+  const it = ac.items.find((x) => x.id === String(url.searchParams.get("id") || ""));
+  if (!it || !it.local) throw fail(404, "That clip isn't here any more.");
+  if (it.state !== "waiting" || it.got) throw fail(409, "That clip already has its recording.");
+  const n = Math.round(Number(url.searchParams.get("n"))), i = Math.round(Number(url.searchParams.get("i")));
+  if (!(n >= 1 && n <= REC_PARTS_MAX && i >= 0 && i < n)) throw fail(400, "That piece doesn't fit the clip.");
+  const start = Number(url.searchParams.get("start")), end = Number(url.searchParams.get("end"));
+  if (!(start > 0 && end > start && end - start < 10 * 60000)) throw fail(400, "That piece has no times.");
+  const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  const ext = { "video/webm": "webm", "video/x-matroska": "mkv", "video/mp4": "mp4" }[type];
+  if (!ext) throw fail(415, "Send the recording as a webm or mp4 video.");
+  const f = `${it.id}-part-${i}.${ext}`, path = join(CLIP_DIR, f);
+  let size = 0;
+  await new Promise((ok, no) => {
+    const w = createWriteStream(path, { mode: 0o600 });
+    req.on("data", (c) => { size += c.length; if (size > REC_PART_MAX) { req.destroy(); w.destroy(); no(fail(413, "That piece of the recording is too big.")); } });
+    req.on("error", no); w.on("error", no); w.on("finish", ok);
+    req.pipe(w);
+  }).catch((e) => { try { unlinkSync(path); } catch {} throw e; });
+  if (size < 200) { try { unlinkSync(path); } catch {} throw fail(400, "That piece of the recording came through empty."); }
+  if (!ac.items.includes(it) || it.state !== "waiting") { try { unlinkSync(path); } catch {} throw fail(409, "That clip changed while the piece came in."); }
+  it.parts = Array.isArray(it.parts) ? it.parts : [];
+  it.parts[i] = { f, start, end, size };
+  it.partsN = n;
+  const have = it.parts.filter(Boolean).length;
+  if (have >= n) { it.got = true; it.next = 0; it.step = "Got the recording from your PC. Cutting it next…"; clipsChanged(); }
+  else { it.step = `Getting the recording from your PC (${have} of ${n})…`; saveClips(); bump(); }
+  return { ok: true, have, of: n };
+}
+function recMissing(b) {
+  const it = ac.items.find((x) => x.id === String(b.id || ""));
+  if (!it || !it.local) throw fail(404, "That clip isn't here any more.");
+  if (it.state !== "waiting" || it.got) return { ok: true };
+  clipPartsForget(it);
+  it.state = "failed"; it.step = "";
+  it.error = ytLine(b.why, 200) || "Your PC wasn't recording at that moment, so there's nothing to cut.";
+  clipsChanged();
+  return { ok: true };
+}
+
 // A moment worth a clip. Marks close together become one clip, a bit longer.
 function clipMark(m) {
   const kind = CLIP_REASONS.includes(m.kind) ? m.kind : "tap", s = ac.settings, now = Date.now();
   if (kind !== "tap" && (!s.on || !s[kind === "event" ? "events" : kind])) return { ok: false, why: "off" };
-  const ch = String(m.ch || twitchHere.status?.channel || syncVal("channel") || "").replace(/[^\w]/g, "").toLowerCase();
-  if (!/^\w{2,25}$/.test(ch)) throw fail(409, "Rosin doesn't know your Twitch channel yet. Set it under ⋯ → Twitch.");
-  const at = Math.min(now, Math.max(now - 10 * 60000, Number(m.at) || now));
+  const local = !!m.local;   // off stream: cut from the Windows app's own recording, not Twitch's
+  let ch = String(m.ch || twitchHere.status?.channel || syncVal("channel") || "").replace(/[^\w]/g, "").toLowerCase();
+  if (!/^\w{2,25}$/.test(ch)) {
+    if (!local) throw fail(409, "Rosin doesn't know your Twitch channel yet. Set it under ⋯ → Twitch.");
+    ch = "";   // off stream, the channel only goes in the caption's link
+  }
+  // Off stream the recording only reaches back a few minutes: a moment from longer ago can't be cut.
+  const at = Math.min(now, Math.max(now - (local ? 60000 : 10 * 60000), Number(m.at) || now));
   const reason = { kind, by: String(m.by || "").replace(/[^\w ]/g, "").slice(0, 30), note: ytText(m.note, 120), at };
-  const near = ac.items.find((x) => x.ch === ch && x.state === "waiting" && Math.abs(at - x.at) < 45000);
+  // (Not an off-stream one whose recording has started coming in: the pieces on the way wouldn't cover more.)
+  const near = ac.items.find((x) => x.ch === ch && !!x.local === local && x.state === "waiting" && !x.got && !(x.parts || []).some(Boolean) && Math.abs(at - x.at) < 45000);
   if (near) {
     near.reasons = [...(near.reasons || []), clipLabel(reason)].slice(-6);
     near.end = Math.min(near.start + 120000, Math.max(near.end, at + s.after * 1000));
@@ -4311,12 +4399,14 @@ function clipMark(m) {
   if (kind !== "tap" && (recent.some((x) => now - x.made < 60000) || recent.length >= 20)) return { ok: false, why: "busy" };
   const it = { id: randomUUID().slice(0, 10), at, made: now, ch, state: "waiting", step: "Waiting for Twitch to save that part of the stream…", reasons: [clipLabel(reason)],
     start: at - s.before * 1000, end: at + s.after * 1000, secs: s.before + s.after, tries: 0, next: now + 3 * 60000, peek: randomBytes(12).toString("hex"), files: {}, title: "", caption: "" };
-  it.game = gameNow();   // the title and caption know what he was playing
+  if (local) Object.assign(it, { local: true, rec: ac.rec?.id || "", recLabel: ac.rec?.label || "your PC", parts: [], got: false, next: 0,
+    step: `Recording the rest of the moment on ${ac.rec?.label || "your PC"}, then it comes here…` });
+  it.game = gameNow() || (local && ac.rec?.game) || "";   // the title and caption know what he was playing
   ac.items.push(it);
   while (ac.items.length > CLIP_MAX) { const i = ac.items.findIndex((x) => !x.kept && x.state !== "making"); if (i < 0) break; clipForget(ac.items[i]); ac.items.splice(i, 1); }
   clipsChanged();
-  clipGameLater(it);   // nothing known from the PC: the Twitch category, if it's a game
-  console.log(new Date().toISOString(), `clips: marked a moment in #${ch} (${clipLabel(reason)})${it.game ? " in " + it.game : ""}`);
+  if (!local) clipGameLater(it);   // nothing known from the PC: the Twitch category, if it's a game
+  console.log(new Date().toISOString(), `clips: marked a moment ${local ? "off stream on " + it.recLabel : "in #" + ch} (${clipLabel(reason)})${it.game ? " in " + it.game : ""}`);
   return { ok: true, item: clipShow(it) };
 }
 
@@ -4363,32 +4453,7 @@ async function clipCut(it) {
     await clipRun(YTDLP, args, 20 * 60000, "Fetching it from Twitch");
     const got = clipProbe(raw);
     if (got >= 0 && got < Math.min(secs * 0.6, secs - 5)) throw Object.assign(new Error("Twitch hasn't saved all of that part yet."), { soon: true });
-    const enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-threads", "2", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"];
-    it.step = "Cutting the tall one (Reels, Shorts, TikTok)…"; clipsChanged();
-    await clipRun(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-t", String(secs),
-      "-filter_complex", "[0:v]split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:4,eq=brightness=-0.08[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]",
-      "-map", "[v]", "-map", "0:a?", ...enc, join(CLIP_DIR, clipName(it, "tall"))], 30 * 60000, "Cutting the tall clip");
-    it.files = { ...it.files, tall: true };
-    it.step = "Cutting the wide one…"; clipsChanged();
-    await clipRun(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-t", String(secs), "-vf", "scale='min(1920,iw)':-2,format=yuv420p", ...enc, join(CLIP_DIR, clipName(it, "wide"))], 30 * 60000, "Cutting the wide clip");
-    it.files.wide = true;
-    try { await clipRun(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(Math.min(secs / 2, it.at - it.start > 0 ? (it.at - it.start) / 1000 : 2)), "-i", raw, "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", join(CLIP_DIR, clipName(it, "thumb"))], 60000, "The picture"); it.files.thumb = true; } catch {}
-    it.sizes = {};
-    for (const s of ["tall", "wide"]) try { it.sizes[s] = statSync(join(CLIP_DIR, clipName(it, s))).size; } catch {}
-    if (!it.title) {
-      it.step = "Rosin is writing the title…"; clipsChanged();
-      try {
-        const w = await ytWrite(`Write a title and a caption for a ${secs}-second clip from Stoned Sheamus's Twitch stream "${v.title}", for Instagram Reels and YouTube Shorts. `
-          + (it.game ? `He was playing ${it.game}. ` : "")
-          + `Rosin clipped it because: ${it.reasons.join("; ")}. You can't see the video, so don't claim what happens in it beyond that. `
-          + "The title is catchy and under 70 characters. The caption is 1 or 2 short, playful sentences.", '"title" and "caption"', 400, 0.8);
-        it.title = ytLine(w.title, 100); it.caption = ytText(w.caption, 600);
-      } catch {}
-      it.title ||= ytLine(v.title, 100) || "Stream highlight";
-      it.caption ||= "A moment from the stream.";
-      it.caption = ytText(`${it.caption}\n\nLive on Twitch: twitch.tv/${vods.login || it.ch}`, 900);
-    }
-    it.state = "ready"; it.step = ""; it.error = "";
+    await clipFinish(it, raw, secs, `from Stoned Sheamus's Twitch stream "${v.title}"`, vods.login || it.ch);
     console.log(new Date().toISOString(), `clips: ready (${secs} s from ${it.source})`);
   } catch (e) {
     clipForget(it);
@@ -4399,14 +4464,107 @@ async function clipCut(it) {
     ac.making = false; clipsChanged();
   }
 }
+// The cutting both kinds share, from one video of the moment (raw): tall, wide, a picture, then Rosin's title and caption.
+async function clipFinish(it, raw, secs, about, login) {
+  const enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-threads", "2", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"];
+  it.step = "Cutting the tall one (Reels, Shorts, TikTok)…"; clipsChanged();
+  await clipRun(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-t", String(secs),
+    "-filter_complex", "[0:v]split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:4,eq=brightness=-0.08[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]",
+    "-map", "[v]", "-map", "0:a?", ...enc, join(CLIP_DIR, clipName(it, "tall"))], 30 * 60000, "Cutting the tall clip");
+  it.files = { ...it.files, tall: true };
+  it.step = "Cutting the wide one…"; clipsChanged();
+  await clipRun(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-t", String(secs), "-vf", "scale='min(1920,iw)':-2,format=yuv420p", ...enc, join(CLIP_DIR, clipName(it, "wide"))], 30 * 60000, "Cutting the wide clip");
+  it.files.wide = true;
+  try { await clipRun(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(Math.min(secs / 2, it.at - it.start > 0 ? (it.at - it.start) / 1000 : 2)), "-i", raw, "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", join(CLIP_DIR, clipName(it, "thumb"))], 60000, "The picture"); it.files.thumb = true; } catch {}
+  it.sizes = {};
+  for (const s of ["tall", "wide"]) try { it.sizes[s] = statSync(join(CLIP_DIR, clipName(it, s))).size; } catch {}
+  if (!it.title) {
+    it.step = "Rosin is writing the title…"; clipsChanged();
+    try {
+      const w = await ytWrite(`Write a title and a caption for a ${secs}-second clip ${about}, for Instagram Reels and YouTube Shorts. `
+        + (it.game ? `He was playing ${it.game}. ` : "")
+        + `Rosin clipped it because: ${it.reasons.join("; ")}. You can't see the video, so don't claim what happens in it beyond that. `
+        + "The title is catchy and under 70 characters. The caption is 1 or 2 short, playful sentences.", '"title" and "caption"', 400, 0.8);
+      it.title = ytLine(w.title, 100); it.caption = ytText(w.caption, 600);
+    } catch {}
+    it.title ||= it.local ? ytLine(it.game ? `${it.game} moment` : "Game moment", 100) : ytLine(about.replace(/^.*"(.*)"$/, "$1"), 100) || "Stream highlight";
+    it.caption ||= it.local ? "A moment from my game." : "A moment from the stream.";
+    if (login) it.caption = ytText(`${it.caption}\n\n${it.local ? "Catch me" : "Live"} on Twitch: twitch.tv/${login}`, 900);
+  }
+  it.state = "ready"; it.step = ""; it.error = "";
+}
+// Off stream: the pieces the Windows app sent, joined and trimmed to the moment, then cut like any clip.
+async function clipCutLocal(it) {
+  if (!ytToolCheck().ffmpeg) {
+    it.step = "The laptop needs ffmpeg to cut clips (tavernworks.dev/local-ai/#clips). It'll cut this once it's there.";
+    it.next = Date.now() + 5 * 60000; saveClips(); return;
+  }
+  const parts = (it.parts || []).filter(Boolean).filter((p) => existsSync(join(CLIP_DIR, p.f))).sort((a, b) => a.start - b.start);
+  if (!parts.length) { it.state = "failed"; it.step = ""; it.error = "The recording from your PC didn't arrive."; it.got = false; clipsChanged(); return; }
+  const from = Math.max(it.start, parts[0].start), to = Math.min(it.end, parts[parts.length - 1].end);
+  const secs = Math.max(3, Math.round((to - from) / 1000));
+  const off = Math.max(0, (from - parts[0].start) / 1000);
+  it.state = "making"; it.tries = (it.tries || 0) + 1; it.secs = secs; it.error = "";
+  it.source = `Recorded off stream on ${it.recLabel || "your PC"}`;
+  it.step = "Joining the recording from your PC…"; clipsChanged();
+  ac.making = true;
+  const raw = join(CLIP_DIR, it.id + "-raw.mp4");
+  try {
+    // Every piece gets the first one's size (a window can change size between pieces) and a steady 30 frames a second.
+    const dims = clipDims(join(CLIP_DIR, parts[0].f)) || { w: 1280, h: 720 };
+    const W = Math.min(1920, dims.w - (dims.w % 2)), Hh = Math.round(dims.h * (W / dims.w) / 2) * 2;
+    const sound = parts.every((p) => clipHasSound(join(CLIP_DIR, p.f)));
+    const ins = [], chains = [], cat = [];
+    parts.forEach((p, i) => {
+      ins.push("-fflags", "+genpts", "-i", join(CLIP_DIR, p.f));
+      chains.push(`[${i}:v]scale=${W}:${Hh}:force_original_aspect_ratio=decrease,pad=${W}:${Hh}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v${i}]`);
+      if (sound) chains.push(`[${i}:a]aresample=48000,aformat=channel_layouts=stereo[a${i}]`);
+      cat.push(`[v${i}]` + (sound ? `[a${i}]` : ""));
+    });
+    const graph = [...chains, `${cat.join("")}concat=n=${parts.length}:v=1:a=${sound ? 1 : 0}[cv]${sound ? "[ca]" : ""}`,
+      `[cv]trim=start=${off.toFixed(3)}:duration=${secs},setpts=PTS-STARTPTS[v]`, ...(sound ? [`[ca]atrim=start=${off.toFixed(3)}:duration=${secs},asetpts=PTS-STARTPTS[a]`] : [])].join(";");
+    await clipRun(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...ins, "-filter_complex", graph, "-map", "[v]", ...(sound ? ["-map", "[a]", "-c:a", "aac", "-b:a", "160k"] : []),
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-threads", "2", "-movflags", "+faststart", raw], 30 * 60000, "Joining the recording");
+    // The moment itself sits this far into the joined video (for the picture).
+    const login = String(ac.vods?.login || it.ch || syncVal("channel") || "").replace(/[^\w]/g, "").toLowerCase();
+    await clipFinish(it, raw, secs, `of Stoned Sheamus gaming off stream (not live)`, /^\w{2,25}$/.test(login) ? login : "");
+    clipPartsForget(it);
+    console.log(new Date().toISOString(), `clips: ready (${secs} s off stream from ${it.recLabel || "the PC"})`);
+  } catch (e) {
+    for (const s of ["tall", "wide", "thumb"]) try { unlinkSync(join(CLIP_DIR, clipName(it, s))); } catch {}
+    it.files = {};
+    it.state = "failed"; it.step = ""; it.error = e.message; console.error(new Date().toISOString(), "clips (off stream):", e.message);
+  } finally {
+    try { unlinkSync(raw); } catch {}
+    ac.making = false; clipsChanged();
+  }
+}
+function clipDims(path) {
+  try {
+    const [w, h] = execFileSync(process.env.GATE_FFPROBE || "ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path], { timeout: 20000 }).toString().trim().split(",").map(Number);
+    return w > 16 && h > 16 ? { w, h } : null;
+  } catch { return null; }
+}
+function clipHasSound(path) {
+  try { return !!execFileSync(process.env.GATE_FFPROBE || "ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", path], { timeout: 20000 }).toString().trim(); }
+  catch { return false; }
+}
 // Every 20 s: cut the next clip that's due, and let old ones go.
 setInterval(() => {
   const now = Date.now(), days = ac.settings.keepDays * 86400000;
   let gone = false;
   for (const it of [...ac.items]) if (!it.kept && it.state !== "making" && now - it.made > days) { clipForget(it); ac.items.splice(ac.items.indexOf(it), 1); gone = true; }
+  // Off-stream clips whose recording never came (the app closed, the PC slept).
+  for (const it of ac.items) if (it.local && it.state === "waiting" && !it.got && now - it.end > REC_WAIT_MS) {
+    clipPartsForget(it);
+    Object.assign(it, { state: "failed", step: "", error: `The recording from ${it.recLabel || "your PC"} never came. Is the Rosin Windows app still open there?` });
+    gone = true;
+  }
   if (gone) clipsChanged();
   if (ac.making) return;
-  const due = ac.items.find((x) => x.state === "waiting" && now >= (x.next || 0) && now >= x.end + 90000);
+  const local = ac.items.find((x) => x.local && x.state === "waiting" && x.got && now >= (x.next || 0));
+  if (local) { clipCutLocal(local).catch((e) => { ac.making = false; console.error("clips:", e.message); }); return; }
+  const due = ac.items.find((x) => !x.local && x.state === "waiting" && now >= (x.next || 0) && now >= x.end + 90000);
   if (due) clipCut(due).catch((e) => { ac.making = false; console.error("clips:", e.message); });
 }, Number(process.env.GATE_CLIPS_TICK_MS) || 20000).unref?.();
 
@@ -4422,12 +4580,17 @@ async function clipsRoute(kind, b) {
   const tools = () => ytToolCheck();
   if (kind === "list") return { items: ac.items.slice().reverse().map(clipShow), settings: ac.settings, tools: tools(), persist: persists(),
     twitch: { linked: !!(links.host || links.twitch), channel: twitchHere.status?.channel || String(syncVal("channel") || "") }, youtube: !!GOOGLE && gHas("youtube"),
-    minecraft: mcShared(), playing: gameShared() };
+    minecraft: mcShared(), playing: gameShared(), recorder: recShow(), now: Date.now() };
   if (kind === "game") return mcGame(b);
+  if (kind === "recorder") return recCheckIn(b);
+  if (kind === "missing") return recMissing(b);
   if (kind === "mark") {
-    // Clips are cut from his saved Twitch stream, so with the stream off there's nothing to cut: say so now rather than
-    // keep a clip waiting hours for a stream that never was. Only when Twitch plainly says he's offline.
-    if ((await clipLive()) === false) return { ok: false, why: "offline", error: CLIP_OFFLINE };
+    // Clips are cut from his saved Twitch stream while he's live. Off stream, the Windows app's own recording does it
+    // (when it's recording a game right now). With neither, say so now rather than keep a clip waiting hours for a
+    // stream that never was. Only when Twitch plainly says he's offline, or nothing about Twitch is known but the PC records.
+    const live = await clipLive();
+    if (live !== true && recUsable()) return clipMark({ kind: b.reason, by: b.by, note: b.note, at: b.at, local: true });
+    if (live === false) return { ok: false, why: "offline", error: CLIP_OFFLINE };
     const r = clipMark({ kind: b.reason, by: b.by, note: b.note, at: b.at });
     if (r.ok && !r.merged && b.reason === "command") clipSay(`Clipped! Rosin cuts it once Twitch saves that part of the stream.`);
     return r;
@@ -4447,6 +4610,12 @@ async function clipsRoute(kind, b) {
   }
   if (kind === "retry") {
     if (it.state !== "failed") throw fail(409, "That one didn't fail.");
+    if (it.local) {
+      // Off stream, the recording itself is gone from the PC by now: only one that came here can be cut again.
+      const have = (it.parts || []).filter(Boolean).filter((p) => existsSync(join(CLIP_DIR, p.f))).length;
+      if (!have || have < (it.partsN || 0)) throw fail(409, "The recording for that one isn't kept any more, so it can't be tried again.");
+      Object.assign(it, { state: "waiting", step: "Trying again…", error: "", got: true, next: 0, made: Date.now() }); clipsChanged(); return { ok: true, item: clipShow(it) };
+    }
     Object.assign(it, { state: "waiting", step: "Trying again…", error: "", tries: 0, next: 0, made: Date.now() }); clipsChanged(); return { ok: true, item: clipShow(it) };
   }
   if (kind === "youtube") {
@@ -4458,7 +4627,7 @@ async function clipsRoute(kind, b) {
     await new Promise((ok, no) => { const r = createReadStream(join(CLIP_DIR, clipName(it, shape))), w = createWriteStream(join(YT_DIR, out), { mode: 0o600 }); r.on("error", no); w.on("error", no); w.on("finish", ok); r.pipe(w); });
     const login = ac.vods?.login || it.ch;
     const y = ytAdd({ kind: "clip", vertical: shape === "tall", secs: it.secs, source: it.source || "an automatic clip", file: out, size: statSync(join(YT_DIR, out)).size,
-      title: it.title || "Stream highlight", description: ytText(it.caption.replace(/\n\nLive on Twitch: .*$/s, "") + ytTwitchLink(login) + (shape === "tall" ? "\n\n#Shorts" : ""), 4800) });
+      title: it.title || "Stream highlight", description: ytText(it.caption.replace(/\n\n(?:Live|Catch me) on Twitch: .*$/s, "") + ytTwitchLink(login) + (shape === "tall" ? "\n\n#Shorts" : ""), 4800) });
     it.youtube = { ...(it.youtube || {}), [shape]: y.id }; clipsChanged();
     return { ok: true, item: clipShow(it), youtube: ytShow(y) };
   }
@@ -4501,7 +4670,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, anygame: true, transcripts: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, anygame: true, offstream: true, transcripts: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
@@ -4600,10 +4769,16 @@ const server = http.createServer(async (req, res) => {
       if (!allowed("yt:" + clientIp(req), YT_PER_IP)) return send(res, 429, { error: "Too many YouTube requests. Wait a few minutes." }, origin);
       return send(res, 200, await youtubeRoute(ytKind, await readJson(req)), origin);
     }
-    const clipKind = /^\/api\/clips\/(list|mark|settings|edit|keep|drop|retry|youtube|game)$/.exec(url.pathname)?.[1];
+    if (req.method === "POST" && url.pathname === "/api/clips/part") {
+      if (!allowed("clipspart:" + clientIp(req), { n: 600, ms: 10 * 60 * 1000 })) return send(res, 429, { error: "Too many clip pieces. Wait a few minutes." }, origin);
+      return send(res, 200, await recPart(req, url), origin);
+    }
+    const clipKind = /^\/api\/clips\/(list|mark|settings|edit|keep|drop|retry|youtube|game|recorder|missing)$/.exec(url.pathname)?.[1];
     if (clipKind && req.method === "POST") {
-      // The list is polled while ⋯ → Clips is open (every few seconds), so it gets more room than the changes.
-      if (!allowed((clipKind === "list" || clipKind === "game" ? "clipslist:" : "clips:") + clientIp(req), clipKind === "list" || clipKind === "game" ? { n: 900, ms: 10 * 60 * 1000 } : YT_PER_IP)) return send(res, 429, { error: "Too many clip requests. Wait a few minutes." }, origin);
+      // The list is polled while ⋯ → Clips is open (every few seconds), so it gets more room than the changes; the
+      // Windows app checks in every 10 s while it can record.
+      const polled = clipKind === "list" || clipKind === "game" || clipKind === "recorder" || clipKind === "missing";
+      if (!allowed((polled ? "clipslist:" : "clips:") + clientIp(req), polled ? { n: 900, ms: 10 * 60 * 1000 } : YT_PER_IP)) return send(res, 429, { error: "Too many clip requests. Wait a few minutes." }, origin);
       return send(res, 200, await clipsRoute(clipKind, await readJson(req)), origin);
     }
     if (url.pathname === "/api/sync" && (req.method === "GET" || req.method === "POST")) {

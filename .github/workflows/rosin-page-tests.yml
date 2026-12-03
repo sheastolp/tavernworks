@@ -6,7 +6,7 @@ name: Rosin page tests
 on:
   push:
     branches: ["**"]
-    paths: ["rosin/**", "local-ai/gate/**", "sudoku/play/**", "stage.js", "overlays/**", ".github/rosin-tests/**", ".github/workflows/rosin-page-tests.yml"]
+    paths: ["rosin/**", "local-ai/gate/**", "apps/rosin-desktop/recorder.js", "sudoku/play/**", "stage.js", "overlays/**", ".github/rosin-tests/**", ".github/workflows/rosin-page-tests.yml"]
   workflow_dispatch:
 
 permissions:
@@ -154,6 +154,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_clips_page.js
+      - name: Off-stream clips on the laptop (from the Windows app's recording)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_offstream_gate.js
+      - name: Off-stream clips in the page, with the Windows app's recorder
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_offstream_page.js
       - name: Fortnite chest counter on the laptop
         if: always()
         working-directory: .github/rosin-tests

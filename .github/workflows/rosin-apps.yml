@@ -149,6 +149,9 @@ jobs:
           npm install --no-audit --no-fund
           mkdir -p shots
           ROSIN_SHOTS=$PWD/shots timeout 120 xvfb-run -a -s "-screen 0 1600x1000x24" npx electron . --no-sandbox 2>&1 | grep -E "ROSIN-|Error|error" | head -40 || true
+          # Off-stream clips: the recorder (replay.js) records this screen in pieces, finishes one on request, and cleans up.
+          ROSIN_REPLAY_TEST=1 timeout 150 xvfb-run -a -s "-screen 0 1600x1000x24" npx electron . --no-sandbox 2>&1 | grep "ROSIN-REPLAY" | tee replay.log
+          grep -q "ROSIN-REPLAY RESULT .* 0 failed" replay.log
           for f in shots/*.png; do
             n=$(basename "$f" .png)
             python3 -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGBA');bg=Image.new('RGBA',im.size,(70,90,140,255));bg.alpha_composite(im);bg=bg.convert('RGB');bg.thumbnail((420,620));bg.save(sys.argv[2],quality=60)" "$f" "$n.jpg"
@@ -173,6 +176,16 @@ jobs:
           npm version "${ROSIN_VERSION:-1.0.${{ github.run_number }}}" --no-git-tag-version --allow-same-version
           npm install --no-audit --no-fund
           npx electron-builder --win --publish never
+      # Off-stream clips on real Windows: the recorder records the screen (and the PC's sound, where the runner has any)
+      # in pieces, finishes one on request, and cleans up. It doesn't hold up a build.
+      - name: Off-stream recorder on Windows
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: apps/rosin-desktop
+        shell: bash
+        run: |
+          ROSIN_REPLAY_TEST=1 npx electron . 2>&1 | grep "ROSIN-REPLAY" | tee replay.log
+          grep -q "ROSIN-REPLAY RESULT .* 0 failed" replay.log
       - uses: actions/upload-artifact@v4
         with:
           name: Rosin-windows
