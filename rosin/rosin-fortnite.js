@@ -191,20 +191,21 @@
   });
 
   // ---------- chests by themselves: learned from his hand counts, spotted in the shared game window ----------
-  const KE = window.RosinKillEyes, CKEY = "rosin.web.chestsign", NEED = 3;
+  // rosin-kill-eyes.js loads after this file, so it is looked up when needed.
+  const ke = () => window.RosinKillEyes, CKEY = "rosin.web.chestsign", NEED = 3;
   const AUTO_GAP = 6 * SEC, SAME = 8 * SEC;   // one chest, one count; a hand count this close to Rosin's is the same chest
   // { maps: [what each hand-counted chest showed], sign, aspect (the shared window's shape), paused, at }
   const cs = (() => { try { const v = JSON.parse(localStorage.getItem(CKEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } })();
   if (!Array.isArray(cs.maps)) cs.maps = [];
   const saveCs = () => { try { localStorage.setItem(CKEY, JSON.stringify(cs)); } catch {} };
   const sharing = () => !!B.watch?.state?.().sharing;
-  const eyesOk = () => !!(KE && c?.on && c.mode !== "off" && isSheamus());
+  const eyesOk = () => !!(ke() && c?.on && c.mode !== "off" && isSheamus());
   const autoOn = () => !!(cs.sign && !cs.paused);
   const chestSeeing = () => eyesOk() && sharing() && (autoOn() || !cs.sign);
   let lastAuto = 0, lastHand = 0, autoUndone = true, chestNote = "", shapeWarned = false;
   const cDbg = { taught: 0, miss: null, seen: 0, skipped: 0, undone: 0 };
   const chestSpot = (b) => {
-    const cx = (b[0] + b[2] + 1) / 2 / KE.GW, cy = (b[1] + b[3] + 1) / 2 / KE.GH;
+    const cx = (b[0] + b[2] + 1) / 2 / ke().GW, cy = (b[1] + b[3] + 1) / 2 / ke().GH;
     const v = cy < 0.34 ? "top" : cy > 0.66 ? "bottom" : "middle", h = cx < 0.34 ? "left" : cx > 0.66 ? "right" : "";
     return h ? `${v} ${h}` : v === "middle" ? "middle" : `${v} middle`;
   };
@@ -218,7 +219,7 @@
     shapeWarned = false;
     const as = (x) => ({ sc: x.sc2, col: x.col });
     const before = looks.slice(0, -1), prev = before.length ? [as(before[before.length - 1])] : [];
-    if (KE.killSeen(as(L), prev, cs.sign)) sawChest();
+    if (ke().killSeen(as(L), prev, cs.sign)) sawChest();
   }
   function sawChest() {
     const now = Date.now();
@@ -253,9 +254,9 @@
         chestNote = "Rosin couldn't see the game just then, so that chest didn't teach it. Keep Fortnite shared in ⋯ → Watch.";
         draw(); return;
       }
-      cs.maps.push(KE.teachMap(looks, at / SEC)); while (cs.maps.length > 6) cs.maps.shift();
+      cs.maps.push(ke().teachMap(looks, at / SEC)); while (cs.maps.length > 6) cs.maps.shift();
       cDbg.taught++;
-      const sign = cs.maps.length >= NEED ? KE.learn(cs.maps) : null;
+      const sign = cs.maps.length >= NEED ? ke().learn(cs.maps) : null;
       if (sign) {
         Object.assign(cs, { sign, aspect: B.game?.eyes?.shape?.() || 0, paused: false, at: Date.now() });
         shapeWarned = false;
@@ -270,7 +271,7 @@
   function chestsPause(p) { cs.paused = !!p; saveCs(); chestNote = p ? "Rosin stopped counting chests by itself. Count them by hand." : "Rosin counts your chests by itself again."; draw(); }
   function chestsRelearn() { delete cs.sign; delete cs.aspect; cs.maps = []; cs.paused = false; saveCs(); chestNote = `Rosin forgot how chests look. It learns again from the next ${NEED} you count by hand.`; draw(); }
   function chestLine() {
-    if (!KE || !isSheamus()) return "";
+    if (!ke() || !isSheamus()) return "";
     const shareHow = typeof window.RosinDesk?.autoShare === "function" && game?.fortnite
       ? "Rosin shares Fortnite's window in ⋯ → Watch by itself while it runs on this PC." : "Share Fortnite in ⋯ → Watch on the device you play on.";
     if (cs.sign) {
