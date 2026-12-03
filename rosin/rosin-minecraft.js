@@ -141,6 +141,31 @@
       .then((j) => { if (j.ok) { note = `Clipped your kill at ${clock(now)}.`; draw(); } });
   }
 
+  // ---------- the Windows app: Watch takes Minecraft's window by itself ----------
+  // Deaths and kills are only seen in a shared window, so while the app sees Minecraft running (and Minecraft moments are
+  // on) Rosin shares Minecraft's own window with Watch, without the picker. If he stops that share, Rosin leaves it until
+  // Minecraft closes and opens again. A window he shared himself is left alone; the auto share ends with Minecraft.
+  const RDESK = window.RosinDesk;
+  let autoTried = 0, autoHad = false, autoOff = false;
+  H.tick(5 * SEC, async () => {
+    const W = B.watch, st = W?.state?.();
+    if (!W || !st || typeof RDESK?.autoShare !== "function") return;
+    const running = !!game?.minecraft;
+    if (!running) {
+      autoOff = false; autoTried = 0;
+      if (autoHad && st.auto) W.stop();
+      autoHad = false;
+      return;
+    }
+    if (autoHad && !st.sharing) { autoHad = false; autoOff = true; draw(); }   // he stopped it: leave it until Minecraft opens again
+    if (st.sharing || autoOff || !momentsOn() || !isSheamus() || Date.now() - autoTried < 60 * SEC) return;
+    autoTried = Date.now();
+    try {
+      if (!(await RDESK.autoShare("minecraft"))) return;
+      if (await W.share({ auto: true })) { autoHad = true; draw(); }
+    } catch {}
+  });
+
   // A wave of F / RIP / o7 in chat, on the device answering chat.
   const RIP = /^(?:f+|ff+|rip+(?:\s+\w+){0,2}|r\.i\.p\.?|o7|press f|f in (?:the )?chat|rest in (?:peace|pieces)|he died|you died|dead)[\s!.]*$/i;
   const waves = new Map();   // login -> time
@@ -179,10 +204,15 @@
     if (!mc.on) return mc.mode === "off" ? "Minecraft mode is off." : mc.launcher ? "The Minecraft Launcher is open; Minecraft mode starts with the game."
       : "Minecraft mode starts by itself when the Rosin Windows app sees Minecraft (Bedrock or Java) running, or OBS is on a Minecraft scene.";
     const where = mc.running ? ` on ${mc.from || "the Windows app"}` : mc.scene ? ` (OBS's Minecraft scene)` : "";
-    const sharing = !!B.watch?.state?.().sharing;
+    const ws = B.watch?.state?.() || {}, sharing = !!ws.sharing;
     const kills = mc.kills !== false && Date.now() >= killRest;
+    const seen = ws.auto ? " it sees in Minecraft's window (Watch shares it by itself while Minecraft runs on this PC)"
+      : sharing ? " it sees in Watch"
+      : autoOff ? " once you share the game in ⋯ → Watch (you stopped the automatic share; it comes back when Minecraft restarts)"
+      : game?.minecraft && typeof RDESK?.autoShare === "function" ? " it sees in Minecraft's window (Watch shares it by itself in a moment)"
+      : " once you share the game in ⋯ → Watch";
     const moments = mc.moments === false ? "Minecraft moments are off; clips still say it's Minecraft."
-      : `Rosin clips your deaths${kills ? " and kills" : ""}${sharing ? " it sees in Watch" : " once you share the game in ⋯ → Watch"}, a wave of RIPs in chat, and Ctrl+Alt+K.`
+      : `Rosin clips your deaths${kills ? " and kills" : ""}${seen}, a wave of RIPs in chat, and Ctrl+Alt+K.`
         + (mc.kills !== false && !kills ? ` Kill clips rest until ${clock(killRest)} (lots of kills in a row).` : "");
     return `${mc.name || "Minecraft"} is on${where}. ${moments}`;
   }

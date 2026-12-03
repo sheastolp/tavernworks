@@ -5,6 +5,7 @@
 //  - every device hears it in /api/sync; the health check says the gate knows Minecraft
 //  - a Minecraft moment (reason "game") makes a clip labelled with the game; his Ctrl+Alt+K tap says so in its reason
 //  - Minecraft moments off: a moment does nothing, his own tap still clips
+//  - his kills and deaths aren't held back by the one-a-minute rule: a new clip that starts where the last one ends
 //  - mode Off wins over a running game; mode On works with nothing running; the settings survive a restart
 //  - the app going quiet for over a minute turns auto mode off; OBS on a "Minecraft" scene turns it on
 // Run: node test_minecraft_gate.js
@@ -75,6 +76,22 @@ const mc = async () => (await clips("list")).j.minecraft;
     ok(r.j.ok && !r.j.merged && r.j.item.game === "Minecraft Bedrock Edition", "his own tap still clips, labelled", r.j);
     await clips("settings", { game: true });
 
+    // His kills and deaths aren't held back by the one-automatic-clip-a-minute rule (other moments still are).
+    const tapClip = r.j.item;
+    await wait(2500);   // 50 s later in the gate's time: too late to join, inside the minute
+    r = await clips("mark", { reason: "busy", note: "8 messages in 10 s" });
+    ok(r.j.ok === false && r.j.why === "busy", "chat getting busy inside the minute is still held back", r.j);
+    r = await clips("mark", { reason: "game", note: "Minecraft Bedrock Edition: Sheamus got a kill" });
+    ok(r.j.ok && !r.j.merged && r.j.item.id !== tapClip?.id && r.j.item.reasons[0] === "Minecraft Bedrock Edition: Sheamus got a kill",
+      "a kill inside the minute still makes its own clip", r.j);
+    const killClip = r.j.item;
+    const startOf = (c) => c.at - (c.secs - 15) * 1000, endOf = (c) => c.at + 15000;   // 15 s after the moment, the rest before
+    ok(killClip && tapClip && startOf(killClip) >= endOf(tapClip) - 1000 && killClip.secs >= 5 && killClip.secs <= 45, "it starts no earlier than the last clip ends", [tapClip, killClip]);
+    r = await clips("mark", { reason: "game", note: "Minecraft Bedrock Edition: Sheamus got another kill (2 in a row)" });
+    ok(r.j.ok && r.j.merged && r.j.item.id === killClip?.id && r.j.item.reasons.length === 2, "the next kill right after joins that clip", r.j);
+    r = await clips("list");
+    const itemsNow = r.j.items.length;
+
     r = await clips("settings", { mc: "off" });
     ok(r.j.settings?.mc === "off" && r.j.minecraft?.on === false, "mode Off wins over a running game", r.j.minecraft);
     r = await clips("settings", { mc: "sideways" });
@@ -104,7 +121,7 @@ const mc = async () => (await clips("list")).j.minecraft;
     await clips("settings", { mc: "off", game: false });
     await stop(); await start();
     r = await clips("list");
-    ok(r.j.settings.mc === "off" && r.j.settings.game === false && r.j.items.length === 2 && r.j.items.every((x) => x.game), "settings and labelled clips survive a restart", r.j.settings);
+    ok(r.j.settings.mc === "off" && r.j.settings.game === false && r.j.items.length === itemsNow && r.j.items.every((x) => x.game), "settings and labelled clips survive a restart", r.j.settings);
   } catch (e) { fail++; console.log("FAIL crashed", e.stack, log.slice(-2000)); }
   await stop();
   console.log(`\n${pass} passed, ${fail} failed`);

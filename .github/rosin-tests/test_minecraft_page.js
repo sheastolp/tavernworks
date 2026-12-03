@@ -7,6 +7,7 @@
 //  - three viewers saying F, RIP or o7 makes a clip; two don't; a bot doesn't count
 //  - the death screen in the shared window (drawn frames handed to Watch) makes a clip; plain play doesn't
 //  - Rosin knows he's playing Bedrock; nothing it says about it has emojis
+//  - in the Windows app, Watch shares Minecraft's window by itself while it runs; stopped by hand it stays stopped
 //  - it fits and is easy to tap at phone, Legion Go 2, PC and Windows app sizes; OBS never shows it
 // Run with the repo root served on 127.0.0.1:8099: node test_minecraft_page.js
 const { chromium } = require("playwright");
@@ -253,6 +254,60 @@ async function shareFrames(p) {
       ok(!p.errors.length, `${s.name}: no page errors`, p.errors.join(" | "));
       await ctx.close();
       first = false;
+    }
+    // The Windows app: while Minecraft runs, Watch takes Minecraft's own window by itself (no picker), so his deaths
+    // and kills are seen without opening ⋯ → Watch. Stopped by hand, it stays off until Minecraft opens again; it ends
+    // with Minecraft. (A stand-in for the app's bridge, and a drawn stream for the shared window.)
+    {
+      await api("/api/clips/settings", { mc: "auto", game: true });
+      const { ctx, page: p } = await device(browser, { w: 1280, h: 800, ua: LEGION + " RosinApp/Windows Rosin/1.4.1" });
+      // The app's bridge is there before the page loads (preload.js), so it goes in before a reload.
+      await ctx.addInitScript(() => {
+        window.__asks = []; window.__shares = 0;
+        window.RosinDesk = { autoShare: async (what) => { window.__asks.push(what); return what === "minecraft"; } };
+        if (navigator.mediaDevices) navigator.mediaDevices.getDisplayMedia = async () => {
+          window.__shares++;
+          const c = document.createElement("canvas"); c.width = 640; c.height = 360;
+          const g = c.getContext("2d"); g.fillStyle = "#6cf"; g.fillRect(0, 0, 640, 360);
+          const st = c.captureStream(2);
+          setInterval(() => { g.fillStyle = window.__shares % 2 ? "#6cf" : "#5be"; g.fillRect(0, 0, 640, 360); }, 400);
+          return st;
+        };
+      });
+      await p.reload(); await p.evaluate(() => document.getElementById("wake")?.click()); await p.waitForTimeout(800);
+      const ws = () => p.evaluate(() => { const s = window.RosinBrain.watch.state(); return { sharing: s.sharing, auto: s.auto, asks: window.__asks.length, shares: window.__shares }; });
+      let w = await ws();
+      ok(!w.sharing && !w.asks, "Windows app: nothing shared while Minecraft isn't running", w);
+      await fromApp(p, { __rosinGame: true, game: { fortnite: false, epic: false, minecraft: "bedrock", mcLauncher: false } });
+      ok(await until(async () => (await ws()).auto === true, 12000), "Windows app: Minecraft running: Watch shares its window by itself", await ws());
+      w = await ws();
+      ok(w.asks === 1 && w.shares === 1, "Windows app: asked the app once for Minecraft's window, one share", w);
+      ok(/Minecraft's window/.test(await p.evaluate(() => window.RosinBrain.minecraft.line())), "Windows app: Clips says Rosin watches Minecraft's window", await p.evaluate(() => window.RosinBrain.minecraft.line()));
+      ok(await until(async () => !!(await p.evaluate(() => window.RosinBrain.watch.frame())), 8000), "Windows app: Rosin gets pictures of it to look for deaths and kills");
+      // He stops it: not shared again while Minecraft keeps running.
+      await p.evaluate(() => window.RosinBrain.watch.stop());
+      await wait(7000);
+      w = await ws();
+      ok(!w.sharing && w.shares === 1, "Windows app: stopped by hand, it stays stopped", w);
+      ok(/stopped the automatic share/.test(await p.evaluate(() => window.RosinBrain.minecraft.line())), "Windows app: Clips says it comes back when Minecraft restarts", await p.evaluate(() => window.RosinBrain.minecraft.line()));
+      // Minecraft closes and opens again: shared again; then it closes: the share ends.
+      await fromApp(p, { __rosinGame: true, game: { fortnite: false, epic: false, minecraft: "", mcLauncher: false } });
+      await wait(6000);
+      await fromApp(p, { __rosinGame: true, game: { fortnite: false, epic: false, minecraft: "bedrock", mcLauncher: false } });
+      ok(await until(async () => (await ws()).auto === true, 12000), "Windows app: Minecraft again: shared again", await ws());
+      await fromApp(p, { __rosinGame: true, game: { fortnite: false, epic: false, minecraft: "", mcLauncher: false } });
+      ok(await until(async () => !(await ws()).sharing, 12000), "Windows app: Minecraft closed: the automatic share ends", await ws());
+      // A window he shared himself stays when Minecraft closes.
+      await fromApp(p, { __rosinGame: true, game: { fortnite: false, epic: false, minecraft: "bedrock", mcLauncher: false } });
+      await until(async () => (await ws()).auto === true, 12000);
+      await p.evaluate(() => window.RosinBrain.watch.stop());
+      await p.evaluate(() => window.RosinBrain.watch.share());
+      await fromApp(p, { __rosinGame: true, game: { fortnite: false, epic: false, minecraft: "", mcLauncher: false } });
+      await wait(6000);
+      w = await ws();
+      ok(w.sharing && !w.auto, "Windows app: a window he shared himself stays shared", w);
+      ok(!p.errors.length, "Windows app: no page errors", p.errors.join(" | "));
+      await ctx.close();
     }
     // Java Edition names itself.
     {

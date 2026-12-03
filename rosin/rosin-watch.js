@@ -39,7 +39,11 @@
     found: 0, fails: 0, lastFind: 0, err: "", frame: null, frameAt: 0 };
   const P = { posted: new Map(), log: [], lastAt: 0, nextGap: 0, puzzle: "", err: "", playedThis: 0 };   // posted: cell -> { n, at }
   let opening = 0, openTimer = null;
-  async function share() {
+  // auto: the Windows app shares a game's own window without its picker (rosin-minecraft.js, while Minecraft runs);
+  // a failed auto share stays quiet, since nobody asked.
+  async function share(opts) {
+    const auto = !!opts?.auto;
+    if (auto && (W.stream || opening)) return false;
     W.err = "";
     if (!canShare) { W.err = "This device can't share a window with Rosin."; draw(); return; }
     if (opening) return;
@@ -59,7 +63,9 @@
       W.grab = typeof ImageCapture === "function" ? new ImageCapture(track) : null;   // keeps reading while this tab is in the background
       W.rect = null; W.manual = false; W.prev = null; W.board = null; W.found = 0; W.fails = 0; W.fast = false;
       W.label = track.label || "the shared window";
+      W.auto = auto;
     } catch (e) {
+      if (auto) { opening = 0; clearTimeout(openTimer); draw(); return false; }
       const app = /RosinApp\/Windows/.test(navigator.userAgent);
       W.err = e.name === "NotAllowedError" ? (app ? "Sharing was cancelled." : "Sharing was cancelled, or the browser blocked it.")
         : app && (e.name === "AbortError" || e.name === "NotReadableError") ? "Nothing was shared. Pick a window in the list to share it."
@@ -67,9 +73,10 @@
         : "The window couldn't be shared: " + (e.message || e.name);
     } finally { opening = 0; clearTimeout(openTimer); }
     draw(); H.fit();
+    return !!W.stream;
   }
   function stopShare(quiet) {
-    const st = W.stream; W.stream = null; W.video = null; W.grab = null; W.prev = null; W.board = null; W.frame = null;
+    const st = W.stream; W.stream = null; W.auto = false; W.video = null; W.grab = null; W.prev = null; W.board = null; W.frame = null;
     if (st) st.getTracks().forEach((t) => t.stop());
     if (!quiet) { draw(); H.fit(); }
   }
@@ -466,7 +473,7 @@
   RD.loadFonts().catch(() => {});
   draw();
 
-  B.watch = { share, stop: () => stopShare(), state: () => ({ sharing: !!W.stream, rect: W.rect, board: W.board, unsure: W.unsure, posted: [...P.posted], log: P.log.slice(), err: P.err, canPlay: canPlay(), scene: sceneNow(), sudokuScene: onSudokuScene(), obs: { live: O.live, old: O.old, board: O.board, paused: O.paused } }),
+  B.watch = { share, stop: () => stopShare(), state: () => ({ sharing: !!W.stream, auto: !!(W.stream && W.auto), label: W.stream ? W.label || "" : "", rect: W.rect, board: W.board, unsure: W.unsure, posted: [...P.posted], log: P.log.slice(), err: P.err, canPlay: canPlay(), scene: sceneNow(), sudokuScene: onSudokuScene(), obs: { live: O.live, old: O.old, board: O.board, paused: O.paused } }),
     settings: S, look, lookObs, maybePlay, draw,
     // The latest picture of the shared window, for rosin-minecraft.js (it stays on this device).
     frame: () => (W.stream && W.frame ? { img: W.frame, at: W.frameAt } : null) };
