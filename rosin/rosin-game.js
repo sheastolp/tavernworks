@@ -85,7 +85,11 @@
       return j;
     } catch (e) { return { ok: false, error: e.message }; }
   }
-  const gameName = () => (pl?.on && pl.name) || "";
+  // Fortnite mode (rosin-fortnite.js) on counts as playing Fortnite, even when the laptop hasn't named a game (an OBS
+  // scene called Fortnite, or Fortnite mode switched On).
+  const fnOn = () => { try { return !!B.fortnite?.state?.()?.on; } catch { return false; } };
+  const playing = () => (pl?.on ? pl.source !== "minecraft" : fnOn());
+  const gameName = () => (pl?.on && pl.name) || (fnOn() ? "Fortnite" : "");
   async function clipNow(how) {
     const j = await mark("tap", "Sheamus", gameName() ? `${gameName()}, ${how}` : how);
     note = j.ok ? (j.merged ? "Added to the clip Rosin was already making. It'll be in ⋯ → Video → Clips."
@@ -104,7 +108,7 @@
     return j;
   }
   // Moments for any game but Minecraft (rosin-minecraft.js has its own, deaths included).
-  const momentsOn = () => !!(pl?.on && pl.source !== "minecraft" && pl.moments !== false && B.clips?.state?.().settings?.on !== false);
+  const momentsOn = () => !!(playing() && pl?.moments !== false && B.clips?.state?.().settings?.on !== false);
 
   // Waves in chat, on the device answering chat.
   const RIP = /^(?:f+|ff+|rip+(?:\s+\w+){0,2}|r\.i\.p\.?|o7|press f|f in (?:the )?chat|rest in (?:peace|pieces)|he died|you died|dead|ded)[\s!.]*$/i;
@@ -133,6 +137,10 @@
   const keyOf = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 60);
   const gameKey = () => keyOf(gameName());
   const mine = () => (gameKey() && signs[gameKey()]) || null;
+  // Fortnite's feed of eliminations (the left side of the screen) lists his kills but every other player's too, so a
+  // Fortnite kill sign is never learned there: it's his own elimination notice or his eliminations count.
+  const isFortnite = () => gameKey() === "fortnite";
+  const learnOpts = () => (isFortnite() ? { skip: (x) => x < Math.floor(KE.GW / 3) } : {});
   let teach = "";   // the game being taught here
   const teaching = () => !!teach && teach === gameKey();
   const sharing = () => !!B.watch?.state?.().sharing;
@@ -195,8 +203,9 @@
   };
   // He just pressed Ctrl+Alt+K (or Clip) for a kill while teaching: once the next looks are in (a sign needs two looks
   // to hold still), hand Rosin the few seconds around the press.
-  function teachPress() {
-    const k = gameKey(), name = gameName(), at = Date.now();
+  // back: how long ago the kill really was beyond a key press ("that was a kill" said aloud comes a couple of seconds late).
+  function teachPress(back = 0) {
+    const k = gameKey(), name = gameName(), at = Date.now() - Math.max(0, Math.min(4 * SEC, Number(back) || 0));
     if (!k) return;
     setTimeout(() => {
       if (teach !== k) return;
@@ -209,7 +218,7 @@
       const rec = signs[k] || (signs[k] = { maps: [] });
       rec.maps = Array.isArray(rec.maps) ? rec.maps : [];
       rec.maps.push(KE.teachMap(looks, at / SEC)); while (rec.maps.length > 6) rec.maps.shift();
-      const sign = KE.learn(rec.maps);
+      const sign = KE.learn(rec.maps, learnOpts());
       if (sign) {
         Object.assign(rec, { sign, aspect: kShape, paused: false, at: Date.now() });
         teach = ""; shapeWarned = "";
@@ -226,14 +235,14 @@
     const rec = signs[gameKey()];
     if (rec && !rec.sign) rec.maps = [];   // a teach that never finished starts over
     teach = gameKey();
-    note = `Teaching ${gameName()} kills: press Ctrl+Alt+K (or Clip) right after each of your next 3 kills.`;
+    note = `Teaching ${gameName()} kills: press Ctrl+Alt+K (or Clip${isFortnite() ? ', or say "that was a kill"' : ""}) right after each of your next 3 kills.`;
     R.status(note); draw();
   }
   function teachStop() { teach = ""; note = "Stopped teaching."; draw(); }
   function killsPause(p) { const m = mine(); if (!m) return; m.paused = !!p; saveSigns(); note = p ? `Kill clips for ${gameName()} are paused.` : `Kill clips for ${gameName()} are back on.`; draw(); }
   function killsForget() { const k = gameKey(); if (!k) return; delete signs[k]; if (teach === k) teach = ""; saveSigns(); note = `Rosin forgot how your ${gameName()} kills look.`; draw(); }
   function killLine() {
-    if (!pl?.on || pl.source === "minecraft" || pl.moments === false || !KE) return "";
+    if (!playing() || pl?.moments === false || !KE) return "";
     const m = mine();
     if (teaching()) return `Teaching ${gameName()} kills: ${m?.maps?.length || 0} of 3 shown. Press Ctrl+Alt+K right after a kill.`;
     if (m?.sign) {
@@ -245,7 +254,7 @@
   }
   // The buttons in ⋯ → Video → Clips.
   function killBox() {
-    if (!pl?.on || pl.source === "minecraft" || pl.moments === false || !KE || !isSheamus()) return null;
+    if (!playing() || pl?.moments === false || !KE || !isSheamus()) return null;
     const box = el("div", "cl-btns gm-kills-row"), m = mine();
     const btn = (label, fn) => { const b = el("button", "", label); b.type = "button"; b.addEventListener("click", fn); return b; };
     if (teaching()) box.append(btn("Stop teaching", teachStop));
@@ -273,11 +282,11 @@
 
   const where = () => pl.source === "twitch" ? "your Twitch category" : `${pl.store ? pl.store + " on " : ""}${pl.from || "the Windows app"}`;
   function line() {
-    if (!pl?.on || pl.source === "minecraft") return "";
-    const moments = pl.moments === false ? "Game moments are off; clips still say what you played."
+    if (!playing()) return "";
+    const moments = pl?.moments === false ? "Game moments are off; clips still say what you played."
       : "Rosin clips a wave of RIPs or \"clip it\" in chat, and Ctrl+Alt+K on the Windows app.";
     const kl = killLine();
-    return `Playing ${pl.name} (from ${where()}). ${moments}${kl ? " " + kl : ""}`;
+    return `Playing ${gameName()} (from ${pl?.on ? where() : "Fortnite mode"}). ${moments}${kl ? " " + kl : ""}`;
   }
   function draw() {
     // Fortnite has its own chip with a Clip button (rosin-fortnite.js); this one shows only if that one doesn't.
@@ -296,6 +305,7 @@
       chipKills.classList.toggle("on", !!m?.sign && !m.paused);
     }
     try { B.clips?.redraw?.(); } catch {}
+    try { B.fortnite?.drawKills?.(); } catch {}   // the Fortnite chip's kills button and Watch section
     H.fit();
   }
 
@@ -307,6 +317,7 @@
   // Watch starting or stopping changes what the kill lines say.
   H.tick(5 * SEC, () => { const sh = sharing(); if (sh !== draw.sharing) { draw.sharing = sh; draw(); } });
   B.game = { state: () => pl, line, note: () => note, clip: clipNow, report, draw, killBox, kills: { teaching, start: teachStart, stop: teachStop, press: teachPress,
+    on: killsOn, line: killLine, wanted: () => !!(KE && momentsOn() && isSheamus()),
     pause: killsPause, forget: killsForget, sign: () => mine(), lastKill: () => lastKill, looks: () => kLooks.length, debug: () => ({ ...kDbg, looks: kLooks.length,
     scored: kLooks.filter((L) => L.sc).length, moving: kLooks.slice(-5).map((L) => Math.round(L.moving * 100) / 100) }) } };
 })();

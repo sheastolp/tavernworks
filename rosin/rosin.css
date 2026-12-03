@@ -951,3 +951,10 @@ body.obs #wos, html.buddy #wos, html.buddy #btn-wos { display: none !important; 
 @media (max-height: 500px) {
   #more .menu-tabs .menu-tab { min-height: 36px; }
 }
+/* Fortnite kill clips (rosin-fortnite.js, rosin-game.js): a kills button on the Fortnite chip, and Teach / Pause / Forget in Watch */
+#controls .fn-chip .fn-kills { border-left: 1px solid #6b4a1f; flex-shrink: 0; font-size: 14px; min-width: 44px; }
+#controls .fn-chip .fn-kills.on { color: #ffe2b0; background: rgba(224, 168, 74, 0.12); }
+@media (max-width: 420px) { #controls .fn-chip button { padding: 4px 9px; font-size: 14px; } #controls .fn-chip .fn-clip { min-width: 48px; } }
+#watch .fn-kill-row .cl-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+#watch .fn-kill-row button { min-height: 44px; flex: 1 1 auto; }
+#watch .fn-sec [hidden] { display: none; }

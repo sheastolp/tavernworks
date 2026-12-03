@@ -21,6 +21,13 @@
  *   - "!chest" in Twitch chat, from him or a mod ("!chest -1", "!chest new")
  * Fortnite starting begins a new match by itself. Rosin hears the count with every turn (the turn note), knows he plays
  * Zero Build, and says a few words when a chest is counted (the device answering chat does, one at a time).
+ *
+ * Kills: Rosin clips his Fortnite eliminations by itself once he has shown it three (rosin-kill-eyes.js, rosin-game.js):
+ * "Teach kills" on the chip (or in ⋯ → Watch), then right after each of his next three kills, Ctrl+Alt+K on the Windows
+ * app, the chip's Clip button, or saying "that was a kill". Rosin finds what pops up on the screen when he gets one (his
+ * elimination notice, his eliminations count) in the game window shared in ⋯ → Watch, never the feed of everyone's
+ * eliminations on the left, and from then on clips each kill it sees, on stream from Twitch and off stream from the
+ * Windows app's recording. Only pixels of the shared window on that device: nothing reads or touches Fortnite.
  */
 (() => {
   const B = window.RosinBrain, H = B && B._hooks, R = window.Rosin;
@@ -107,7 +114,9 @@
   H.extraPrompt.push(() => !c?.on ? "" :
     "Sheamus is playing Fortnite right now, launched through the Epic Games launcher. He plays Zero Build: there's no building, so never talk about building, walls, ramps, edits or materials. " +
     "He counts the treasure chests he opens, and the turn note says the count: when chests come up, use those numbers and never guess one. " +
-    "When he says he opened a chest, it's already counted. Keep Fortnite talk short and in your own fantasy voice.");
+    "When he says he opened a chest, it's already counted. " +
+    (B.game?.kills?.on?.() ? "Rosin clips his Fortnite eliminations by itself when it sees them on his screen. " : "") +
+    "Keep Fortnite talk short and in your own fantasy voice.");
   H.turnBits?.push(() => {
     if (!c?.on) return "";
     const best = (c.matches || 0) > 1 && c.best ? `, best match ${c.best}` : "";
@@ -122,6 +131,7 @@
     if ((m = /^(two|three|2|3) (?:more )?chests$/.exec(t))) return ["add", { two: 2, three: 3 }[m[1]] || Number(m[1])];
     if (/^(?:take back|undo|minus one|remove|uncount)(?: a| one| the| that)? chest$|^that wasn'?t a chest$|^chest minus one$/.test(t)) return ["add", -1];
     if (/^(?:new|next) (?:fortnite )?(?:match|game|round)$|^start a new (?:fortnite )?(?:match|game)$/.test(t)) return ["match"];
+    if (/^(?:that was a kill|that'?s a kill|(?:i )?got (?:a|one|another) kill|kill confirmed|(?:clip|count) (?:my|that) kill)$/.test(t)) return ["kill"];
     if (/^how many chests(?: (?:this|in this) (?:match|game|stream))?(?: (?:do i have|have i (?:got|opened|found|looted)|did i (?:get|open|find)))?$/.test(t)) return ["count"];
     return null;
   }
@@ -130,6 +140,16 @@
     if (!c?.on || !isSheamus()) return null;
     const p = parse(text);
     if (!p) return null;
+    if (p[0] === "kill") {
+      // While teaching, this kill shows Rosin what Fortnite kills look like (said a couple of seconds after the kill);
+      // either way it clips the moment.
+      const K = B.game?.kills, teaching = !!K?.teaching?.();
+      if (teaching) K.press(2000);
+      const j = B.game?.clip ? await B.game.clip('saying "that was a kill"') : { ok: false, error: "Clips aren't loaded." };
+      if (teaching) return { reply: "[happy] Got it.", status: "" };
+      return j.ok ? { reply: "[happy] Clipped your kill.", status: "" }
+        : { reply: j.why === "offline" ? "[neutral] You're not live and your PC isn't recording, so there's nothing to clip." : "[confused] I couldn't clip that just now.", status: j.error || "", bad: true };
+    }
     if (p[0] === "count") {
       const best = (c.matches || 0) > 1 && c.best ? ` Your best match is ${c.best}.` : "";
       return { reply: `[happy] ${plural(c.match || 0, "chest")} this match, ${c.stream || 0} this stream.${best}`, status: "" };
@@ -169,9 +189,16 @@
   chipCount.append(chipMatch, chipStream);
   const chipAdd = button("+1 chest", () => tap(1), "fn-add");
   // Fortnite has its own chip, so the clip button the other games' chip has (rosin-game.js) lives here too.
-  const chipClip = button("Clip", () => { try { B.game?.clip?.("the Clip button"); } catch {} }, "fn-clip");
+  // Clip right after a kill while teaching shows Rosin that kill too (rosin-game.js), like Ctrl+Alt+K.
+  const chipClip = button("Clip", () => { try { if (B.game?.kills?.teaching?.()) B.game.kills.press(); B.game?.clip?.("the Clip button"); } catch {} }, "fn-clip");
   chipClip.setAttribute("aria-label", "Clip this Fortnite moment");
-  chipWrap.append(chipCount, chipAdd, chipClip);
+  // Kill clips: Teach kills, Teaching n/3, Kills on, Kills off.
+  const chipKills = button("Teach kills", () => {
+    const K = B.game?.kills; if (!K) return;
+    if (K.teaching()) K.stop(); else if (K.sign()?.sign) K.pause(!K.sign().paused); else K.start();
+  }, "fn-kills");
+  chipKills.hidden = true;
+  chipWrap.append(chipCount, chipAdd, chipKills, chipClip);
 
   // ⋯ → Chests: the count's own button, next to Watch, while Fortnite is on or a chest was counted lately (rosin-menu.js TOP).
   const menuBtn = button("Chests", () => openSection());
@@ -210,10 +237,14 @@
   const keysP = el("p", "w-dim", "On the Rosin Windows app: Ctrl+Alt+C counts a chest, even in the game. Ctrl+Alt+X takes one back, Ctrl+Alt+N starts a new match. " +
     "On the Legion Go 2 you can set a back button to Ctrl+Alt+C in Legion Space.");
   const obsP = el("p", "w-dim", "For viewers: ⋯ → Pages → Copy chest counter link, then add it in OBS as a browser source. It shows only while Fortnite mode is on.");
-  const clipP = el("p", "w-dim", "Clips: Ctrl+Alt+K on the Windows app (even in the game), the Clip button on the chest chip, \"Rosin, clip that\", or a wave of RIPs or \"clip it\" in chat. " +
-    "They're cut from your saved Twitch stream, so they only work while you're live, and they land in ⋯ → Video → Clips.");
+  const clipP = el("p", "w-dim", "Clips: Ctrl+Alt+K on the Windows app (even in the game), the Clip button on the chest chip, \"Rosin, clip that\", \"that was a kill\", or a wave of RIPs or \"clip it\" in chat. " +
+    "Live, they're cut from your saved Twitch stream; off stream, from the Rosin Windows app's recording of your PC. They land in ⋯ → Video → Clips.");
+  // Kill clips in this section: what Rosin does with his kills, and Teach, Pause, Forget.
+  const killHead = el("p", "w-h", "Fortnite kills");
+  const killP = el("p", "w-dim fn-kill-line"); killP.setAttribute("aria-live", "polite");
+  const killRow = el("div", "fn-kill-row");
   const noteP = el("p", "w-log"); noteP.setAttribute("aria-live", "polite");
-  sec.append(head, nowP, nums, big, row, modeField, sayChk, streamBtn, help, keysP, clipP, obsP, noteP);
+  sec.append(head, nowP, nums, big, row, modeField, sayChk, streamBtn, help, keysP, killHead, killP, killRow, clipP, obsP, noteP);
   function mount() {
     const watch = document.getElementById("watch");
     if (!watch || sec.parentNode === watch) return !!watch;
@@ -272,7 +303,24 @@
       try { B.game?.draw?.(); } catch {}
       window.dispatchEvent(new CustomEvent("rosin-chests", { detail: chestsNow() }));
     }
+    drawKills();
     H.fit();
+  }
+  // The kills button on the chip and the kills part of the Watch section (rosin-game.js calls this when they change).
+  let killSig = "";
+  function drawKills() {
+    const K = B.game?.kills, on = !!c?.on && !!K && K.wanted() && isSheamus();
+    const m = on ? K.sign() : null, teaching = on && K.teaching(), shown = m?.maps?.length || 0;
+    chipKills.hidden = !on;
+    chipKills.textContent = teaching ? `Teaching ${shown}/3` : m?.sign ? (m.paused ? "Kills off" : "Kills on") : "Teach kills";
+    chipKills.setAttribute("aria-label", teaching ? `Teaching Fortnite kills, ${shown} of 3 shown: tap to stop`
+      : m?.sign ? `Fortnite kill clips ${m.paused ? "paused: tap to resume" : "on: tap to pause"}` : "Teach Rosin your Fortnite kills");
+    chipKills.classList.toggle("on", !!m?.sign && !m.paused);
+    const text = on ? K.line() : !c?.on ? "Once Fortnite mode is on, Rosin can learn your kills and clip them by itself." : "";
+    killHead.hidden = killP.hidden = killRow.hidden = !text;
+    killP.textContent = text;
+    const sig = `${on}|${teaching}|${!!m?.sign}|${!!m?.paused}`;
+    if (sig !== killSig) { killSig = sig; let box = null; try { box = on ? B.game.killBox() : null; } catch {} killRow.replaceChildren(...(box ? [box] : [])); }
   }
   // What the Windows app shows beside Rosin on the desktop (apps/rosin-desktop/preload.js reads it).
   function chestsNow() {
@@ -292,5 +340,5 @@
   H.tick(30 * SEC, () => { mount(); load(); draw(); });
   // While Fortnite runs, the Windows app's report keeps coming; this keeps it going if a message was missed.
   H.tick(20 * SEC, () => { if (game && game.fortnite) { gameSent = 0; report(game); } });
-  B.fortnite = { state: () => c, shown: chestsNow, add: (n = 1) => add(n, "tap"), newMatch: () => newMatch("tap"), parse, open: openSection, draw };
+  B.fortnite = { state: () => c, shown: chestsNow, add: (n = 1) => add(n, "tap"), newMatch: () => newMatch("tap"), parse, open: openSection, draw, drawKills };
 })();

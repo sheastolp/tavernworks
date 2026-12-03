@@ -105,13 +105,15 @@
   }
   const HIT = 0.08;   // a cell "lit up" in a taught kill when it stood out at least this much
   // The kill sign from several taught kills: the group of cells that lit up in most of them. null when nothing agrees.
-  function learn(maps) {
-    const n = maps.length;
+  // opts.skip(x, y): cells (in GW x GH) that can't be the sign, like Fortnite's feed of everyone's eliminations, which
+  // shows his kills too but also every other player's.
+  function learn(maps, opts = {}) {
+    const n = maps.length, skip = typeof opts.skip === "function" ? opts.skip : null;
     if (n < 3) return null;
     const need = Math.max(2, Math.ceil(n * 0.6)), lit = new Array(GW * GH).fill(0), sum = new Array(GW * GH).fill(0);
     for (const m of maps) for (let c = 0; c < GW * GH; c++) if (m.top[c] >= HIT) { lit[c]++; sum[c] += m.top[c]; }
     // The cells lit in enough of them, grouped with their neighbours; the strongest group wins.
-    const good = (c) => lit[c] >= need, seen = new Set(), groups = [];
+    const good = (c) => lit[c] >= need && !(skip && skip(c % GW, (c / GW) | 0)), seen = new Set(), groups = [];
     for (let c = 0; c < GW * GH; c++) {
       if (!good(c) || seen.has(c)) continue;
       const g = [], stack = [c]; seen.add(c);
