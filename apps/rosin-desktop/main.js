@@ -786,7 +786,10 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
     const thinkOn = await thinkShown("think");
     // Clear of the last reply's speech bubble, which may still be up, and inside the window.
     const thinkClear = await buddy.webContents.executeJavaScript(`(() => {
-      const t = document.getElementById("think").getBoundingClientRect(), b = document.getElementById("bubble").getBoundingClientRect();
+      const parts = [...document.querySelectorAll("#think .cloud, #think .puff")].map((e) => e.getBoundingClientRect());
+      const t = { left: Math.min(...parts.map((x) => x.left)), top: Math.min(...parts.map((x) => x.top)),
+                  right: Math.max(...parts.map((x) => x.right)), bottom: Math.max(...parts.map((x) => x.bottom)) };
+      const b = document.getElementById("bubble").getBoundingClientRect();
       const hit = b.width && t.left < b.right && t.right > b.left && t.top < b.bottom && t.bottom > b.top;
       return !hit && t.left >= 0 && t.top >= 0 && t.right <= innerWidth && t.bottom <= innerHeight; })()`);
     buddy.webContents.send("rosin-state", { face: "happy", talking: true, subs: "Got it." });
