@@ -1,5 +1,6 @@
 // Just Rosin on the desktop (buddy.html). Only Rosin itself takes the mouse: everywhere else, clicks reach the
 // desktop. Click Rosin to open the app, drag Rosin to move it. The bubble shows what Rosin says while it talks.
+// A "..." thought bubble shows while Rosin thinks or loads.
 // Minimized, Rosin is a small orb: click it to talk (again to send), drag it to move it, right-click for the menu.
 "use strict";
 const api = window.rosinBuddy;
@@ -107,6 +108,7 @@ window.__miniTalk = () => api.send("talk");   // the app's self-test checks a cl
 
 // ---------- what Rosin is doing, from the app window ----------
 let lastWords = "", hideTimer = null, face = "normal";
+const thinkEls = [...document.querySelectorAll(".think")];
 function tailOf(t, max) {
   if (t.length <= max) return t;
   const cut = t.slice(t.length - max), sp = cut.indexOf(" ");
@@ -124,6 +126,9 @@ api.onState((s) => {
   orb.classList.toggle("listen", !!(s.listening || s.heard));
   orb.classList.toggle("think", !!s.thinking && !(s.listening || s.heard));
   orb.classList.toggle("talk", !!talking);
+  // The "..." thought bubble while Rosin thinks or loads (waking up, or the AI Pool loading its model), not while it talks.
+  const pondering = (s.thinking || s.loading) && !s.talking;
+  for (const t of thinkEls) t.classList.toggle("on", !!pondering);
   // Minimized, the words show only while Rosin's voice is off; Rosin says them out loud otherwise.
   const show = talking && (!mini || s.quiet);
   if (show) {

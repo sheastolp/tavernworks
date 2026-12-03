@@ -404,7 +404,12 @@
       if (list.length) { models = list; fillModels(); }
     } catch (e) { /* the stopwatch keeps the last name it knew */ }
   }
-  checkLaptop();
+  // The thought bubble's "loading" (rosin.js): while Rosin first wakes up and asks the laptop what it has, and while the
+  // AI Pool is still loading its model.
+  let waking = true, poolLoading = false;
+  const showLoading = () => R.loading?.(waking || poolLoading);
+  showLoading();
+  checkLaptop().finally(() => { waking = false; showLoading(); });
   let lastCheck = Date.now();
   // While the AI Pool is still loading its model: a clock that counts every second, and a look every 5 s for it to finish.
   const timerOf = (s) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`);   // a running clock: 7 s, 1:05, 1:02:03
@@ -412,6 +417,7 @@
   tick(1000, () => {
     const m = models.find((x) => x.name === S.model), loading = !!(online && m?.pool && m.pool.state === "loading");
     const mine = () => loadShown && $("status")?.textContent === loadShown;   // only replace what this clock put there
+    if (loading !== poolLoading) { poolLoading = loading; showLoading(); }
     if (!loading) {
       if (loadSince) { loadSince = 0; if (!busy && mine()) R.status(online ? `Ready · ${modelName()}` : "Can't reach the AI laptop right now. It may be asleep; I'll keep trying."); loadShown = ""; }
       return;

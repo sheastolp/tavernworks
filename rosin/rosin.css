@@ -108,6 +108,27 @@ html.song-playing body.lite .part[data-part^="antenna"] { filter: none; }
 #rosin.thinking #glow-eye { animation: think 1.6s ease-in-out infinite; }
 @keyframes think { 0%, 100% { opacity: 0.05; } 50% { opacity: 0.35; } }
 
+/* The thought bubble (made by rosin.js): a "..." cloud over the right antenna, with two puffs trailing down to the orb,
+   while Rosin is thinking or loading and not talking. It never shrinks below 110px wide, so the dots stay readable on
+   a phone; on a phone that means it reaches a little further over the antenna. */
+#think { position: absolute; right: 0; top: 3.5%; width: max(23.2%, 110px); aspect-ratio: 320 / 330; z-index: 2;
+         pointer-events: none; opacity: 0; transform: scale(0.55); transform-origin: 16% 92%;
+         transition: opacity 0.22s ease-out, transform 0.22s ease-out; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5)); }
+#rosin.thinking:not(.talk) #think, #rosin.loading:not(.talk) #think { opacity: 1; transform: none; }
+/* Phone on its side: Rosin is small and the badge sits over its top left, so the bubble floats out to the right. */
+@media (orientation: landscape) and (max-height: 500px) { #think { right: -42%; top: 10%; } }
+/* A narrow OBS spot (the sudoku corner): the badge spans the top, so the bubble sits a little lower. */
+@media (max-width: 300px) { #think { top: 9%; } }
+#think svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#think .cloud, #think .puff { fill: #f3dcc0; stroke: #8c2c14; stroke-width: 7; }
+#think .dot { fill: #2a1308; opacity: 0.25; transform-box: fill-box; transform-origin: center;
+              animation: think-dot 1.2s ease-in-out infinite; }
+#think .d2 { animation-delay: 0.2s; }
+#think .d3 { animation-delay: 0.4s; }
+#rosin:not(.thinking):not(.loading) #think .dot { animation-play-state: paused; }
+@keyframes think-dot { 0%, 60%, 100% { opacity: 0.25; transform: none; } 30% { opacity: 1; transform: translateY(-35%); } }
+body.lite #think { filter: none; }
+
 #subs {
   position: fixed; left: 50%; bottom: calc(var(--ctrl-h, 0px) + 4px); transform: translateX(-50%);
   width: max-content; max-width: min(90vw, 900px); text-align: center; font-size: clamp(17px, 3.2vmin, 34px); line-height: 1.25;
@@ -176,6 +197,8 @@ body.lite #glow-back { filter: blur(8px); }
 
 @media (prefers-reduced-motion: reduce) {
   #rosin, #rig .part img, #rig .gem, #rig .gem-glow { animation: none !important; }
+  #think .dot { animation: none !important; opacity: 1; }
+  #think { transition: none; }
 }
 
 /* ---------- settings and chat history (used by rosin-web.js on tavernworks.dev) ---------- */

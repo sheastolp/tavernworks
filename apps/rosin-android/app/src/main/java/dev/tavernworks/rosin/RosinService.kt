@@ -37,6 +37,7 @@ class RosinService : Service() {
         const val ACTION_REFRESH = "dev.tavernworks.rosin.REFRESH"
         const val EXTRA_TEST_SAY = "rosin.test_say"
         const val EXTRA_TEST_MUSIC = "rosin.test_music"
+        const val EXTRA_TEST_THINK = "rosin.test_think"
         var overlay: RosinOverlay? = null; private set
         /** Whether this run of the service may use the microphone with the app closed (see above). */
         @Volatile var micArmed = Build.VERSION.SDK_INT < 30; private set
@@ -112,6 +113,15 @@ class RosinService : Service() {
             val m = JSONObject().put("title", title).put("by", "Rosin's Test Band").put("playing", true).put("liked", true)
                 .put("canLike", true).put("color", "#ffbf3f")
             RosinHost.onState(JSONObject().put("face", "normal").put("music", m), pinMs = 15_000)
+        }
+        // Also for emulator tests only: Rosin thinking ("yes"), for the "..." thought bubble, then answering ("no") or just done ("off").
+        intent?.getStringExtra(EXTRA_TEST_THINK)?.takeIf { Build.TYPE != "user" }?.let { v ->
+            val st = when (v) {
+                "no" -> JSONObject().put("face", "happy").put("talking", true).put("subs", "Got it.")
+                "off" -> JSONObject().put("face", "normal")
+                else -> JSONObject().put("face", "normal").put("thinking", true)
+            }
+            RosinHost.onState(st, pinMs = if (v == "yes") 15_000 else 3_000)
         }
         return START_STICKY
     }

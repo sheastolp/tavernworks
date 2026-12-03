@@ -77,6 +77,19 @@
   gb.style.left = pct(770, L.W); gb.style.top = pct(900, L.H);
   const eyeImgs = [...document.querySelectorAll("#eye img")];
 
+  // ---------- the thought bubble: "..." over Rosin's right antenna while it's thinking or loading ----------
+  // A small cloud with three dots that light in turn, and two puffs trailing down toward the orb. Shown by rosin.css
+  // while #rosin has .thinking (working on a reply) or .loading (waking up, or the AI Pool loading its model), and never
+  // while Rosin talks. It's part of Rosin, so the stream window and OBS show it too.
+  const think = document.createElement("div");
+  think.id = "think"; think.setAttribute("aria-hidden", "true");
+  think.innerHTML = `<svg viewBox="0 0 320 330" focusable="false">
+    <circle class="puff p2" cx="52" cy="298" r="13"/><circle class="puff p1" cx="92" cy="246" r="21"/>
+    <path class="cloud" d="M90 150a40 40 0 0 1 10-75a55 55 0 0 1 90-30a50 50 0 0 1 80 25a40 40 0 0 1 20 75a35 35 0 0 1-50 45a45 45 0 0 1-80 5a40 40 0 0 1-70-45z"/>
+    <circle class="dot d1" cx="142" cy="124" r="15"/><circle class="dot d2" cx="192" cy="124" r="15"/><circle class="dot d3" cx="242" cy="124" r="15"/>
+  </svg>`;
+  rosin.appendChild(think);
+
   // ---------- expressions ----------
   // "normal" is the Main View's own eye; the others are overlays cut from the sheet's expression cards.
   let current = "normal";
@@ -453,10 +466,11 @@
   window.Rosin = {
     OBS, MUTE, SMALL_TOUCH, LITE, params: q,
     setExpression, blink, fit, audio,
-    talking(on) { webTalk = !!on; if (on) rosin.classList.remove("thinking"); },
+    talking(on) { webTalk = !!on; rosin.classList.toggle("talk", !!on); if (on) rosin.classList.remove("thinking"); },
     pulse(v = 1) { webPulse = Math.max(webPulse, v); },
     setMood, get mood() { return mood; },
     thinking(on) { rosin.classList.toggle("thinking", !!on); if (on) setExpression("stoned", 0); },
+    loading(on) { rosin.classList.toggle("loading", !!on); },   // waking up, or a model loading: the thought bubble alone, the face stays
     subs(text) { subsEl.textContent = text || ""; },
     status(text, error) { statusEl.textContent = text; statusEl.classList.toggle("err", !!error); },
     micLive(on) { micBtn.classList.toggle("live", !!on); micBtn.setAttribute("aria-pressed", String(!!on)); },

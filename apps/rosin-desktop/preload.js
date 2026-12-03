@@ -82,6 +82,7 @@ window.addEventListener("DOMContentLoaded", () => {
         heard: !!(subs && subs.classList.contains("listening")),
         talking: talking || !!(window.speechSynthesis && window.speechSynthesis.speaking),
         thinking: !!document.getElementById("rosin")?.classList.contains("thinking"),
+        loading: !!document.getElementById("rosin")?.classList.contains("loading"),   // waking up, or the AI Pool loading its model
         busy: document.getElementById("send")?.dataset.stop === "true",
         listening: !!document.getElementById("mic")?.classList.contains("live"),
         music: (() => { try { return (window.RosinMusic && window.RosinMusic.now && window.RosinMusic.now()) || null; } catch { return null; } })(),
@@ -95,7 +96,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const soon = () => { if (!queued) { queued = true; Promise.resolve().then(() => { queued = false; post(); }); } };
     window.addEventListener("rosin-music", soon);   // the song changed, paused or was liked (rosin-spotify.js)
     window.addEventListener("rosin-chests", soon);  // a chest counted, or Fortnite mode on or off (rosin-fortnite.js)
-    for (const k of ["talking", "subs", "thinking", "setExpression", "status", "micLive"]) {
+    for (const k of ["talking", "subs", "thinking", "loading", "setExpression", "status", "micLive"]) {
       const f = R[k];
       if (typeof f !== "function") continue;
       R[k] = function (...a) { if (k === "talking") talking = !!a[0]; const r = f.apply(this, a); soon(); return r; };
