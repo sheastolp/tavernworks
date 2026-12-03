@@ -77,6 +77,7 @@ async function rosin(browser, s, { said, oldGate = false, marbles = true, here =
     RosinBrain.game.state = () => (window.__marbles ? { on: true, name: "Marbles on Stream", source: "app" } : { on: true, name: "Dying Light", source: "app" });
     // Time can be moved on for the page (a quiet spell between races) without waiting.
     const real = Date.now; window.__shift = 0; Date.now = () => real() + window.__shift;
+    RosinBrain.marbles._delay(() => 300);   // a viewer's few seconds, cut short for the test
     window.__chat = (login, text, bot = false) => window.dispatchEvent(new CustomEvent("rosin-twitch", { detail: { kind: "chat", id: "m" + Math.random(), login, user: login, text, tags: {}, badges: [], bot, flagged: false, quiet: false } }));
   }, [marbles, here]);
   return { ctx, pg, errs };
@@ -102,7 +103,7 @@ const later = (pg, secs) => pg.evaluate((s) => { window.__shift += s * 1000; }, 
   ok(await leg.pg.evaluate(() => !!document.getElementById("btn-marbles") && !!document.getElementById("btn-marbles").closest("#menu-stream")), "Races sits in ⋯ → Stream");
   ok((await st(leg.pg)).on === true, "joining races is on to start with");
   await leg.pg.evaluate(() => window.__chat("viewer_one", "!play"));
-  await wait(9000);
+  await wait(2500);
   ok(said.length === 0, "Marbles not up: a !play in chat doesn't make Rosin join", said);
   ok(/Rosin joins once it knows Marbles/.test((await st(leg.pg)).canJoin), "and the panel says why", await st(leg.pg));
 
@@ -110,31 +111,31 @@ const later = (pg, secs) => pg.evaluate((s) => { window.__shift += s * 1000; }, 
   await leg.pg.evaluate(() => { window.__marbles = true; });
   await later(leg.pg, 120);
   await leg.pg.evaluate(() => window.__chat("viewer_one", "!play"));
-  await until(async () => said.length || null, 12000);
+  await until(async () => said.length || null, 6000);
   ok(said.length === 1 && said[0].text === "!play" && said[0].join === "marbles" && said[0].channel === "stonedsheamus", "a viewer's !play: Rosin types !play once from its account", said);
   ok((await st(leg.pg)).joined === true, "Rosin knows it's in this race");
   await leg.pg.evaluate(() => { window.__chat("viewer_two", "!play"); window.__chat("viewer_three", "!PLAY"); window.__chat("stonedsheamus", "!play"); });
-  await wait(8000);
+  await wait(2500);
   ok(said.length === 1, "more !play in the same race: no second join", said);
 
   // 4. Rosin's own !play is never a sign; a bot saying "type !play" for a race is.
   await later(leg.pg, 120);
   await leg.pg.evaluate(() => window.__chat("rosin_bot", "!play"));
-  await wait(8000);
+  await wait(2500);
   ok(said.length === 1, "Rosin's own !play doesn't open a race", said);
   await leg.pg.evaluate(() => window.__chat("streamelements", "The marble race is open! Type !play to join", true));
-  await until(async () => said.length > 1 || null, 12000);
+  await until(async () => said.length > 1 || null, 6000);
   ok(said.length === 2 && said[1].text === "!play", "a bot's \"type !play\" for the next race: Rosin joins that one", said);
   await leg.pg.evaluate(() => window.__chat("pokemoncommunitygame", "!play pokeball", true));
 
   // 5. Another device answers chat, or joining is off: nothing.
   await later(leg.pg, 120);
   await leg.pg.evaluate(() => { window.__here = false; window.__chat("viewer_one", "!play"); });
-  await wait(8000);
+  await wait(2500);
   ok(said.length === 2 && /Another of your devices/.test((await st(leg.pg)).canJoin), "another device answers chat: this one doesn't join", { said, s: await st(leg.pg) });
   await later(leg.pg, 120);
   await leg.pg.evaluate(() => { window.__here = true; RosinBrain.marbles.setOn(false); window.__chat("viewer_one", "!play"); });
-  await wait(8000);
+  await wait(2500);
   ok(said.length === 2, "joining off: no join", said);
 
   // 6. His own words.
@@ -168,7 +169,7 @@ const later = (pg, secs) => pg.evaluate((s) => { window.__shift += s * 1000; }, 
     const s2 = [];
     const d = await rosin(browser, { name: "old-gate", w: 1280, h: 800, ua: LEGION }, { said: s2, oldGate: true });
     await d.pg.evaluate(() => window.__chat("viewer_one", "!play"));
-    await wait(10000);
+    await wait(3000);
     ok(s2.length === 0 && /gate needs its update/.test((await st(d.pg)).canJoin), "an older gate: nothing typed, and the page says to update the gate", { s2, s: await st(d.pg) });
     await d.ctx.close();
   }
@@ -185,7 +186,7 @@ const later = (pg, secs) => pg.evaluate((s) => { window.__shift += s * 1000; }, 
     const d = await rosin(browser, s, { said: sd });
     if (s.name === "phone") {
       await d.pg.evaluate(() => window.__chat("viewer_one", "!play"));
-      await until(async () => sd.length || null, 12000);
+      await until(async () => sd.length || null, 6000);
       ok(sd.length === 1 && sd[0].text === "!play", "phone: joins the race when it answers chat", sd);
     }
     await openTray(d.pg, "marbles", "btn-marbles");

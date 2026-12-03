@@ -58,7 +58,7 @@
   }
 
   // ---------- the race ----------
-  const P = { raceAt: 0, lastSign: 0, joined: false, joinedAt: 0, timer: 0, err: "", log: [] };
+  const P = { raceAt: 0, lastSign: 0, joined: false, joinedAt: 0, timer: 0, err: "", log: [], delay: () => (2 + Math.random() * 5) * SEC };
   const tw = () => H.twitchStatus();
   const poster = () => B.sync?.state?.().poster || { linked: false };
   const answersChat = () => !H.answerHere || H.answerHere();
@@ -85,7 +85,7 @@
   function soon(ms) {
     if (P.joined || P.timer || canJoin()) return;
     // Like a viewer: a few seconds after the race opens, not the same instant.
-    P.timer = setTimeout(() => { P.timer = 0; join("race").catch(() => {}); }, ms ?? (2 + Math.random() * 5) * SEC);
+    P.timer = setTimeout(() => { P.timer = 0; join("race").catch(() => {}); }, ms ?? P.delay());
   }
   let posting = false;
   async function join(how) {
@@ -228,5 +228,5 @@
     H.fit();
   }
   B.marbles = { state: () => ({ on: S.on, up: up(), why: why(), canJoin: canJoin(), raceAt: P.raceAt, joined: P.joined, joinedAt: P.joinedAt, err: P.err, log: P.log.slice(), gate: M.gate }),
-    join, setOn, draw, _sign: sign };
+    join, setOn, draw, _sign: sign, _delay: (f) => { P.delay = f; } };
 })();
