@@ -144,6 +144,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_wos.js
+      - name: Rosin joins Marbles on Stream races
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_marbles.js
       - name: Auto clips on the laptop
         if: always()
         working-directory: .github/rosin-tests

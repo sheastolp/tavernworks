@@ -1881,7 +1881,7 @@ async function googleSetup() {
 //   GET  /api/sync?since=REV&wait=25   everything shared (settings, links, the Twitch status), at once or once it changes
 //   POST /api/sync { set: { key: value }, from }       settings, only the keys on SYNC_KEYS
 //   POST /api/twitch/here { id, label, want, status }  a device that reads Twitch chat: who answers it, and what it sees
-//   POST /api/twitch/say { text, channel }             post one line in Twitch chat as the account linked below
+//   POST /api/twitch/say { text, channel, join? }      post one line in Twitch chat as the account linked below (join: "marbles" types !play)
 //   POST /api/twitch/link { clientId } / link/check / unlink   link a Twitch account with Twitch's device code (twitch.tv/activate)
 //   POST /api/twitch/host/link { clientId } / check / unlink   link Sheamus's own channel account for Rosin's host powers
 //   POST /api/twitch/host/do { power, do, …, by, why }  one host action (title, poll, prediction, raid, ad, moderation)
@@ -1901,7 +1901,7 @@ const SYNC_KEYS = new Set(["name", "modelv", "model", "voice", "rate", "pitch", 
   "init.mod", "init.modOnly", "init.modWords", "google.on", "self.on", "self.repo", "spotify.clientId", "spotify.antennae",
   "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
   "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce", "host.main", "host.on", "host.powers",
-  "wos.play", "wos.pace", "wos.most", "wos.long"]);
+  "wos.play", "wos.pace", "wos.most", "wos.long", "marbles.on"]);
 const SYNC_PER_IP = { n: 900, ms: 10 * 60 * 1000 };     // a few devices waiting and posting their Twitch status
 const TWITCH_SAY = { n: 40, ms: 10 * 60 * 1000 };       // lines posted in Twitch chat
 const sync = { rev: 1, values: {}, site: { rev: 0, at: 0 } };
@@ -2354,11 +2354,19 @@ async function channelId(login) {
   return id;
 }
 let lastSaidAt = 0;
+// Games Rosin joins from its own chat account by typing their join word, like any viewer (rosin/rosin-marbles.js).
+const GAME_JOINS = { marbles: { word: "!play" } };
+const gameJoinAt = {};
 async function twitchSay(b) {
   const channel = String(b.channel || "").replace(/^#/, "").toLowerCase();
   if (!/^\w{2,25}$/.test(channel)) throw fail(400, "Which channel?");
   // One line, plain text: no face tags, no line breaks, and never a chat command (/ban, .timeout and the like).
-  let text = String(b.text || "").replace(/\[[^\]]{0,40}\]/g, " ").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().replace(/^[\/.!]+\s*/, "");
+  // The one exception: a game's join word that viewers type themselves (rosin/rosin-marbles.js: Marbles on Stream's
+  // !play), exactly as GAME_JOINS has it and nothing else, at most once every 30 s.
+  const join = GAME_JOINS[String(b.join || "")];
+  let text = join ? join.word : String(b.text || "").replace(/\[[^\]]{0,40}\]/g, " ").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().replace(/^[\/.!]+\s*/, "");
+  if (join && String(b.text || "").trim().toLowerCase() !== join.word) throw fail(400, `Rosin only types ${join.word} for that game.`);
+  if (join && Date.now() - (gameJoinAt[b.join] || 0) < 30000) throw fail(429, "Rosin just joined. It waits for the next race.");
   if (!text) throw fail(400, "Nothing to say.");
   if (text.length > 480) text = text.slice(0, 477).replace(/\s+\S*$/, "") + "…";
   if (Date.now() - lastSaidAt < 4000) throw fail(429, "Rosin just posted in chat. Wait a few seconds.");
@@ -2366,6 +2374,7 @@ async function twitchSay(b) {
   const t = await twitchAccess();
   const j = await helix("/chat/messages", { method: "POST", body: { broadcaster_id: await channelId(channel), sender_id: t.userId, message: text } });
   lastSaidAt = Date.now();
+  if (join) gameJoinAt[b.join] = Date.now();
   const d = j.data?.[0] || {};
   if (d.is_sent === false) throw fail(409, "Twitch didn't post it: " + (d.drop_reason?.message || "the channel's chat settings stopped it"));
   return { ok: true, as: t.login, id: d.message_id || "" };
@@ -4670,7 +4679,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, anygame: true, offstream: true, transcripts: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, anygame: true, offstream: true, transcripts: true, races: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
