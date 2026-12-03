@@ -205,8 +205,8 @@ async function shareFrames(p) {
         await kills.check();
         ok(await until(async () => (await mcState()).kills === true), "phone: and back on");
         const sel = p.locator('#clips select[aria-label="Minecraft mode"]');
-        await sel.selectOption("off");
-        ok(await until(async () => (await mcState()).mode === "off"), "phone: Minecraft mode Off reaches the laptop", await p.evaluate(() => JSON.stringify([document.querySelector('#clips select[aria-label="Minecraft mode"]')?.value, window.RosinBrain.clips.state().settings, document.getElementById("status")?.textContent])) + " " + JSON.stringify(p.net));
+        // (Picked again if the settings were drawn afresh just as it was picked, when the last setting came back.)
+        ok(await until(async () => { if ((await mcState()).mode === "off") return true; await sel.selectOption("off").catch(() => {}); await wait(500); return false; }), "phone: Minecraft mode Off reaches the laptop", await p.evaluate(() => JSON.stringify([document.querySelector('#clips select[aria-label="Minecraft mode"]')?.value, window.RosinBrain.clips.state().settings, document.getElementById("status")?.textContent])) + " " + JSON.stringify(p.net));
         ok(await until(async () => !(await chipShown(p))), "phone: and the chip goes");
         await sel.selectOption("auto");
         ok(await until(async () => (await mcState()).on === true), "phone: back to Auto, Bedrock still running: on");
