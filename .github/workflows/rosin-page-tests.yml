@@ -15,7 +15,7 @@ permissions:
 jobs:
   page:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -202,6 +202,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_kill_page.js
+      - name: Fortnite kills in the page (Teach kills on the Fortnite chip, kill clips)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_fortnite_kills_page.js
       - name: Thought bubble while Rosin thinks or loads
         if: always()
         working-directory: .github/rosin-tests

@@ -73,11 +73,16 @@ function sign(c, layout, kind, a) {
   } else if (layout === "arena") {
     rect(c, w * 0.47, h * 0.3, 7 * s, 7 * s, [240, 240, 240], a); rect(c, w * 0.47 + 2 * s, h * 0.3 + 2 * s, s, s, [10, 10, 10]); rect(c, w * 0.47 + 4 * s, h * 0.3 + 2 * s, s, s, [10, 10, 10]);
     text(c, kind === "kill" ? "KN" : "  ", w * 0.47 + 9 * s, h * 0.3, s, kind === "kill" ? [255, 215, 60] : col);
+  } else if (layout === "fortnite") {
+    // Fortnite-like stand-in: his elimination notice below the crosshair on his kill, and a line in the feed of everyone's
+    // eliminations on the left, for his kills and for every other player's ("feed").
+    if (kind === "kill") { text(c, "ELN", w * 0.44, h * 0.64, s * 2, [250, 250, 250]); rect(c, w * 0.43, h * 0.64 + 15 * s, w * 0.14, 2 * s, [250, 200, 60], a); }
+    text(c, "K 5 N", w * 0.03, h * 0.55, s, [245, 245, 245]);
   } else {
     text(c, kind === "kill" ? "+50 XP" : "+10 XP", w * 0.8, h * 0.8, s, kind === "kill" ? [255, 190, 40] : [90, 230, 120]);
   }
 }
-const PAL = { dl2: [[110, 100, 90], [80, 95, 70], [140, 120, 100], [60, 70, 80]], arena: [[150, 120, 80], [120, 95, 60], [90, 80, 70], [170, 140, 100]], other: [[60, 90, 50], [40, 70, 40], [90, 110, 70], [70, 60, 50]] };
+const PAL = { fortnite: [[90, 130, 170], [70, 120, 60], [150, 130, 90], [100, 100, 110]], dl2: [[110, 100, 90], [80, 95, 70], [140, 120, 100], [60, 70, 80]], arena: [[150, 120, 80], [120, 95, 60], [90, 80, 70], [170, 140, 100]], other: [[60, 90, 50], [40, 70, 40], [90, 110, 70], [70, 60, 50]] };
 
 // A run of play: events at times (s) -> looks every 600 ms. Returns the looks (with scores), like rosin-game.js keeps.
 function play({ w = 1920, h = 1080, layout = "dl2", secs = 30, events = [], still = [], menu = [], flash = [] }) {
@@ -173,6 +178,25 @@ for (const [w, h, layouts] of [[1920, 1080, ["dl2", "arena", "corner"]], [2560, 
   const sg = JSON.parse(JSON.stringify(E.learn([4, 12, 21].map((at) => taught(run, at)))));
   const later = play({ secs: 12, events: [{ at: 5, kind: "kill" }] });
   ok(kills(later, sg).length === 1, "a saved sign still spots kills", kills(later, sg));
+}
+
+// Fortnite: learning skips the left third, where the feed lists everyone's eliminations, so other players' kills in the
+// feed aren't his; his own notice is the sign.
+{
+  const skip = { skip: (x) => x < Math.floor(E.GW / 3) };
+  for (const [w, h] of [[1920, 1080], [2560, 1600], [1280, 720]]) {
+    const tag = `fortnite ${w}x${h}`;
+    const tk = [4, 12, 21], run = play({ w, h, layout: "fortnite", secs: 26, events: [...tk.map((at) => ({ at, kind: "kill" })), { at: 8, kind: "feed" }, { at: 16.5, kind: "feed" }] });
+    const sg = E.learn(tk.map((at, i) => taught(run, at, [0.8, 1.6, 2.4][i])), skip);
+    ok(!!sg && sg.box[0] >= Math.floor(E.GW / 3), `${tag}: learns his elimination notice, not the feed on the left`, sg && sg.box);
+    if (!sg) continue;
+    const ev = [{ at: 3, kind: "kill" }, { at: 7, kind: "feed" }, { at: 11, kind: "kill" }, { at: 15, kind: "feed" }, { at: 19, kind: "kill" }, { at: 25, kind: "feed" }];
+    const seen = kills(play({ w, h, layout: "fortnite", secs: 30, events: ev }), sg);
+    for (const k of ev) ok(near(seen, k.at) === (k.kind === "kill" ? 1 : 0), `${tag}: ${k.kind === "kill" ? "his kill" : "another player's kill in the feed"} at ${k.at}s ${k.kind === "kill" ? "seen once" : "isn't his"}`, seen);
+  }
+  // With every taught kill's only sign in the feed (the feed alone), nothing is learned rather than the feed.
+  const run = play({ layout: "fortnite", secs: 26, events: [4, 12, 21].map((at) => ({ at, kind: "feed" })) });
+  ok(!E.learn([4, 12, 21].map((at) => taught(run, at)), skip), "fortnite: a sign only in the feed isn't learned");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
