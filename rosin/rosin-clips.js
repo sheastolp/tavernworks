@@ -217,7 +217,9 @@
     const box = el("div", "cl-set");
     const put = async (patch) => {
       try { const j = await call("settings", patch); st.settings = j.settings; shareGame(j); } catch (e) { R.status(e.message, true); }
-      draw();
+      // Not under his finger: a list he has open, or one he just picked from, would lose its choice.
+      const f = document.activeElement;
+      if (!(f && panel.contains(f) && f.matches?.("select, input:not([type=checkbox]), textarea"))) draw();
     };
     const tick = (label, k) => { const [w, i] = H.check(label); i.checked = !!s[k]; i.addEventListener("change", () => put({ [k]: i.checked })); return w; };
     box.append(tick("Clip on my stream by itself", "on"));
