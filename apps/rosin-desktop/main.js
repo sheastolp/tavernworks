@@ -38,6 +38,12 @@
 // GOG, the Xbox app, itch.io and the like) is a game, named by its library folder, so Dying Light on Steam and any
 // small game are known by name. Again only the list: the game, its files and its memory are never opened or read.
 //
+// Off-stream clips (replay.js): while a game runs and Sheamus isn't live on Twitch, the app keeps a short rolling
+// recording of the main screen and the PC's sound (the last four minutes or so, in %TEMP%\Rosin Replay), so a kill, a
+// death, Ctrl+Alt+K or "Rosin, clip that" still makes a clip. Only the part a clip needs is sent to the laptop, which
+// cuts it like any other clip. Live, Twitch keeps the stream and the app records nothing. Tray → "Record games for
+// clips (off stream)" turns it off on this PC; ⋯ → Video → Clips → Settings turns it off everywhere.
+//
 // Clips saved in the app (⋯ → Video → Clips → Save) go straight to Videos\Rosin Clips on this PC, and "Open clips
 // folder" opens that folder in File Explorer.
 //
@@ -415,6 +421,8 @@ function refreshTray() {
       ] },
     { label: "Subtitles in the stream window", type: "checkbox", checked: settings.streamSubs !== false, click: (m) => { settings.streamSubs = m.checked; restyleStream(); } },
     { type: "separator" },
+    { label: "Record games for clips (off stream)", type: "checkbox", checked: settings.replay !== false, click: (m) => REPLAY.setOn(m.checked) },
+    { type: "separator" },
     { label: "App size", submenu: Object.keys(SIZES).map((n) => ({ label: n, type: "radio", checked: settings.size === n, click: () => setSize(n) })) },
     { label: "Start with Windows", type: "checkbox", checked: startup, click: (m) => {
         app.setLoginItemSettings({ openAtLogin: m.checked }); refreshTray(); } },
@@ -594,6 +602,8 @@ const JAVA_RX = /^javaw?\.exe$/i;
 const JAVA_TITLE_RX = /minecraft|lunar client|badlion|feather client/i;
 const game = { fortnite: false, epic: false, minecraft: "", mcLauncher: false, any: null, at: 0, keys: false, clipKey: false, javaAt: 0, java: false };
 const GAMES = require("./games.js");
+const REPLAY = require("./replay.js");
+const gameName = () => (game.any && game.any.name) || (game.minecraft ? "Minecraft" : "") || (game.fortnite ? "Fortnite" : "");
 const csvNames = (out) => String(out).split(/\r?\n/).map((l) => (l.match(/^"([^"]+)"/) || [])[1] || "").filter(Boolean);
 // Java Edition runs as javaw.exe like any Java program, so the window title decides. Asked for at most every 10 s,
 // and only for javaw.exe / java.exe (the full list with titles is slow).
@@ -749,6 +759,7 @@ app.whenReady().then(() => {
 
   registerLink();
   createWindows();
+  REPLAY.init({ settings, saveSettings, win: () => win, game: gameName });
   if (settings.stream) openStream(true);
   finishSpotify(process.argv);   // started by the link itself
 
@@ -770,6 +781,53 @@ app.whenReady().then(() => {
   // A reloaded page hears at once instead of waiting for the next change.
   win.webContents.on("did-finish-load", () => setTimeout(sendGame, 1500));
 });
+
+// ---------- for the automatic check on GitHub only: the off-stream recorder (replay.js) records, then quits ----------
+// A pretend game runs and the laptop's "record" is pretended too; then it checks that 10 second pieces of the screen are
+// kept, that asking for a moment finishes the piece being recorded, and that stopping deletes them all.
+if (process.env.ROSIN_REPLAY_TEST) app.whenReady().then(() => setTimeout(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await wait(250); } return false; };
+  let pass = 0, fail = 0;
+  const ok = (c, n, x) => { c ? pass++ : fail++; console.log(c ? "ROSIN-REPLAY PASS" : "ROSIN-REPLAY FAIL", n, c ? "" : JSON.stringify(x ?? "").slice(0, 400)); };
+  const pretend = () => { game.any = { name: "Test Game", store: "steam", exe: "testgame.exe" }; gameAnyAt = Date.now(); };
+  pretend(); const keep = setInterval(pretend, 5000);
+  try {
+    ok(!!REPLAY.state().id && REPLAY.state().game === "Test Game", "it knows the game and its own id", REPLAY.state());
+    REPLAY.setWant(true);
+    ok(await until(() => REPLAY.state().recording, 20000), "it starts recording when asked, while a game runs", REPLAY.state());
+    console.log("ROSIN-REPLAY info", JSON.stringify({ type: REPLAY.state().type, sound: REPLAY.state().sound }));
+    await wait(23000); REPLAY.setWant(true);
+    const p = REPLAY.pieces();
+    ok(p.length >= 2, "10 second pieces are kept", p);
+    ok(p.every((x) => fs.statSync(path.join(REPLAY.dir(), x.name)).size > 2000 && x.end - x.start > 8000 && x.end - x.start < 12500), "each piece is a real recording, about 10 seconds", p.map((x) => [x.end - x.start, fs.statSync(path.join(REPLAY.dir(), x.name)).size]));
+    ok(p.slice(1).every((x, i) => x.start - p[i].end < 600), "no gaps between pieces", p.map((x) => [x.start, x.end]));
+    const now = Date.now(), got = await REPLAY.partsFor(now - 15000, now);
+    ok(got.length >= 2 && got[got.length - 1].end >= now - 600, "asking for a moment finishes the piece being recorded", { now, got });
+    try {
+      const d = require("child_process").execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height", "-of", "compact", path.join(REPLAY.dir(), got[0].name)]).toString();
+      ok(/codec_type=video/.test(d), "ffmpeg can read a piece", d);
+      console.log("ROSIN-REPLAY info", d.trim().replace(/\n/g, " | "));
+      // Joined the way the laptop joins them (local-ai/gate/server.mjs, clipCutLocal).
+      const out = path.join(REPLAY.dir(), "..", "rosin-replay-join-test.mp4");
+      const ins = got.flatMap((x) => ["-i", path.join(REPLAY.dir(), x.name)]);
+      const graph = got.map((_, i) => `[${i}:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v${i}]`).join(";")
+        + ";" + got.map((_, i) => `[v${i}]`).join("") + `concat=n=${got.length}:v=1:a=0[v]`;
+      require("child_process").execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...ins, "-filter_complex", graph, "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", out]);
+      const secs = Number(require("child_process").execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out]).toString());
+      const want = got.reduce((t, x) => t + (x.end - x.start) / 1000, 0);
+      ok(Math.abs(secs - want) < 2.5, "the pieces join into one video of the right length", { secs, want });
+      try { fs.unlinkSync(out); } catch {}
+    } catch (e) { console.log("ROSIN-REPLAY info no ffprobe here:", e.message); }
+    REPLAY.setWant(false);
+    ok(await until(() => !REPLAY.state().recording && !REPLAY.pieces().length, 15000), "told to stop, it stops and deletes the recording", REPLAY.pieces());
+    REPLAY.setWant(true); await until(() => REPLAY.state().recording, 20000);
+    game.any = null; clearInterval(keep);
+    ok(await until(() => !REPLAY.state().recording && !REPLAY.pieces().length, 15000), "the game closing stops it too", REPLAY.state());
+  } catch (e) { fail++; console.log("ROSIN-REPLAY FAIL crashed", e.stack); }
+  console.log(`ROSIN-REPLAY RESULT ${pass} passed, ${fail} failed`);
+  quitting = true; app.exit(fail ? 1 : 0);
+}, 3000));
 
 // ---------- for the automatic check on GitHub only: pictures of both windows, then quit ----------
 if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
@@ -869,6 +927,6 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
   quitting = true; app.quit();
 }, 25000));
 
-app.on("before-quit", () => { quitting = true; try { gamePs?.kill(); } catch {} });
+app.on("before-quit", () => { quitting = true; try { gamePs?.kill(); } catch {} try { REPLAY.quit(); } catch {} });
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => {});   // lives in the tray until Quit

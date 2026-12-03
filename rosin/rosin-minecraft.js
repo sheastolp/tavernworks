@@ -83,7 +83,9 @@
   }
   async function clipNow(how) {
     const j = await mark("tap", "Sheamus", `Minecraft, ${how}`);
-    note = j.ok ? (j.merged ? "Added to the clip Rosin was already making." : "Clipped. Rosin cuts it once Twitch has saved this part of the stream.") : j.error || "Couldn't clip just now.";
+    note = j.ok ? (j.merged ? "Added to the clip Rosin was already making."
+      : j.item?.local ? `Clipped from ${j.item.recLabel || "your PC"}'s recording. It'll be in Clips in a minute or so.`
+      : "Clipped. Rosin cuts it once Twitch has saved this part of the stream.") : j.error || "Couldn't clip just now.";
     R.status(note, !j.ok);
     draw();
     return j;

@@ -88,14 +88,16 @@
   const gameName = () => (pl?.on && pl.name) || "";
   async function clipNow(how) {
     const j = await mark("tap", "Sheamus", gameName() ? `${gameName()}, ${how}` : how);
-    note = j.ok ? (j.merged ? "Added to the clip Rosin was already making. It'll be in ⋯ → Video → Clips." : "Clipped. Rosin cuts it once Twitch has saved this part of the stream, then it's in ⋯ → Video → Clips.")
+    note = j.ok ? (j.merged ? "Added to the clip Rosin was already making. It'll be in ⋯ → Video → Clips."
+      : j.item?.local ? `Clipped from ${j.item.recLabel || "your PC"}'s recording. It'll be in ⋯ → Video → Clips in a minute or so.`
+      : "Clipped. Rosin cuts it once Twitch has saved this part of the stream, then it's in ⋯ → Video → Clips.")
       : j.error || "Couldn't clip just now.";
     R.status(note, !j.ok);
     // The hotkey works inside a game, where he can't see the screen's words: Rosin says how it went.
     if (/Ctrl\+Alt\+K/.test(how)) {
       try {
-        if (!H.busy()) H.speak(j.ok ? "[happy] Clipped. It'll be in your Clips once Twitch saves it."
-          : j.why === "offline" ? "[neutral] You're not live, so there's nothing to clip." : "[confused] I couldn't clip that just now.");
+        if (!H.busy()) H.speak(j.ok ? (j.item?.local ? "[happy] Clipped. It'll be in your Clips in a minute." : "[happy] Clipped. It'll be in your Clips once Twitch saves it.")
+          : j.why === "offline" ? "[neutral] You're not live and your PC isn't recording, so there's nothing to clip." : "[confused] I couldn't clip that just now.");
       } catch {}
     }
     draw();

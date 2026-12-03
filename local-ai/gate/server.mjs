@@ -4207,7 +4207,7 @@ const clipName = (it, shape) => `${it.id}-${shape}.${shape === "thumb" ? "jpg" :
 function clipForget(it) { for (const s of ["tall", "wide", "thumb"]) try { unlinkSync(join(CLIP_DIR, clipName(it, s))); } catch {} it.files = {}; clipPartsForget(it); }
 const clipShow = (it) => ({ id: it.id, at: it.at, state: it.state, step: it.step || "", error: it.error || "", reasons: it.reasons || [], secs: it.secs || 0,
   title: it.title || "", caption: it.caption || "", source: it.source || "", kept: !!it.kept, files: { tall: !!it.files?.tall, wide: !!it.files?.wide, thumb: !!it.files?.thumb },
-  sizes: it.sizes || {}, peek: it.files?.tall || it.files?.wide ? it.peek : "", youtube: it.youtube || {}, game: it.game || "", local: !!it.local });
+  sizes: it.sizes || {}, peek: it.files?.tall || it.files?.wide ? it.peek : "", youtube: it.youtube || {}, game: it.game || "", local: !!it.local, recLabel: it.local ? it.recLabel || "" : "" });
 function clipLabel(r) {
   if (r.kind === "command") return `!clip by ${r.by}`;
   if (r.kind === "event") return r.note || "a stream event";

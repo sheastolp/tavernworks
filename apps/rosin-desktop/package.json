@@ -31,6 +31,10 @@
       "buddy-preload.js",
       "picker.html",
       "picker-preload.js",
+      "replay.js",
+      "recorder.html",
+      "recorder.js",
+      "recorder-preload.js",
       "assets/**"
     ],
     "protocols": [
