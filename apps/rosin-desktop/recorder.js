@@ -14,7 +14,7 @@
     clearTimeout(timer);
     let r;
     try { r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6000000, audioBitsPerSecond: 128000 }); }
-    catch (e) { Rec.failed("The recorder couldn't start: " + e.message); return; }
+    catch (e) { console.log("ctor failed", e.name, e.message); Rec.failed("The recorder couldn't start: " + e.message); return; }
     const piece = { r, start: 0, chunks: [] };
     r.ondataavailable = (e) => { if (e.data && e.data.size) piece.chunks.push(e.data); };
     r.onstart = () => { piece.start = Date.now(); Rec.state({ recording: true, sound, type, segStart: piece.start }); };
@@ -25,10 +25,11 @@
       const data = new Uint8Array(await new Blob(piece.chunks, { type }).arrayBuffer());
       Rec.piece({ start: piece.start, end, type, data });
     };
-    r.onerror = (e) => Rec.failed("Recording stopped: " + (e.error?.message || "the recorder failed"));
+    r.onerror = (e) => console.log("onerror", e.error?.name, e.error?.message) || Rec.failed("Recording stopped: " + (e.error?.message || "the recorder failed"));
     const old = cur;
     cur = piece;
-    r.start();
+    console.log("next", !!old, old && old.r.state);
+    try { r.start(); } catch (e) { console.log("start threw", e.name, e.message); }
     if (old && old.r.state !== "inactive") { old.end = Date.now(); old.r.stop(); }
     timer = setTimeout(next, SEG_MS);
   }
