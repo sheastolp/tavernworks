@@ -591,14 +591,17 @@ async function pickWindow() {
   });
 }
 
-// ---------- sharing Minecraft's own window with Watch, without the picker ----------
+// ---------- sharing Minecraft's or Fortnite's own window with Watch, without the picker ----------
 // While Minecraft runs, rosin/rosin-minecraft.js asks once (rosin-auto-share), then asks the browser to share: that one
 // ask gets Minecraft's window (its title starts "Minecraft", never the Launcher), or the main screen when the window
-// can't be found, so Rosin sees his deaths and kills without him opening ⋯ → Watch. Only pixels, on this PC.
+// can't be found, so Rosin sees his deaths and kills without him opening ⋯ → Watch. While Fortnite runs,
+// rosin/rosin-fortnite.js does the same for Fortnite's window (titled "Fortnite"), so Rosin counts his chests and sees
+// his kills. Only pixels, on this PC.
 let autoShare = null;   // { what, until }: the next share ask within 15 s takes the game's window
 // Bedrock: "Minecraft" or "Minecraft Preview". Java: "Minecraft 1.21.4", "Minecraft* 1.21.4 - Multiplayer (3rd-party Server)".
 // Not a browser tab about Minecraft, and never the Launcher.
 const MC_WINDOW_RX = /^minecraft(?:\s+preview)?\*?(?:\s+\d[^\s]*(?:\s+-\s+.*)?)?$/i;
+const FN_WINDOW_RX = /^fortnite$/i;   // Fortnite's game window, not the Epic Games launcher or a browser tab
 const BROWSER_TITLE_RX = /(?:google chrome|microsoft.? edge|firefox|opera|brave|vivaldi)$/i;
 async function gameSource(what) {
   let sources = [];
@@ -610,11 +613,13 @@ async function gameSource(what) {
   } catch { return null; }
   const own = new Set([win, buddy, streamWin].filter((w) => w && !w.isDestroyed()).map((w) => w.getMediaSourceId()));
   const wins = sources.filter((s) => !own.has(s.id) && !s.id.startsWith("screen:") && s.name);
-  const pick = what === "minecraft" ? wins.find((s) => MC_WINDOW_RX.test(s.name.trim())) || wins.find((s) => game.minecraft === "java" && JAVA_TITLE_RX.test(s.name) && !/launcher/i.test(s.name) && !BROWSER_TITLE_RX.test(s.name.trim())) : null;
+  const pick = what === "minecraft" ? wins.find((s) => MC_WINDOW_RX.test(s.name.trim())) || wins.find((s) => game.minecraft === "java" && JAVA_TITLE_RX.test(s.name) && !/launcher/i.test(s.name) && !BROWSER_TITLE_RX.test(s.name.trim()))
+    : what === "fortnite" ? wins.find((s) => FN_WINDOW_RX.test(s.name.trim())) : null;
   return pick || sources.find((s) => s.id.startsWith("screen:")) || null;
 }
 ipcMain.handle("rosin-auto-share", (e, what) => {
-  if (!win || e.sender !== win.webContents || what !== "minecraft" || !game.minecraft) return false;
+  if (!win || e.sender !== win.webContents) return false;
+  if (!(what === "minecraft" && game.minecraft) && !(what === "fortnite" && game.fortnite)) return false;
   autoShare = { what, until: Date.now() + 15000 };
   return true;
 });

@@ -146,8 +146,11 @@
   const sharing = () => !!B.watch?.state?.().sharing;
   const killsOn = () => !!(mine()?.sign && !mine().paused);
   const killWanted = () => !!(KE && momentsOn() && isSheamus() && sharing() && (teaching() || killsOn()));
-  // Watch looks about every 600 ms while Rosin looks for kills (a kill's sign shows for a second or two).
-  if (B.watch) { const was = B.watch.fast; B.watch.fast = () => (typeof was === "function" && !!was()) || killWanted(); }
+  // Fortnite's chest counter (rosin-fortnite.js) learns and spots chests in the same looks, clips or no clips.
+  const chestWanted = () => { try { return !!(KE && sharing() && B.fortnite?.chestEyes?.wanted?.()); } catch { return false; } };
+  const looksWanted = () => killWanted() || chestWanted();
+  // Watch looks about every 600 ms while Rosin looks for kills or chests (a sign shows for a second or two).
+  if (B.watch) { const was = B.watch.fast; B.watch.fast = () => (typeof was === "function" && !!was()) || looksWanted(); }
 
   let kLooks = [], kPrev = null, kLastAt = 0, kShape = 0, lastKill = 0, killRun = [], killRest = 0, shapeWarned = "";
   const kDbg = { resets: 0, why: "", miss: null };   // for the page tests: why the looks started over, and a teach that didn't count
@@ -155,7 +158,7 @@
   H.tick(300, () => {
     // A moment off (the laptop's word on the game coming and going, Watch blinking) keeps what Rosin has seen; more than
     // five seconds without a look starts it over (the gap check below).
-    if (!killWanted()) {
+    if (!looksWanted()) {
       if (kLooks.length && !momentsOn()) kDbg.why = "moments off a moment: " + JSON.stringify({ on: pl?.on, source: pl?.source, moments: pl?.moments, clips: B.clips?.state?.().settings?.on });
       return;
     }
@@ -167,10 +170,13 @@
     try { L = KE.look(f.img, kPrev); } catch { return; }
     L.at = f.at; kShape = f.img.width / f.img.height;
     const sc = KE.scores(L, kLooks); L.sc = sc.ok ? sc.sc : null;
+    const chests = chestWanted();
+    if (chests) { const s2 = KE.scores(L, kLooks, B.fortnite.chestEyes.opts); L.sc2 = s2.ok ? s2.sc : null; }
     if (kPrev) kPrev.s = null;   // only the latest picture is needed for the next look
     kPrev = L; kLooks.push(L); while (kLooks.length > 40) kLooks.shift();
+    if (chests) { try { B.fortnite.chestEyes.look(L, kLooks, kShape); } catch {} }
     const m = mine();
-    if (teaching() || !killsOn()) return;
+    if (!killWanted() || teaching() || !killsOn()) return;
     // A different window shape (another window shared, or the game in a window) moves the sign: teach again.
     if (m.aspect && Math.abs(m.aspect - kShape) / m.aspect > 0.06) {
       if (shapeWarned !== gameKey()) { shapeWarned = gameKey(); note = `The shared window isn't the shape it was when you taught ${gameName()} kills. Share the same window, or teach again.`; draw(); }
@@ -316,7 +322,7 @@
   H.tick(20 * SEC, () => { if (any) { sent = 0; report(any); } });
   // Watch starting or stopping changes what the kill lines say.
   H.tick(5 * SEC, () => { const sh = sharing(); if (sh !== draw.sharing) { draw.sharing = sh; draw(); } });
-  B.game = { state: () => pl, line, note: () => note, clip: clipNow, report, draw, killBox, kills: { teaching, start: teachStart, stop: teachStop, press: teachPress,
+  B.game = { eyes: { looks: () => kLooks, shape: () => kShape }, state: () => pl, line, note: () => note, clip: clipNow, report, draw, killBox, kills: { teaching, start: teachStart, stop: teachStop, press: teachPress,
     on: killsOn, line: killLine, wanted: () => !!(KE && momentsOn() && isSheamus()),
     pause: killsPause, forget: killsForget, sign: () => mine(), lastKill: () => lastKill, looks: () => kLooks.length, debug: () => ({ ...kDbg, looks: kLooks.length,
     scored: kLooks.filter((L) => L.sc).length, moving: kLooks.slice(-5).map((L) => Math.round(L.moving * 100) / 100) }) } };

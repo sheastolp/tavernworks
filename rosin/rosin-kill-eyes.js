@@ -73,10 +73,13 @@
   // How much each cell stands out in a look: its still marks over what it usually has (the HUD that's always there
   // doesn't count), less what the whole picture gained at once (everything holding still when he stops moving).
   // hist: the looks before (oldest first). Needs the picture to be moving and a few looks of history.
-  function scores(L, hist) {
+  // opts.move / opts.backMove: how much of the picture has to be moving (chests are opened standing nearly still, so
+  // rosin-fortnite.js asks for less than kills do; what the whole picture gained at once is still taken off).
+  function scores(L, hist, opts = {}) {
     const sc = new Float32Array(GW * GH);
-    if (L.moving < 0.18 || hist.length < 4) return { sc, ok: false };
-    const back = hist.slice(-21, -1).filter((x) => x.moving >= 0.12);   // the usual, leaving out the look just before
+    const move = Number.isFinite(opts.move) ? opts.move : 0.18, backMove = Number.isFinite(opts.backMove) ? opts.backMove : 0.12;
+    if (L.moving < move || hist.length < 4) return { sc, ok: false };
+    const back = hist.slice(-21, -1).filter((x) => x.moving >= backMove);   // the usual, leaving out the look just before
     if (back.length < 3) return { sc, ok: false };
     const raw = new Float32Array(GW * GH);
     for (let c = 0; c < GW * GH; c++) raw[c] = L.still[c] - median(back.map((x) => x.still[c]));

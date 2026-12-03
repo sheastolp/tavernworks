@@ -19,7 +19,7 @@
  *   - the chest chip on Rosin's main screen, or ⋯ → Watch
  *   - saying "chest" (or "another chest", "take back a chest", "new match", "how many chests")
  *   - "!chest" in Twitch chat, from him or a mod ("!chest -1", "!chest new")
- * Fortnite starting begins a new match by itself. Rosin hears the count with every turn (the turn note), knows he plays
+ * Rosin also counts them by itself once it has seen a few (below). Fortnite starting begins a new match by itself. Rosin hears the count with every turn (the turn note), knows he plays
  * Zero Build, and says a few words when a chest is counted (the device answering chat does, one at a time).
  *
  * Kills: Rosin clips his Fortnite eliminations by itself once he has shown it three (rosin-kill-eyes.js, rosin-game.js):
@@ -28,6 +28,14 @@
  * elimination notice, his eliminations count) in the game window shared in ⋯ → Watch, never the feed of everyone's
  * eliminations on the left, and from then on clips each kill it sees, on stream from Twitch and off stream from the
  * Windows app's recording. Only pixels of the shared window on that device: nothing reads or touches Fortnite.
+ *
+ * Chests by themselves (rosin-kill-eyes.js does the looking, the same as kills): Fortnite tells nobody a chest was
+ * opened, but something shows on his screen every time (the open prompt, the loot labels), at the same spot. While the
+ * game is shared in ⋯ → Watch (the Rosin Windows app 1.5.0 shares Fortnite's own window by itself while it runs), the
+ * first three chests he counts by hand, any way at all, show Rosin what opening a chest looks like. From then on it counts
+ * each one it sees ("auto" in the log), off stream too. A hand count within a few seconds of Rosin's own isn't doubled
+ * (the device that counted takes one back), so counting by hand always stays safe. Learned on the device that shares the
+ * game; Pause and Learn again in the Watch section. Only pixels of the shared window: nothing reads or touches Fortnite.
  */
 (() => {
   const B = window.RosinBrain, H = B && B._hooks, R = window.Rosin;
@@ -58,7 +66,7 @@
     if (!first && (j.matches || 0) > 1 && (j.best || 0) > prevBest && j.match === j.best) bestUp = true;
     const fresh = (j.log || []).filter((l) => l.at > lastLogAt);
     if (j.log?.length) lastLogAt = Math.max(lastLogAt, ...j.log.map((l) => l.at));
-    if (!first) for (const l of fresh) heard(l);
+    if (!first) for (const l of fresh) { heard(l); handSeen(l); }
     draw();
   }
   async function load() { try { got(await call("/api/chests")); } catch (e) { why = e.message; draw(); } }
@@ -182,6 +190,141 @@
     else d.flagged = false;
   });
 
+  // ---------- chests by themselves: learned from his hand counts, spotted in the shared game window ----------
+  // rosin-kill-eyes.js loads after this file, so it is looked up when needed.
+  const ke = () => window.RosinKillEyes, CKEY = "rosin.web.chestsign", NEED = 3;
+  const AUTO_GAP = 6 * SEC, SAME = 8 * SEC;   // one chest, one count; a hand count this close to Rosin's is the same chest
+  // { maps: [what each hand-counted chest showed], sign, aspect (the shared window's shape), paused, at }
+  const cs = (() => { try { const v = JSON.parse(localStorage.getItem(CKEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } })();
+  if (!Array.isArray(cs.maps)) cs.maps = [];
+  const saveCs = () => { try { localStorage.setItem(CKEY, JSON.stringify(cs)); } catch {} };
+  const sharing = () => !!B.watch?.state?.().sharing;
+  const eyesOk = () => !!(ke() && c?.on && c.mode !== "off" && isSheamus());
+  const autoOn = () => !!(cs.sign && !cs.paused);
+  const chestSeeing = () => eyesOk() && sharing() && (autoOn() || !cs.sign);
+  let lastAuto = 0, lastHand = 0, autoUndone = true, chestNote = "", shapeWarned = false;
+  const cDbg = { taught: 0, miss: null, seen: 0, skipped: 0, undone: 0 };
+  const chestSpot = (b) => {
+    const cx = (b[0] + b[2] + 1) / 2 / ke().GW, cy = (b[1] + b[3] + 1) / 2 / ke().GH;
+    const v = cy < 0.34 ? "top" : cy > 0.66 ? "bottom" : "middle", h = cx < 0.34 ? "left" : cx > 0.66 ? "right" : "";
+    return h ? `${v} ${h}` : v === "middle" ? "middle" : `${v} middle`;
+  };
+  // Each look of the shared window (rosin-game.js hands it over with its own scores for chests, sc2).
+  function chestLook(L, looks, shape) {
+    if (!autoOn() || !L.sc2) return;
+    if (cs.aspect && Math.abs(cs.aspect - shape) / cs.aspect > 0.06) {
+      if (!shapeWarned) { shapeWarned = true; chestNote = "The shared window isn't the shape it was when Rosin learned your chests. Share Fortnite's own window, or tap Learn chests again."; draw(); }
+      return;
+    }
+    shapeWarned = false;
+    const as = (x) => ({ sc: x.sc2, col: x.col });
+    const before = looks.slice(0, -1), prev = before.length ? [as(before[before.length - 1])] : [];
+    if (ke().killSeen(as(L), prev, cs.sign)) sawChest();
+  }
+  function sawChest() {
+    const now = Date.now();
+    if (now - lastAuto < AUTO_GAP) return;
+    if (now - lastHand < SAME) { cDbg.skipped++; return; }   // he just counted this one himself
+    lastAuto = now; autoUndone = false; cDbg.seen++;
+    add(1, "auto", "Rosin saw it").then((j) => { if (j.ok) { chestNote = `Rosin counted a chest at ${new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`; draw(); } });
+  }
+  // A chest he counted himself (any device, any way): it teaches Rosin while it's learning, and if Rosin counted the
+  // same chest a moment ago, Rosin takes its own back (only the device that counted it does).
+  const BACK = { voice: 2 * SEC, chat: 3 * SEC };
+  function handSeen(l) {
+    if (l.what !== "add" || !(l.n > 0) || l.kind === "auto" || !["tap", "hotkey", "voice", "chat"].includes(l.kind)) return;
+    const now = Date.now();
+    lastHand = now;
+    if (!autoUndone && now - lastAuto < SAME) {
+      autoUndone = true; cDbg.undone++;
+      add(-1, "auto", "Rosin, same chest");
+      chestNote = "Rosin had already counted that chest, so it isn't counted twice.";
+      draw(); return;
+    }
+    if (!cs.sign && eyesOk() && sharing()) chestTeach(BACK[l.kind] || 700);
+  }
+  function chestTeach(back) {
+    const at = Date.now() - back;
+    setTimeout(() => {
+      if (cs.sign) return;
+      const looks = (B.game?.eyes?.looks?.() || []).filter((L) => L.at >= at - 4 * SEC && L.at <= at + 1.5 * SEC)
+        .map((L) => ({ sc: L.sc2, col: L.col, at: L.at / SEC }));
+      if (looks.filter((L) => L.sc).length < 3) {
+        cDbg.miss = { inWindow: looks.length, scored: looks.filter((L) => L.sc).length };
+        chestNote = "Rosin couldn't see the game just then, so that chest didn't teach it. Keep Fortnite shared in ⋯ → Watch.";
+        draw(); return;
+      }
+      cs.maps.push(ke().teachMap(looks, at / SEC)); while (cs.maps.length > 6) cs.maps.shift();
+      cDbg.taught++;
+      const sign = cs.maps.length >= NEED ? ke().learn(cs.maps) : null;
+      if (sign) {
+        Object.assign(cs, { sign, aspect: B.game?.eyes?.shape?.() || 0, paused: false, at: Date.now() });
+        shapeWarned = false;
+        chestNote = `Got it: Rosin counts your chests by itself now, by what shows at the ${chestSpot(sign.box)} of the screen when you open one.`;
+        R.status(chestNote);
+        try { if (!H.busy() && c?.say) H.speak("[happy] I know what a chest looks like now. I'll count them for you."); } catch {}
+      } else chestNote = cs.maps.length < NEED ? `Learning your chests: ${cs.maps.length} of ${NEED} seen. Count the next ${NEED - cs.maps.length === 1 ? "one" : "ones"} by hand as usual.`
+        : `Rosin can't find one thing that shows for every chest yet (${cs.maps.length} seen). Keep counting by hand and it keeps trying.`;
+      saveCs(); draw();
+    }, 1600);
+  }
+  function chestsPause(p) { cs.paused = !!p; saveCs(); chestNote = p ? "Rosin stopped counting chests by itself. Count them by hand." : "Rosin counts your chests by itself again."; draw(); }
+  function chestsRelearn() { delete cs.sign; delete cs.aspect; cs.maps = []; cs.paused = false; saveCs(); chestNote = `Rosin forgot how chests look. It learns again from the next ${NEED} you count by hand.`; draw(); }
+  function chestLine() {
+    if (!ke() || !isSheamus()) return "";
+    const shareHow = typeof window.RosinDesk?.autoShare === "function" && game?.fortnite
+      ? "Rosin shares Fortnite's window in ⋯ → Watch by itself while it runs on this PC." : "Share Fortnite in ⋯ → Watch on the device you play on.";
+    if (cs.sign) {
+      if (cs.paused) return "Rosin isn't counting chests by itself (paused). Count them by hand.";
+      return `Rosin counts your chests by itself when it sees one open (what shows at the ${chestSpot(cs.sign.box)} of the screen). ` +
+        "Counting by hand still works and isn't doubled." + (sharing() ? "" : " " + shareHow);
+    }
+    const n = cs.maps.length;
+    return `Rosin learns what opening a chest looks like from the first ${NEED} you count by hand${n ? ` (${n} of ${NEED} seen)` : ""}, then counts them by itself. ` +
+      (sharing() ? "Keep counting as usual." : shareHow);
+  }
+  const chestHead = el("p", "w-h", "Counting by itself");
+  const chestP = el("p", "w-dim fn-chest-line"); chestP.setAttribute("aria-live", "polite");
+  const chestRow = el("div", "w-row fn-chest-row");
+  const pauseBtn = button("Pause auto count", () => chestsPause(!cs.paused));
+  let relearnArmed = null;
+  const relearnBtn = button("Learn chests again", () => {
+    if (!relearnArmed) { relearnBtn.textContent = "Tap again to forget"; relearnArmed = setTimeout(() => { relearnArmed = null; relearnBtn.textContent = "Learn chests again"; }, 4000); return; }
+    clearTimeout(relearnArmed); relearnArmed = null; relearnBtn.textContent = "Learn chests again"; chestsRelearn();
+  });
+  chestRow.append(pauseBtn, relearnBtn);
+  function drawChestEyes() {
+    const text = c?.mode === "off" ? "" : chestLine();
+    chestHead.hidden = chestP.hidden = !text;
+    chestP.textContent = text + (chestNote ? " " + chestNote : "");
+    chestRow.hidden = !text || !(cs.sign || cs.maps.length);
+    pauseBtn.hidden = !cs.sign;
+    pauseBtn.textContent = cs.paused ? "Count by itself again" : "Pause auto count";
+  }
+
+  // The Windows app shares Fortnite's own window with Watch while Fortnite runs on this PC (app 1.5.0 and later), so
+  // Rosin sees chests (and kills) without him opening Watch. If he stops that share, Rosin leaves it until Fortnite
+  // closes and opens again; a window he shared himself is left alone; the automatic share ends with Fortnite.
+  const RDESK = window.RosinDesk;
+  let autoTried = 0, autoHad = false, autoOff = false;
+  H.tick(5 * SEC, async () => {
+    const W = B.watch, st = W?.state?.();
+    if (!W || !st || typeof RDESK?.autoShare !== "function") return;
+    if (!game?.fortnite) {
+      autoOff = false; autoTried = 0;
+      if (autoHad && st.auto) W.stop();
+      autoHad = false;
+      return;
+    }
+    if (autoHad && !st.sharing) { autoHad = false; autoOff = true; draw(); }
+    if (st.sharing || autoOff || !isSheamus() || c?.mode === "off" || cs.paused || Date.now() - autoTried < 60 * SEC) return;
+    autoTried = Date.now();
+    try {
+      if (!(await RDESK.autoShare("fortnite"))) return;
+      if (await W.share({ auto: true })) { autoHad = true; draw(); }
+    } catch {}
+  });
+
   // ---------- the chip on the main screen (only while Fortnite mode is on) ----------
   const chipWrap = el("div", "fn-chip"); chipWrap.hidden = true;
   const chipCount = button("", () => openSection(), "fn-count");
@@ -244,7 +387,7 @@
   const killP = el("p", "w-dim fn-kill-line"); killP.setAttribute("aria-live", "polite");
   const killRow = el("div", "fn-kill-row");
   const noteP = el("p", "w-log"); noteP.setAttribute("aria-live", "polite");
-  sec.append(head, nowP, nums, big, row, modeField, sayChk, streamBtn, help, keysP, killHead, killP, killRow, clipP, obsP, noteP);
+  sec.append(head, nowP, nums, big, row, chestHead, chestP, chestRow, modeField, sayChk, streamBtn, help, keysP, killHead, killP, killRow, clipP, obsP, noteP);
   function mount() {
     const watch = document.getElementById("watch");
     if (!watch || sec.parentNode === watch) return !!watch;
@@ -275,8 +418,9 @@
     menuBtn.hidden = !show || !isSheamus();
     if (c) {
       chipMatch.textContent = `Chests ${c.match || 0}`;
-      chipStream.textContent = `${c.stream || 0} this stream`;
-      chipCount.setAttribute("aria-label", `Chests: ${c.match || 0} this match, ${c.stream || 0} this stream. Open the chest counter`);
+      const seeing = on && chestSeeing(), learning = seeing && !cs.sign;
+      chipStream.textContent = seeing && autoOn() ? `${c.stream || 0} stream, auto` : learning ? `learning ${cs.maps.length}/${NEED}` : `${c.stream || 0} this stream`;
+      chipCount.setAttribute("aria-label", `Chests: ${c.match || 0} this match, ${c.stream || 0} this stream${seeing && autoOn() ? ", Rosin counts them by itself" : learning ? `, Rosin is learning them, ${cs.maps.length} of ${NEED}` : ""}. Open the chest counter`);
       menuBtn.textContent = `Chests ${c.match || 0}`;
       numMatch.replaceChildren(el("b", "", String(c.match || 0)), el("span", "", "this match"));
       numStream.replaceChildren(el("b", "", String(c.stream || 0)), el("span", "", "this stream"));
@@ -304,6 +448,7 @@
       window.dispatchEvent(new CustomEvent("rosin-chests", { detail: chestsNow() }));
     }
     drawKills();
+    drawChestEyes();
     H.fit();
   }
   // The kills button on the chip and the kills part of the Watch section (rosin-game.js calls this when they change).
@@ -340,5 +485,9 @@
   H.tick(30 * SEC, () => { mount(); load(); draw(); });
   // While Fortnite runs, the Windows app's report keeps coming; this keeps it going if a message was missed.
   H.tick(20 * SEC, () => { if (game && game.fortnite) { gameSent = 0; report(game); } });
-  B.fortnite = { state: () => c, shown: chestsNow, add: (n = 1) => add(n, "tap"), newMatch: () => newMatch("tap"), parse, open: openSection, draw, drawKills };
+  // Watch starting or stopping changes what the chest lines say.
+  H.tick(5 * SEC, () => { const sh = sharing(); if (sh !== draw.sharing) { draw.sharing = sh; shownSig = ""; draw(); } });
+  B.fortnite = { chestEyes: { wanted: chestSeeing, look: chestLook, opts: { move: 0.08, backMove: 0.05 }, sign: () => cs, auto: autoOn, line: chestLine,
+    pause: chestsPause, relearn: chestsRelearn, note: () => chestNote, debug: () => ({ ...cDbg, maps: cs.maps.length, sign: !!cs.sign }) },
+    state: () => c, shown: chestsNow, add: (n = 1) => add(n, "tap"), newMatch: () => newMatch("tap"), parse, open: openSection, draw, drawKills };
 })();
