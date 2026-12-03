@@ -29,6 +29,7 @@ function fakeTwitch() {
 
 async function device(browser, { w, h, mob, ua, twitch, asks, seed = { "chat.mode": "pick", "chat.modev": 2 } }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!mob, hasTouch: !!mob || /Edg/.test(ua || ""), userAgent: ua });
+  await ctx.addInitScript(require("./live_init.js"));   // he's live: these are about the stream
   const H = { "Access-Control-Allow-Origin": SITE, "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "*" };
   await ctx.route(TAILNET + "/**", async (r) => {
     const u = new URL(r.request().url());

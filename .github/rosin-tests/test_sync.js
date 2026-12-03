@@ -42,6 +42,7 @@ async function device(browser, { w, h, mob, ua, start = "/rosin/", seed = {}, tw
     } catch { return r.abort().catch(() => {}); }
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
+  await ctx.addInitScript(require("./live_init.js"));   // he's live: this is about the stream
   if (twitch) await twitch.attach(ctx);
   await ctx.addInitScript(([seed, KEY]) => {
     if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1");

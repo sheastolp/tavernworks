@@ -58,6 +58,7 @@ function fakeChat() {
 
 async function device(browser, { w, h, mob, ua, chat, start = "/rosin/", android = false }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!mob, hasTouch: !!mob || /Edg/.test(ua || ""), userAgent: ua, acceptDownloads: true });
+  await ctx.addInitScript(require("./live_init.js"));   // he's live: these are about the stream
   const HD = { "Access-Control-Allow-Origin": SITE, "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "*" };
   await ctx.route(TAILNET + "/**", async (r) => {
     const u = new URL(r.request().url());
