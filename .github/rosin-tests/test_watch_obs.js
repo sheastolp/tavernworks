@@ -67,6 +67,7 @@ const boardOf = (st) => { const s = String(st?.b1 || "") + String(st?.b2 || "");
   ];
   for (const s of sizes) {
     const ctx = await browser.newContext({ viewport: { width: s.w, height: s.h }, isMobile: !!s.mob, hasTouch: !!s.mob || /Edg/.test(s.ua || ""), userAgent: s.ua });
+    await ctx.addInitScript(require("./live_init.js"));   // he's live: these are about the stream
     await toGate(ctx);
     const said = [];
     await ctx.route(TAILNET + "/api/twitch/say", async (r) => { said.push(JSON.parse(r.request().postData() || "{}")); await r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": SITE }, body: JSON.stringify({ ok: true, as: "rosin_bot" }) }); });
@@ -145,6 +146,7 @@ const boardOf = (st) => { const s = String(st?.b1 || "") + String(st?.b2 || "");
   // 3. The share button never seems to do nothing: while the window list is open it says so.
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, userAgent: WINAPP });
+    await ctx.addInitScript(require("./live_init.js"));   // he's live: these are about the stream
     await toGate(ctx);
     await ctx.addInitScript((KEY) => {
       localStorage.setItem("tavernworks.gateKey", KEY); localStorage.setItem("rosin.web.voiceOn", "false");

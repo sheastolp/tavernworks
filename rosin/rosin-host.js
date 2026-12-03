@@ -65,6 +65,9 @@
   });
   const loginOf = (v) => String(v || "").trim().replace(/^@/, "").toLowerCase();
 
+  // Live on Twitch right now (rosin-web.js). Off stream Rosin never runs the channel on its own (only when he asks).
+  const streaming = () => { try { return H.streaming ? !!H.streaming() : true; } catch { return true; } };
+
   // ---------- the tools ----------
   const fn = (name, description, properties, required = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
   const str = (description) => ({ type: "string", description });
@@ -72,23 +75,23 @@
   const num = (description) => ({ type: "number", description });
   const said = (j) => j.said || "Done.";
   const tools = [
-    { on: () => powerLive("channel"), get idleOk() { return powerOwn("channel"); },
+    { on: () => powerLive("channel"), get idleOk() { return powerOwn("channel") && streaming(); },
       def: fn("twitch_channel", "See or change the stream's Twitch title and category (the game or Just Chatting). With no title and no category it only tells you what they are now.",
         { title: str("New stream title, up to 140 characters"), category: str("Twitch category name, e.g. Just Chatting or Elden Ring") }),
       run: async (a, s, ctx) => said(await act("channel", a.title || a.category ? { do: "set", title: a.title || "", category: a.category || "" } : { do: "status" }, ctx)) },
-    { on: () => powerLive("poll"), get idleOk() { return powerOwn("poll"); },
+    { on: () => powerLive("poll"), get idleOk() { return powerOwn("poll") && streaming(); },
       def: fn("twitch_poll", "A Twitch poll for chat to vote on: start one, end the running one early, or see the votes.",
         { action: { type: "string", enum: ["start", "end", "status"] }, question: str("The poll question, up to 60 characters"), choices: strs("2 to 5 short choices"), seconds: num("How long it runs, 15 to 1800 (default 120)") }, ["action"]),
       run: async (a, s, ctx) => said(await act("poll", { do: a.action || "status", title: a.question || "", choices: a.choices || [], seconds: a.seconds }, ctx)) },
-    { on: () => powerLive("predict"), get idleOk() { return powerOwn("predict"); },
+    { on: () => powerLive("predict"), get idleOk() { return powerOwn("predict") && streaming(); },
       def: fn("twitch_prediction", "A channel points prediction: start one, lock it, or see it. Picking the winner or cancelling it is only when Sheamus says so.",
         { action: { type: "string", enum: ["start", "lock", "status", "resolve", "cancel"] }, question: str("Up to 45 characters"), outcomes: strs("2 or more short outcomes"), seconds: num("How long chat can bet, 30 to 1800 (default 120)"), winner: str("The outcome that won (resolve only)") }, ["action"]),
       run: async (a, s, ctx) => said(await act("predict", { do: a.action || "status", title: a.question || "", outcomes: a.outcomes || [], seconds: a.seconds, winner: a.winner || "" }, ctx)) },
-    { on: () => powerLive("raid"), get idleOk() { return powerOwn("raid"); },
+    { on: () => powerLive("raid"), get idleOk() { return powerOwn("raid") && streaming(); },
       def: fn("twitch_raid", "Raid another channel with the stream's viewers (Twitch counts down first), or call off a raid that's counting down. Usually at the end of the stream.",
         { action: { type: "string", enum: ["start", "cancel"] }, channel: str("The channel to raid") }, ["action"]),
       run: async (a, s, ctx) => said(await act("raid", { do: a.action === "cancel" ? "cancel" : "start", to: a.channel || "" }, ctx)) },
-    { on: () => powerLive("ad"), get idleOk() { return powerOwn("ad"); },
+    { on: () => powerLive("ad"), get idleOk() { return powerOwn("ad") && streaming(); },
       def: fn("twitch_ad", "Run an ad break on the stream. Tell chat first.", { seconds: { type: "number", enum: [30, 60, 90, 120, 150, 180] } }),
       run: async (a, s, ctx) => said(await act("ad", { do: "start", seconds: a.seconds || 60 }, ctx)) },
     { on: () => powerLive("mod"),
@@ -135,7 +138,8 @@
   const modLive = () => powerOwn("mod") && !OBSVIEW && answering();
 
   // ---------- leading the show ----------
-  const lead = () => S.main && tw().on && !OBSVIEW;
+  // Only while he's actually live (rosin-web.js): off stream there's no show to lead, so Rosin talks to him.
+  const lead = () => S.main && tw().on && !OBSVIEW && streaming();
   const voiceAt = () => { try { const st = B.solo?.state?.(); return st && st.mic ? st.lastVoice || 0 : 0; } catch { return 0; } };
   H.host.main = () => S.main;
   H.host.lead = () => lead();
@@ -174,14 +178,25 @@
       cue: `This isn't from anyone in chat: ${why}, and you're the main host. Open the show in one or two short sentences, starting with a face tag: welcome everyone in and give Sheamus, your co-host, a quick hello.${facts} Don't make up plans.` };
   }
   const answering = () => tw().on && (!H.answerHere || H.answerHere());
+  // The same look tells rosin-web.js whether he's live, when the laptop's gate is older and doesn't share that itself.
   H.tick(60 * SEC, async () => {
-    if (!lead() || !answering() || !link.linked || !reaches()) return;
+    const opener = S.main && !OBSVIEW && answering();
+    const askLive = tw().on && !(H.liveFromGate && H.liveFromGate());
+    if (!(opener || askLive) || !link.linked || !reaches()) return;
     try {
       const j = await call("do", { power: "channel", do: "status", live: true, by: "rosin" });
       const was = live && live.on;
       live = { on: !!j.live, title: j.title || "", category: j.category || "", startedAt: j.startedAt || 0 };
-      if (live.on && !was && live.startedAt && Date.now() - live.startedAt < 15 * MIN) openShow("the stream just went live");
+      if ("live" in j) H.setLive?.("host", live.on, { startedAt: live.startedAt });
+      if (lead() && live.on && !was && live.startedAt && Date.now() - live.startedAt < 15 * MIN) openShow("the stream just went live");
     } catch {}
+  });
+  // The laptop says the stream just went live: open the show (the look above is for gates that don't say).
+  window.addEventListener("rosin-live", (e) => {
+    draw();
+    if (!e.detail?.on || e.detail.before !== false || !lead() || !answering()) return;
+    const started = H.liveStartedAt ? H.liveStartedAt() : 0;
+    if (!started || Date.now() - started < 15 * MIN) H.later(8 * SEC, () => openShow("the stream just went live"));
   });
   window.addEventListener("rosin-twitch-state", () => {
     if (link.linked || !lead() || !answering() || !tw().connected) return;
@@ -273,10 +288,11 @@
   }
   function draw() {
     const st = tw();
-    chip.hidden = !S.main || OBSVIEW || soloOn() || !st.on;
+    chip.hidden = !S.main || OBSVIEW || soloOn() || !st.on || !streaming();
     leadSel.value = S.main ? "rosin" : "me";
     leadP.textContent = !S.main ? "You run the show: Rosin talks to you, and only answers chat when someone in chat talks to it."
       : !st.on ? "Rosin starts leading once Twitch chat is on (⋯ → Stream → Twitch). Until then it talks to you."
+      : !streaming() ? "You're not live right now, so Rosin talks to you. It leads once you start streaming."
       : "Rosin opens the show, keeps chat going and waits while you talk.";
     try { B.solo?.draw?.(); } catch {}
     if (panel.hidden) return;
@@ -347,7 +363,7 @@
     draw();
   });
   window.addEventListener("rosin-solo", draw);
-  window.addEventListener("rosin-twitch-state", () => { if (!chip.hidden !== (S.main && tw().on && !soloOn() && !OBSVIEW)) draw(); });
+  window.addEventListener("rosin-twitch-state", () => { if (!chip.hidden !== (S.main && tw().on && !soloOn() && !OBSVIEW && streaming())) draw(); });
   H.later(4 * SEC, () => { if (!link.known) { link.known = true; draw(); } });
   draw();
 

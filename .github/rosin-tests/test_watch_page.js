@@ -36,6 +36,7 @@ const ok = (c, n, x = "") => { c ? (pass++, console.log("PASS", n)) : (fail++, c
     const ctx = await browser.newContext(s.mobile ? { viewport: { width: s.w, height: s.h }, isMobile: true, hasTouch: true,
       userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" }
       : { viewport: { width: s.w, height: s.h }, hasTouch: !!s.touch });
+    await ctx.addInitScript(require("./live_init.js"));   // he's live: this is about the stream
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
     const said = [];
     await ctx.route(/\/api\/twitch\/say$/, async (r) => { said.push(JSON.parse(r.request().postData() || "{}")); await r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: true, as: "rosin_bot" }) }); });

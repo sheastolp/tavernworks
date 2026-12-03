@@ -71,7 +71,7 @@ function fakeObs() {
   return O;
 }
 
-async function device(browser, { w, h, mob, ua, twitch, asks, obs, seed = {} }) {
+async function device(browser, { w, h, mob, ua, twitch, asks, obs, seed = {} , live = true }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!mob, hasTouch: !!mob || /Edg/.test(ua || ""), userAgent: ua, permissions: ["microphone"] });
   const HD = { "Access-Control-Allow-Origin": SITE, "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "*" };
   await ctx.route(TAILNET + "/**", async (r) => {
@@ -89,6 +89,7 @@ async function device(browser, { w, h, mob, ua, twitch, asks, obs, seed = {} }) 
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   if (twitch) await twitch.attach(ctx);
   if (obs) await obs.attach(ctx);
+  if (live) await ctx.addInitScript(require("./live_init.js"));   // he's live unless a check says otherwise
   await ctx.addInitScript(([KEY, extra]) => {
     // A clock the test can move forward: Rosin's minutes of quiet go by in a moment.
     const real = Date.now.bind(Date); window.__skip = 0; Date.now = () => real() + window.__skip;

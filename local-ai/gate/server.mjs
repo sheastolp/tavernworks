@@ -1933,8 +1933,29 @@ function twitchShared() {
     status: live ? twitchHere.status : null,
     poster: links.twitch ? { linked: true, login: links.twitch.login || "", name: links.twitch.name || "" } : { linked: false, pending: !!twitchLinkFlow },
     host: hostShared(),
+    live: liveShared(),
   };
 }
+// Is Sheamus live on Twitch? The laptop asks Twitch once a minute (through his linked channel, or else Rosin's chat
+// account and the channel in the shared settings) and shares the answer, so every device knows without asking itself.
+// Off stream Rosin talks to him as an everyday companion (Sheamus, Dec 2). on: true, false, or null (can't tell).
+const streamLive = { on: null, at: 0, startedAt: 0 };
+function liveShared() {
+  return { on: streamLive.on, age: streamLive.at ? Date.now() - streamLive.at : null, startedAt: streamLive.startedAt || 0 };
+}
+async function checkStreamLive() {
+  let on = null, startedAt = 0;
+  try {
+    const who = await ytTwitchWho();
+    const st = (await helix(`/streams?${qs({ user_id: who.id, first: 1 })}`, { as: who.as })).data?.[0];
+    on = !!st; startedAt = st ? Date.parse(st.started_at) || 0 : 0;
+  } catch { if (streamLive.on !== null && Date.now() - streamLive.at < 3 * 60000) return; }   // a blip: the last answer stands a little longer
+  const changed = on !== streamLive.on || startedAt !== streamLive.startedAt;
+  Object.assign(streamLive, { on, startedAt, at: on === null ? 0 : Date.now() });
+  if (changed) { console.log(new Date().toISOString(), on === null ? "twitch: can't tell if the stream is live" : `twitch: stream ${on ? "is live" : "is offline"}`); bump(); }
+}
+const LIVE_EVERY_MS = Math.max(1000, Number(process.env.GATE_LIVE_EVERY_MS) || 60000);   // shorter only for the tests
+setTimeout(() => { checkStreamLive().catch(() => {}); setInterval(() => checkStreamLive().catch(() => {}), LIVE_EVERY_MS); }, Math.min(5000, LIVE_EVERY_MS));
 function syncSnapshot() {
   return { rev: sync.rev, persist: persists(), values: sync.values, site: sync.site, twitch: twitchShared(),
     spotify: links.spotify ? { linked: true, clientId: links.spotify.clientId, by: links.spotify.by || "", at: links.spotify.at || 0 } : { linked: false },

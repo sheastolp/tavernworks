@@ -36,7 +36,7 @@ function fakeTwitch() {
   return T;
 }
 
-async function device(browser, { w, h, mob, ua, twitch, asks, start = "/rosin/?sync=0", seed = {} }) {
+async function device(browser, { w, h, mob, ua, twitch, asks, start = "/rosin/?sync=0", seed = {} , live = true }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!mob, hasTouch: !!mob || /Edg/.test(ua || ""), userAgent: ua });
   const HD = { "Access-Control-Allow-Origin": SITE, "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "*" };
   await ctx.route(TAILNET + "/**", async (r) => {
@@ -53,6 +53,7 @@ async function device(browser, { w, h, mob, ua, twitch, asks, start = "/rosin/?s
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   if (twitch) await twitch.attach(ctx);
+  if (live) await ctx.addInitScript(require("./live_init.js"));   // he's live unless a check says otherwise
   await ctx.addInitScript(([KEY, extra]) => {
     if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1");
     localStorage.setItem("tavernworks.gateKey", KEY);
@@ -170,7 +171,7 @@ async function sayAndGet(page, asks, text) {
     // ---------- Twitch off and no OBS: nobody else is listening, so no note at all ----------
     {
       const asks = [];
-      const d = await device(browser, { w: 412, h: 915, mob: true, ua: PHONE, asks, seed: { twitchOn: false } });
+      const d = await device(browser, { w: 412, h: 915, mob: true, ua: PHONE, asks, seed: { twitchOn: false }, live: false });
       ok(await until(() => hooks(d.page, "H.ready()")), "off stream: ready");
       ok((await hooks(d.page, "H.seatNote()")) === "", "off stream: no co-host note (only Sheamus is there)");
       await d.ctx.close();

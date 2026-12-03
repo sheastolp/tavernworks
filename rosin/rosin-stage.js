@@ -139,6 +139,7 @@
   B.stageOwn = { on: ownOn, gapMs: OWN_GAP_MS, reset: () => { lastOwnAt = 0; }, call: myCall };
   H.chatterTopics?.push(() => {
     if (!toolsOn() || !ownOn() || !anyLive() || Date.now() - lastOwnAt < 3 * OWN_GAP_MS) return [];
+    if (H.streaming && !H.streaming()) return [];   // off stream there are no viewers to point at anything
     const hiddenOne = ["link", "project"].find((n) => live(n) && st.pages[n].status?.hidden);
     return [hiddenOne ? `if it fits the moment, bring up the ${LABEL[hiddenOne].toLowerCase()} for viewers with stage_my_call and say why in a few words`
       : "if something on screen deserves the viewers' eyes, flash that page with stage_my_call and point at it in a few words"];
