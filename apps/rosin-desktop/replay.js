@@ -67,7 +67,6 @@ function start() {
   rec.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   rec.webContents.on("will-navigate", (e) => e.preventDefault());
   rec.on("closed", () => { rec = null; st.recording = false; st.segStart = 0; });
-  if (process.env.ROSIN_REPLAY_TEST) rec.webContents.on("console-message", (...a) => console.log("ROSIN-REPLAY rec:", String(a[2] ?? a[0]?.message ?? "")));
   rec.loadFile(path.join(__dirname, "recorder.html"));
 }
 function stop(why) {
@@ -119,7 +118,6 @@ function init(h) {
     if (!fromRecorder(e) || !p) return;
     const startT = Math.round(Number(p.start)), endT = Math.round(Number(p.end));
     const buf = p.data instanceof Uint8Array ? p.data : p.data ? new Uint8Array(p.data) : null;
-    if (process.env.ROSIN_REPLAY_TEST) console.log("ROSIN-REPLAY rec: piece", buf && buf.length, startT, endT, p.type);
     if (buf && buf.length > 2000 && startT > 0 && endT > startT) {
       const ext = /mp4/i.test(String(p.type)) ? "mp4" : "webm";
       try { fs.writeFileSync(path.join(dir(), `seg-${startT}-${endT}.${ext}`), buf); } catch (err) { st.err = "Couldn't save the recording: " + err.message; }

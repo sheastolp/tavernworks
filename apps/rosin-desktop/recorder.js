@@ -14,22 +14,20 @@
     clearTimeout(timer);
     let r;
     try { r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6000000, audioBitsPerSecond: 128000 }); }
-    catch (e) { console.log("ctor failed", e.name, e.message); Rec.failed("The recorder couldn't start: " + e.message); return; }
+    catch (e) { Rec.failed("The recorder couldn't start: " + e.message); return; }
     const piece = { r, start: 0, chunks: [] };
     r.ondataavailable = (e) => { if (e.data && e.data.size) piece.chunks.push(e.data); };
     r.onstart = () => { piece.start = Date.now(); Rec.state({ recording: true, sound, type, segStart: piece.start }); };
     r.onstop = async () => {
       const end = piece.end || Date.now();
-      console.log("stop", !!piece.start, piece.chunks.length, piece.chunks.reduce((t, c) => t + c.size, 0));
       if (!piece.start || !piece.chunks.length) return;
       const data = new Uint8Array(await new Blob(piece.chunks, { type }).arrayBuffer());
       Rec.piece({ start: piece.start, end, type, data });
     };
-    r.onerror = (e) => console.log("onerror", e.error?.name, e.error?.message) || Rec.failed("Recording stopped: " + (e.error?.message || "the recorder failed"));
+    r.onerror = (e) => Rec.failed("Recording stopped: " + (e.error?.message || "the recorder failed"));
     const old = cur;
     cur = piece;
-    console.log("next", !!old, old && old.r.state);
-    try { r.start(); } catch (e) { console.log("start threw", e.name, e.message); }
+    r.start();
     if (old && old.r.state !== "inactive") { old.end = Date.now(); old.r.stop(); }
     timer = setTimeout(next, SEG_MS);
   }
@@ -39,7 +37,6 @@
     try { stream = await navigator.mediaDevices.getDisplayMedia({ ...want, audio: true }); }
     catch { try { stream = await navigator.mediaDevices.getDisplayMedia(want); } catch (e) { Rec.failed("Windows didn't let Rosin record the screen: " + e.message); return; } }
     sound = stream.getAudioTracks().length > 0;
-    { const v = stream.getVideoTracks()[0]; console.log("track", v && v.readyState, JSON.stringify(v && v.getSettings())); }
     type = (sound ? TYPES : VTYPES).find((t) => MediaRecorder.isTypeSupported(t)) || "";
     if (!type) { Rec.failed("This PC can't record video here."); return; }
     stream.getVideoTracks()[0].addEventListener("ended", () => Rec.failed("The screen recording ended."));
