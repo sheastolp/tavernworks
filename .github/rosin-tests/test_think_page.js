@@ -6,6 +6,7 @@
 //  - all of it on screen, at least 100 px wide, clear of the controls and the badge
 // Pictures go to SHOTS, and small copies are printed into the log between ROSIN-SHOT lines (base64 JPEG).
 // Run like test_sync.js (repo root on 127.0.0.1:8099): node test_think_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");

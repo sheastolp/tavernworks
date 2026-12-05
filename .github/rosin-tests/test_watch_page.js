@@ -2,6 +2,7 @@
 // Rosin reads it, plays a right move through the laptop's /api/twitch/say, and that the panel fits on phone, Legion Go 2
 // and PC. The "window" is a screenshot of the game played into a canvas stream; the laptop is faked by the test.
 // Run like test_sync.js (repo root on 127.0.0.1:8099): node test_watch_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
 const { chromium } = PW;
 const LAUNCH = { args: ["--no-sandbox", "--no-zygote", "--disable-gpu"], ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) };

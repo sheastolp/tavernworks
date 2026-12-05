@@ -3,6 +3,7 @@
 // reaches the laptop whole and quickly after a move, Rosin posts one right move through /api/twitch/say (faked), only
 // the device that answers chat plays, and the panel fits at phone, Legion Go 2, PC and Windows app sizes.
 // Run like test_stage.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_watch_obs.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
 const { chromium } = PW;
 const SHOTS = process.env.SHOTS;

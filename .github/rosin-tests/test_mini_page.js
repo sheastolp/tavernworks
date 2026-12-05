@@ -1,6 +1,7 @@
 // ⋯ → Settings → Screen → "Minimize Rosin" in the real Rosin page: it shows in the Android and Windows apps (not in a
 // plain browser, which has no overlay), fits at phone, Legion Go 2, PC and Windows app sizes, switches the app's
 // small orb on and off, and follows when the app changes it (the orb's hold, the notification, the tray, Ctrl+Alt+M).
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
 const { chromium } = PW;
 const OUT = process.env.SHOTS || process.env.OUT;

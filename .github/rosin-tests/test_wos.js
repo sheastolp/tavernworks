@@ -8,6 +8,7 @@
 //   - The phone sees what the Legion read (through the gate) and plays from there when it's the one answering chat.
 //   - ⋯ → Words fits at phone, phone landscape, Legion Go 2, PC and Windows app sizes.
 // Run like test_stage.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_wos.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
 const { chromium } = PW;
 const crypto = require("crypto");

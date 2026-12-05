@@ -10,6 +10,7 @@
 //  - phone: Teach kills says to share the game on the device he plays on; chip and Clips fit at phone, Legion Go 2 and
 //    Windows app sizes; no emojis in what Rosin knows; no page errors
 // Run with the repo root served on 127.0.0.1:8099: node test_kill_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path");

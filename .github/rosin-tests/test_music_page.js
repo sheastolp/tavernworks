@@ -2,6 +2,7 @@
 // changes nothing; his music ask that isn't a quick command ("rosin put on something chill") goes to Rosin straight away,
 // skipping chat's usual waits; Rosin's own skip/pause/play calls can come back to back. At phone and Legion Go 2 sizes.
 // Run like test_sync.js (repo root on 127.0.0.1:8099; no laptop needed): node test_music_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 let pass = 0, fail = 0; const okAll = (c, n, x = "") => { c ? (pass++, console.log("PASS", n)) : (fail++, console.log("FAIL", n, x)); };
 (async () => {

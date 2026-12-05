@@ -1,4 +1,5 @@
 // ⋯ menu groups (rosin-menu.js) in the real Rosin page at phone, Legion Go 2, PC, Windows app and Android app.
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
 const { chromium } = PW;
 const OUT = process.env.SHOTS || process.env.OUT;

@@ -2,6 +2,7 @@
 // against the real gate (local-ai/gate/server.mjs) running on this machine, at phone, Legion Go 2 and PC sizes.
 // Run: GATE on 127.0.0.1:18900 (GATE_KEY=testkey1234567890, GATE_ORIGINS=http://127.0.0.1:8099, STATE_DIRECTORY set),
 // the repo root served on 127.0.0.1:8099, then: node test_sync.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const SHOTS = process.env.SHOTS;
 const SITE = "http://127.0.0.1:8099", GATE = "http://127.0.0.1:18900", KEY = "testkey1234567890";

@@ -9,6 +9,7 @@
 //  - Live again: the host seat and its note come back. When the stream ends, a "take over" ends with it.
 //  - The laptop's gate shares twitch.live with every device.
 // Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_offline_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const path = require("path");
 const SHOTS = process.env.SHOTS;
