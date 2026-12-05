@@ -181,6 +181,8 @@
     function check() {
       const alone = local.get("remote.alone", null);
       btn.hidden = !desk;
+      // "alone": this load couldn't reach the laptop or has no key, so it stays put. His own pick ("chosen") holds only
+      // for the Windows Rosin he picked it against (remote.alone); a new start of that one asks again.
       if (!desk || forcedAlone || mode === "alone" || desk.session === alone) return;
       if (!idle()) return;
       R.status(`Rosin is open on ${desk.label === "Windows app" ? "Windows" : desk.label}. This phone is now its remote.`);
@@ -361,7 +363,7 @@
     mPlay.addEventListener("click", () => send("music", { value: "toggle" }));
     mNext.addEventListener("click", () => send("music", { value: "next" }));
     mLike.addEventListener("click", () => send("music", { value: "like" }));
-    const goAlone = () => { if (desk) local.set("remote.alone", desk.session); local.set("remote.desk", undefined); try { speechSynthesis.cancel(); } catch {} reloadAs("alone"); };
+    const goAlone = () => { if (desk) local.set("remote.alone", desk.session); local.set("remote.desk", undefined); try { speechSynthesis.cancel(); } catch {} reloadAs("chosen"); };
     aloneBtn.addEventListener("click", goAlone);
     aloneTop.addEventListener("click", goAlone);
     // The tray scrolls inside itself, so it never pushes the Send box off a short screen (phone sideways, Legion Go 2).
