@@ -16,9 +16,6 @@ jobs:
   page:
     runs-on: ubuntu-latest
     timeout-minutes: 65
-    env:
-      # Tests written before the phone remote drive a phone's own Rosin: keep those phones standalone (see the file).
-      NODE_OPTIONS: --require ${{ github.workspace }}/.github/rosin-tests/phones_standalone.js
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,6 +32,8 @@ jobs:
         run: npm ci --omit=dev --no-audit --no-fund
       - name: Start the gate and the site
         run: |
+          # Tests written before the phone remote drive a phone's own Rosin: keep those phones standalone (see the file).
+          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/.github/rosin-tests/phones_standalone.js" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/gstate" "$RUNNER_TEMP/shots"
           GATE_KEY=testkey1234567890 GATE_PORT=18900 GATE_HOST=127.0.0.1 GATE_ORIGINS=http://127.0.0.1:8099 \
             GATE_POOL_URL=off STATE_DIRECTORY="$RUNNER_TEMP/gstate" nohup node local-ai/gate/server.mjs > "$RUNNER_TEMP/gate.log" 2>&1 &
