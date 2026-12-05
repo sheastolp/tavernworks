@@ -72,11 +72,14 @@
   });
 
   // ---------- marking ----------
-  async function mark(reason, by, text) {
+  // when: this device's time of the moment itself (a kill is seen a few seconds after it happens). The laptop gets how
+  // long ago that was, so this device's clock doesn't have to match the laptop's.
+  async function mark(reason, by, text, when) {
     const C = B.clips;
     if (!C?.call) return { ok: false, error: "Clips aren't loaded." };
+    const ago = when ? Math.max(0, Math.min(30 * SEC, Date.now() - when)) : 0;
     try {
-      const j = await C.call("mark", { reason, by, note: text }, 15 * SEC);
+      const j = await C.call("mark", { reason, by, note: text, ...(ago ? { ago } : {}) }, 15 * SEC);
       try { C.refresh(); } catch {}
       return j;
     } catch (e) { return { ok: false, error: e.message }; }
@@ -99,7 +102,7 @@
   // His death screen and his kills, in the shared window (⋯ → Watch), looked at with every new frame while Minecraft
   // mode is on.
   const looks = [];
-  let streak = 0, lastFrameAt = 0, bar = null;
+  let streak = 0, deathFrom = 0, lastFrameAt = 0, bar = null;
   H.tick(300, () => {
     if (!EYES || !momentsOn() || !isSheamus()) { looks.length = 0; streak = 0; bar = null; return; }
     const f = B.watch?.frame?.();
@@ -110,20 +113,22 @@
     try { L = { ...EYES.look(f.img, bar), at: f.at }; } catch { return; }
     if (L.hud?.xp && !L.hud.xp.empty) bar = L.hud.xp;
     const dead = EYES.deathScreen(L, looks);
-    const kill = !dead && killsOn() && Date.now() - lastDeath > 10 * SEC ? EYES.killSeen(L, looks) : "";
+    const seen = {};   // killSeen says when the hit was: the kill itself, a few seconds before its XP shows
+    const kill = !dead && killsOn() && Date.now() - lastDeath > 10 * SEC ? EYES.killSeen(L, looks, seen) : "";
     looks.push(L); while (looks.length > 30) looks.shift();
     streak = dead ? streak + 1 : 0;
+    if (streak === 1) deathFrom = L.at;
     // Twice in a row, and not again for 45 s (the screen stays up until he respawns).
     if (streak >= 2 && Date.now() - lastDeath > 45 * SEC) {
       lastDeath = Date.now(); streak = 0;
-      mark("game", "", `${mc.name || "Minecraft"}: Sheamus died`).then((j) => { if (j.ok) { note = `Clipped your death at ${clock(lastDeath)}.`; draw(); } });
+      mark("game", "", `${mc.name || "Minecraft"}: Sheamus died`, (deathFrom || L.at) - SEC).then((j) => { if (j.ok) { note = `Clipped your death at ${clock(lastDeath)}.`; draw(); } });
     }
-    if (kill) gotKill(kill);
+    if (kill) gotKill(kill, seen.hitAt || L.at);
   });
   // A kill: one mark each (8 s apart, so one kill's XP and message aren't two). Marks within 45 s of each other join
   // the same clip on the laptop. Twelve or more kill marks in five minutes looks like a mob farm: kill clips rest for
   // 15 minutes (deaths and the rest carry on).
-  function gotKill(how) {
+  function gotKill(how, when) {
     const now = Date.now();
     if (now - lastKill < 8 * SEC) return;
     lastKill = now;
@@ -137,8 +142,8 @@
     }
     const near = killRun.filter((t) => now - t < 45 * SEC).length;
     const what = how === "chat" ? "Sheamus got a kill (the death message showed in chat)" : "Sheamus got a kill";
-    mark("game", "", `${mc.name || "Minecraft"}: ${near > 1 ? `Sheamus got another kill (${near} in a row)` : what}`)
-      .then((j) => { if (j.ok) { note = `Clipped your kill at ${clock(now)}.`; draw(); } });
+    mark("game", "", `${mc.name || "Minecraft"}: ${near > 1 ? `Sheamus got another kill (${near} in a row)` : what}`, when)
+      .then((j) => { if (j.ok) { note = `Clipped your kill at ${clock(when || now)}.`; draw(); } });
   }
 
   // ---------- the Windows app: Watch takes Minecraft's window by itself ----------

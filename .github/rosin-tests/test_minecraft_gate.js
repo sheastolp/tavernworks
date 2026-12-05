@@ -89,6 +89,27 @@ const mc = async () => (await clips("list")).j.minecraft;
     ok(killClip && tapClip && startOf(killClip) >= endOf(tapClip) - 1000 && killClip.secs >= 5 && killClip.secs <= 45, "it starts no earlier than the last clip ends", [tapClip, killClip]);
     r = await clips("mark", { reason: "game", note: "Minecraft Bedrock Edition: Sheamus got another kill (2 in a row)" });
     ok(r.j.ok && r.j.merged && r.j.item.id === killClip?.id && r.j.item.reasons.length === 2, "the next kill right after joins that clip", r.j);
+
+    // A kill clip always shows the fight before the kill: the page says how long ago the kill itself was (it's seen a few
+    // seconds late, when its XP shows), and the clip starts at least 12 s before that moment, even right after another
+    // clip. A kill late in a clip still waiting for Twitch makes the clip run on past it.
+    {
+      let gnow = (await clips("list")).j.now;
+      await wait(Math.max(0, (killClip.at + 40000 - gnow) / 20));   // 40 s after the first kill, in the gate's time
+      r = await clips("mark", { reason: "game", note: "Minecraft Bedrock Edition: Sheamus got a kill" });
+      const K2 = r.j.item;
+      ok(r.j.ok && r.j.merged && K2?.id === killClip?.id && K2.secs * 1000 >= (killClip.at + 40000) - (killClip.at - 30000) + 15000 - 1000,
+        "a kill late in a waiting clip makes it run on 15 s past the kill", { K2, killClip });
+      await wait(4000);   // 80 s later in the gate's time: its own clip
+      await clips("game", { minecraft: "bedrock", label: "the Windows handheld" });   // the app says so every 20 s
+      gnow = (await clips("list")).j.now;
+      r = await clips("mark", { reason: "game", note: "Minecraft Bedrock Edition: Sheamus got a kill", ago: 8000 });
+      const K3 = r.j.item;
+      ok(r.j.ok && !r.j.merged && K3 && Math.abs(K3.at - (gnow - 8000)) < 2500, "the clip is placed at the kill itself (8 s before the page told the laptop)", { K3, gnow });
+      ok(K3 && (K3.secs - 15) >= 12, "and starts at least 12 s before the kill", K3);
+      r = await clips("mark", { reason: "game", note: "Minecraft Bedrock Edition: Sheamus got a kill", ago: 90000 });
+      ok(r.j.ok && r.j.merged && r.j.item?.id === K3?.id, "a moment said to be from long ago counts as now (no stray clip from minutes back)", r.j);
+    }
     r = await clips("list");
     const itemsNow = r.j.items.length;
 

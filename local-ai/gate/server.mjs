@@ -4156,7 +4156,8 @@ function ytFile(req, url, res, origin) {
 // and "To YouTube" only puts one on the YouTube list, where it still needs his tap. Old clips go after two weeks
 // unless kept. Instagram has no upload API for personal accounts, so posting there is his, from the phone's share sheet.
 //   POST /api/clips/list                 the clips, the settings, and what the laptop has (ffmpeg, yt-dlp, Twitch)
-//   POST /api/clips/mark { reason, by, note, at }   mark a moment (reason: command, event, rosin, game, tap)
+//   POST /api/clips/mark { reason, by, note, at, ago }   mark a moment (reason: command, event, rosin, game, tap); ago: how
+//                         many ms before this request the moment itself was (a kill seen a few seconds late)
 //   POST /api/clips/settings { on, busy, command, events, rosin, game, kills, games, mc, before, after, say, keepDays }
 //   POST /api/clips/game { minecraft, launcher, label }   the Windows app: is Minecraft running (bedrock, java or "")
 //   POST /api/clips/game { any: { name, store, exe } | null, label }   the Windows app: the game he's playing, any game
@@ -4185,6 +4186,9 @@ const CLIP_FILE = STATE_DIR && join(STATE_DIR, "clips.json");
 const CLIP_DIR = join(STATE_DIR || tmpdir(), "clips");
 const CLIP_MAX = 60;
 const CLIP_REASONS = ["busy", "command", "event", "rosin", "game", "tap"];
+// A kill or death clip shows at least this much of the fight before the moment, even right after another clip, and a
+// moment counts as inside a clip only with this much after it. No clip runs longer than CLIP_LONGEST.
+const CLIP_GAME_LEAD = 12000, CLIP_GAME_AFTER = 2000, CLIP_LONGEST = 120000;
 const CLIP_DEFAULTS = { on: true, busy: true, command: true, events: true, rosin: false, game: true, kills: true, games: true, mc: "auto", before: 30, after: 15, say: true, keepDays: 14, offline: true };
 const ac = { items: [], settings: { ...CLIP_DEFAULTS }, live: null, making: false, vods: null, vodsAt: 0, lastSay: 0, game: null, play: null, cat: null, rec: null };
 try {
@@ -4389,25 +4393,37 @@ function clipMark(m) {
     if (!local) throw fail(409, "Rosin doesn't know your Twitch channel yet. Set it under ⋯ → Twitch.");
     ch = "";   // off stream, the channel only goes in the caption's link
   }
-  // Off stream the recording only reaches back a few minutes: a moment from longer ago can't be cut.
-  const at = Math.min(now, Math.max(now - (local ? 60000 : 10 * 60000), Number(m.at) || now));
+  // Off stream the recording only reaches back a few minutes: a moment from longer ago can't be cut. `ago` (the page's
+  // own count of how long ago the moment was, so the PC's clock doesn't matter) beats `at`.
+  const ago = Number(m.ago);
+  const asked = ago > 0 && ago <= 30000 ? now - ago : Number(m.at) || now;
+  const at = Math.min(now, Math.max(now - (local ? 60000 : 10 * 60000), asked));
   const reason = { kind, by: String(m.by || "").replace(/[^\w ]/g, "").slice(0, 30), note: ytText(m.note, 120), at };
   // His own game moments (his deaths and kills) are never turned away for being close together: one already inside a
-  // clip on its way is added to that clip, and the next one starts where the last one ends (no footage twice).
-  const isGame = kind === "game";
+  // clip on its way is added to that clip (which runs on past it if it can still grow), and the next one starts close
+  // to where the last one ends, but always far enough back that the fight itself is in it (LEAD; a few seconds of the
+  // last clip may show again, which beats a kill clip that starts after the kill).
+  const isGame = kind === "game", LEAD = isGame ? CLIP_GAME_LEAD : 5000;
+  const growable = (x) => x.state === "waiting" && !x.got && !(x.parts || []).some(Boolean);
   const same = ac.items.filter((x) => x.ch === ch && !!x.local === local && x.state !== "failed" && now - x.made < 15 * 60000);
-  const covering = isGame && same.find((x) => x.start <= at && at <= x.end);
+  const covering = isGame && same.find((x) => x.start <= at - LEAD && at <= x.end && (at + CLIP_GAME_AFTER <= x.end
+    || (growable(x) && at + s.after * 1000 - x.start <= CLIP_LONGEST)));
   if (covering) {
     covering.reasons = [...(covering.reasons || []), clipLabel(reason)].slice(-6);
+    if (growable(covering) && covering.end < at + s.after * 1000) {
+      covering.end = at + s.after * 1000;
+      covering.secs = Math.round((covering.end - covering.start) / 1000);
+    }
     clipsChanged();
     return { ok: true, item: clipShow(covering), merged: true };
   }
   // (Not an off-stream one whose recording has started coming in: the pieces on the way wouldn't cover more.)
-  const near = ac.items.find((x) => x.ch === ch && !!x.local === local && x.state === "waiting" && !x.got && !(x.parts || []).some(Boolean) && Math.abs(at - x.at) < 45000);
+  const near = ac.items.find((x) => x.ch === ch && !!x.local === local && growable(x) && Math.abs(at - x.at) < 45000
+    && Math.max(x.end, at + s.after * 1000) - Math.min(x.start, at - LEAD) <= CLIP_LONGEST);
   if (near) {
     near.reasons = [...(near.reasons || []), clipLabel(reason)].slice(-6);
-    near.start = Math.min(near.start, at - 5000);   // a moment from just before it still shows (it may start late, after the last clip)
-    near.end = Math.min(near.start + 120000, Math.max(near.end, at + s.after * 1000));
+    near.start = Math.min(near.start, at - LEAD);   // a moment from just before it still shows (it may start late, after the last clip)
+    near.end = Math.min(near.start + CLIP_LONGEST, Math.max(near.end, at + s.after * 1000));
     near.secs = Math.round((near.end - near.start) / 1000);
     if (!near.game) near.game = gameNow();
     clipsChanged();
@@ -4420,7 +4436,7 @@ function clipMark(m) {
   if (isGame ? recent.length >= 40
     : kind !== "tap" && (recent.some((x) => now - x.made < 60000) || recent.length >= 20)) return { ok: false, why: "busy" };
   const lastEnd = isGame ? Math.max(-Infinity, ...same.map((x) => x.end).filter((e) => e < at)) : -Infinity;
-  const start = Math.min(at - 5000, Math.max(at - s.before * 1000, lastEnd));
+  const start = Math.min(at - LEAD, Math.max(at - s.before * 1000, lastEnd));
   const it = { id: randomUUID().slice(0, 10), at, made: now, ch, state: "waiting", step: "Waiting for Twitch to save that part of the stream…", reasons: [clipLabel(reason)],
     start, end: at + s.after * 1000, secs: Math.round((at + s.after * 1000 - start) / 1000), tries: 0, next: now + 3 * 60000, peek: randomBytes(12).toString("hex"), files: {}, title: "", caption: "" };
   if (local) Object.assign(it, { local: true, rec: ac.rec?.id || "", recLabel: ac.rec?.label || "your PC", parts: [], got: false, next: 0,
@@ -4613,9 +4629,9 @@ async function clipsRoute(kind, b) {
     // (when it's recording a game right now). With neither, say so now rather than keep a clip waiting hours for a
     // stream that never was. Only when Twitch plainly says he's offline, or nothing about Twitch is known but the PC records.
     const live = await clipLive();
-    if (live !== true && recUsable()) return clipMark({ kind: b.reason, by: b.by, note: b.note, at: b.at, local: true });
+    if (live !== true && recUsable()) return clipMark({ kind: b.reason, by: b.by, note: b.note, at: b.at, ago: b.ago, local: true });
     if (live === false) return { ok: false, why: "offline", error: CLIP_OFFLINE };
-    const r = clipMark({ kind: b.reason, by: b.by, note: b.note, at: b.at });
+    const r = clipMark({ kind: b.reason, by: b.by, note: b.note, at: b.at, ago: b.ago });
     if (r.ok && !r.merged && b.reason === "command") clipSay(`Clipped! Rosin cuts it once Twitch saves that part of the stream.`);
     return r;
   }
@@ -4694,7 +4710,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, anygame: true, offstream: true, transcripts: true, races: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {

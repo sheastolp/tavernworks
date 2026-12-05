@@ -7,7 +7,7 @@
 //  - pieces come in (any order, sizes that differ, with or without sound) and are joined, trimmed and cut tall and wide
 //  - the app can say it has nothing; a recording that never comes fails after a while; a gone recording can't be retried
 //  - wrong pieces are turned away (no key, wrong type, wrong clip, too many)
-//  - his game moments while a recording comes in: inside it they join it, just after it they start where it ends
+//  - his game moments while a recording comes in: inside it they join it, just after it they still show 12 s before
 // Run: node test_offstream_gate.js   (needs ffmpeg and ffprobe with libvpx and libopus)
 const http = require("http");
 const { spawn, execFileSync } = require("child_process");
@@ -140,14 +140,16 @@ const send = async (id, i, n, file, start, end, type = "video/webm", key = KEY) 
     ok(r.s === 200 && r.j.have === 1 && r.j.of === 3, "a piece comes in", r);
     const mid = await find(A.id);
     ok(mid.state === "waiting" && /1 of 3/.test(mid.step), "the list shows how much of the recording is in", mid.step);
-    // His game moments while that recording comes in: one just after it is a clip of its own that starts where that one
-    // ends (not turned away as too soon, no footage twice); one inside it is added to it.
+    // His game moments while that recording comes in: one just after it is a clip of its own (not turned away as too
+    // soon) that still starts 12 s before the kill, so the fight is in it (a few seconds of the first one show again);
+    // one inside it is added to it.
     {
       const gnow = (await checkIn()).j.now;
       r = await api("mark", { reason: "game", note: "Dying Light: Sheamus got another kill", at: Math.min(gnow, E + 5000) });
       const K = r.j.item;
       ok(r.j.ok && !r.j.merged && K?.local && K.id !== A.id, "a kill just after it, while its recording comes in, is its own clip", r.j);
-      ok(K && K.at - (K.secs - 15) * 1000 >= E - 1000, "that clip starts where the first one ends", { K, E });
+      ok(K && Math.abs(K.secs - 22) <= 1 && K.at - (K.secs - 10) * 1000 < E,   // after: 10 here
+        "that clip starts 12 s before the kill, not where the first one ends", { K, E });
       r = await api("mark", { reason: "game", note: "Dying Light: Sheamus died", at: E - 3000 });
       ok(r.j.ok && r.j.merged && r.j.item?.id === A.id && r.j.item.reasons.includes("Dying Light: Sheamus died"), "a moment inside it is added to it", r.j);
     }

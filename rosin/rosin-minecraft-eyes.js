@@ -189,8 +189,8 @@
     return (diff > 0.35 || wider) && q.x1 - p.x1 < w * 0.002;   // the number changed: a level up (XP spent drops it with no hit)
   }
   // Is `cur` the moment a kill shows? `before`: the looks of the last several seconds, oldest first.
-  // Returns "" or how it showed: "xp" or "chat".
-  function killSeen(cur, before = []) {
+  // Returns "" or how it showed: "xp" or "chat". `out`, if given, gets hitAt: the time of the hit that did it.
+  function killSeen(cur, before = [], out = null) {
     if (!cur?.hud || cur.title?.found) return "";
     const all = [...before, cur];
     const prev = before.filter((b) => b.hud && cur.at - b.at >= 200 && cur.at - b.at <= 3500).pop();
@@ -203,6 +203,7 @@
       if (hitAt(L, before.slice(0, i), all.slice(i + 1))) { hitT = L.at; break; }
     }
     if (!hitT) return "";
+    if (out) out.hitAt = hitT;
     if (prev && prev.at >= hitT - 1500 && xpGain(prev, cur)) return "xp";
     // A new chat line since just before the hit.
     const pre = before.filter((b) => b.hud && b.at >= hitT - 1500 && b.at <= cur.at - 200);
