@@ -2117,14 +2117,14 @@ async function remotePull(req, res, origin) {
   }
   const you = mineNow();
   if (you) remote.desk.at = Date.now();
-  return send(res, 200, { you, last: remote.cmdId, cmds: you ? fresh() : [] }, origin);
+  return send(res, 200, { you, last: remote.cmdId, cmds: you ? fresh() : [], phones: you ? remotePhones() : [] }, origin);
 }
 async function remoteGet(req, url, res, origin) {
   const id = String(url.searchParams.get("id") || "").replace(/[^\w-]/g, "").slice(0, 40);
   if (id) {
     const had = remote.phones.has(id);
     remote.phones.set(id, { label: String(url.searchParams.get("label") || "phone").slice(0, 40), at: Date.now() });
-    if (!had) remoteBump();
+    if (!had) { remoteBump(); for (const w of remote.deskWaiters) { remote.deskWaiters.delete(w); try { w(); } catch {} } }   // the Windows Rosin hears of a new phone at once
   }
   const since = Math.floor(Number(url.searchParams.get("since")) || 0), wait = Math.min(25, Math.max(0, Number(url.searchParams.get("wait")) || 0));
   if (since && since === remote.rev && wait) {

@@ -62,6 +62,8 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/remote-$
   ok(await until(() => ph.page.evaluate(() => document.querySelector("#remote-bar .rb-dot")?.dataset.on === "1")), "the remote bar shows it's connected");
   ok(await ph.page.evaluate(() => !window.RosinBrain._hooks && !document.getElementById("btn-twitch")), "the phone's own Rosin doesn't start while it's the remote");
 
+  ok(await until(() => win.page.evaluate(() => /^Remote: your phone can drive/.test(document.getElementById("remotever")?.textContent || "")), 8000), "Windows hears straight away that the phone is its remote");
+
   // 2. The Windows Rosin's face and words show on the phone.
   await win.page.evaluate(() => { window.Rosin.setExpression("laugh", 0); window.Rosin.status("Testing from Windows"); });
   ok(await until(() => ph.page.evaluate(() => window.Rosin.expression === "laugh")), "the phone shows the Windows Rosin's face");

@@ -64,6 +64,13 @@
     const label = () => (S.deviceName || "").trim() || (kind === "windows-app" ? "Windows app" : "Windows browser");
     const root = document.documentElement;
     let talking = false, lastSent = "", lastAt = 0, queued = null, you = false, phones = [], greeted = false;
+    // A phone that starts driving this Rosin gets a word on the Windows screen, once.
+    function seePhones(list) {
+      const was = phones.length;
+      phones = Array.isArray(list) ? list : [];
+      if (you && phones.length && !was) { const n = phoneName(phones[0].label); R.status(`${n[0].toUpperCase() + n.slice(1)} is now a remote for this Rosin`); }
+      drawLine();
+    }
     const song = () => ({ song: root.style.getPropertyValue("--song"), on: root.style.getPropertyValue("--song-on"),
       playing: root.classList.contains("song-playing"), liked: root.classList.contains("song-liked") });
     function state() {
@@ -92,11 +99,8 @@
           body: JSON.stringify({ session, label: label(), kind, state: st, bye: !!bye, hello: !greeted }), signal: bye ? undefined : timeout(10 * SEC) }));
         if (r.status === 404) return 404;   // an older gate: no remotes yet
         const j = await r.json().catch(() => ({}));
-        const was = phones.length;
         greeted = true;
-        you = !!j.you; phones = Array.isArray(j.phones) ? j.phones : [];
-        if (you && phones.length && !was) { const n = phoneName(phones[0].label); R.status(`${n[0].toUpperCase() + n.slice(1)} is now a remote for this Rosin`); }
-        drawLine();
+        you = !!j.you; seePhones(j.phones);
       } catch {}
       return 0;
     }
@@ -145,7 +149,7 @@
           if (r.status === 404) { old = true; continue; }
           if (!r.ok) throw new Error("gate " + r.status);
           const j = await r.json();
-          you = !!j.you;
+          you = !!j.you; if (you) seePhones(j.phones);
           if (!since && !j.cmds?.length) since = j.last || 0;
           for (const c of j.cmds || []) { if (c.id > since) { since = c.id; run(c); } }
         } catch { await sleep(4 * SEC); }
