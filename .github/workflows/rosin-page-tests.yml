@@ -16,6 +16,9 @@ jobs:
   page:
     runs-on: ubuntu-latest
     timeout-minutes: 65
+    env:
+      # Tests written before the phone remote drive a phone's own Rosin: keep those phones standalone (see the file).
+      NODE_OPTIONS: --require ${{ github.workspace }}/.github/rosin-tests/phones_standalone.js
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
