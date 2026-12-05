@@ -9,6 +9,7 @@
 //  - mode Off hides it all; it fits and is easy to tap at phone, Legion Go 2, PC and Windows app sizes; OBS never shows it
 //  - the chest counter page for OBS shows the count with the stage pass, bumps on a chest, and hides when Fortnite is off
 // Run with the repo root served on 127.0.0.1:8099: node test_fortnite_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path");

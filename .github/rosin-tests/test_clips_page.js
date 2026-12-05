@@ -7,6 +7,7 @@
 //  - "!clip" from a mod in Twitch chat marks a clip, a viewer's doesn't; a raid marks one; "Rosin, clip that" too
 //  - it fits and is easy to tap at phone, Legion Go 2, PC and Windows app sizes, and OBS never shows it
 // Run with the repo root served on 127.0.0.1:8099: node test_clips_page.js   (needs ffmpeg)
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const { spawn, execFileSync } = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path");

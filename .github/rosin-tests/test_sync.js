@@ -2,6 +2,7 @@
 // against the real gate (local-ai/gate/server.mjs) running on this machine, at phone, Legion Go 2 and PC sizes.
 // Run: GATE on 127.0.0.1:18900 (GATE_KEY=testkey1234567890, GATE_ORIGINS=http://127.0.0.1:8099, STATE_DIRECTORY set),
 // the repo root served on 127.0.0.1:8099, then: node test_sync.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const SHOTS = process.env.SHOTS;
 const SITE = "http://127.0.0.1:8099", GATE = "http://127.0.0.1:18900", KEY = "testkey1234567890";
@@ -79,7 +80,7 @@ const fits = (page, id) => page.evaluate((id) => {
 
   // 1. A change on the phone shows up on the Windows app within a couple of seconds, and the other way round.
   const tw = fakeTwitch();
-  const phone = await device(browser, { w: 360, h: 740, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.0.12", start: "/rosin/?app=android&device=android-app", twitch: tw,
+  const phone = await device(browser, { w: 360, h: 740, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.0.12", start: "/rosin/?app=android&device=android-app&remote=0", twitch: tw,
     seed: { name: "Sheamus", channel: "", twitchOn: false } });
   await phone.page.waitForTimeout(1500);
   const win = await device(browser, { w: 1280, h: 800, ua: WINAPP, start: "/rosin/?app=desktop&device=windows-app", twitch: tw });

@@ -4,6 +4,7 @@
 // viewers on anyone but themselves; ⋯ → Twitch adds and removes names and fits at phone, Legion Go 2, PC and Windows
 // app sizes.
 // Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_quiet_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const SHOTS = process.env.SHOTS;
 const SITE = "http://127.0.0.1:8099", GATE = "http://127.0.0.1:18900", KEY = "testkey1234567890";

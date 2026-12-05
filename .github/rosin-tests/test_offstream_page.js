@@ -8,6 +8,7 @@
 //  - on a phone, the Legion Go 2 and a PC: the panel says the PC is recording, the "Record my games when I'm not live"
 //    switch works, and everything fits and is easy to tap
 // Run with the repo root served on 127.0.0.1:8099: node test_offstream_page.js   (needs ffmpeg)
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const http = require("http");
 const { spawn, execFileSync } = require("child_process");

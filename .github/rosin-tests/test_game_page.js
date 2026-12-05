@@ -11,6 +11,7 @@
 //  - Rosin knows he's playing Dying Light; nothing it says about it has emojis
 //  - it fits and is easy to tap at phone, Legion Go 2, PC and Windows app sizes; OBS never shows it
 // Run with the repo root served on 127.0.0.1:8099: node test_game_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path");

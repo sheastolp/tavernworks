@@ -6,6 +6,7 @@
 //  - all of it on screen, at least 100 px wide, clear of the controls and the badge
 // Pictures go to SHOTS, and small copies are printed into the log between ROSIN-SHOT lines (base64 JPEG).
 // Run like test_sync.js (repo root on 127.0.0.1:8099): node test_think_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
@@ -20,8 +21,8 @@ const WINAPP = LEGION + " RosinApp/Windows Rosin/1.1.0";
 const sizes = [
   { name: "phone", w: 360, h: 740, mob: true, ua: PHONE },
   { name: "phone-sideways", w: 740, h: 360, mob: true, ua: PHONE },
-  { name: "android-app", w: 412, h: 915, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app" },
-  { name: "android-app-sideways", w: 915, h: 412, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app" },
+  { name: "android-app", w: 412, h: 915, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app&remote=0" },
+  { name: "android-app-sideways", w: 915, h: 412, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app&remote=0" },
   { name: "legion-go-2", w: 1280, h: 800, touch: true, ua: LEGION },
   { name: "legion-go-2-windows-app", w: 1280, h: 800, touch: true, ua: WINAPP, q: "?app=desktop&device=windows-app" },
   { name: "pc", w: 1920, h: 1080 },

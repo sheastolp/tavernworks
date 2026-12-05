@@ -10,6 +10,7 @@
 //  - in the Windows app, Watch shares Minecraft's window by itself while it runs; stopped by hand it stays stopped
 //  - it fits and is easy to tap at phone, Legion Go 2, PC and Windows app sizes; OBS never shows it
 // Run with the repo root served on 127.0.0.1:8099: node test_minecraft_page.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path");

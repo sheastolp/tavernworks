@@ -1022,3 +1022,38 @@ body.obs #marbles, html.buddy #marbles, html.buddy #btn-marbles { display: none 
 body.obs #lore-card, body.obs #lore { display: none !important; }
 html.buddy #lore-card, html.buddy #lore, html.buddy #btn-lore { display: none !important; }
 @media (max-height: 500px) { #lore { width: 100%; } }
+
+/* ---------- the phone as a remote for Rosin on Windows (rosin-remote.js) ---------- */
+#remote-bar { position: fixed; z-index: 31; top: calc(env(safe-area-inset-top) + 8px); left: calc(env(safe-area-inset-left) + 8px);
+  right: calc(env(safe-area-inset-right) + 8px); margin: 0 auto; max-width: 640px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 14px;
+  background: rgba(13, 19, 11, 0.86); border: 1px solid rgba(243, 220, 192, 0.2); color: #f3dcc0; font: 600 15px/1.3 system-ui, sans-serif; }
+#remote-bar .rb-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: #8a7a66; }
+#remote-bar .rb-dot[data-on="1"] { background: #6fbf73; box-shadow: 0 0 8px #6fbf73; }
+#remote-bar .rb-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#remote-bar .rb-alone { flex: 0 0 auto; min-height: 44px; padding: 8px 12px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 500;
+  color: #f3dcc0; background: rgba(40, 20, 10, 0.9); border: 1px solid #6b3b1f; cursor: pointer; touch-action: manipulation; }
+#remote-bar .rb-alone:focus-visible { outline: 2px solid #ffb36b; outline-offset: 2px; }
+body.remote #badge, body.remote .hint, body.remote #faces { display: none !important; }
+#remote-tray { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+  background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px; box-sizing: border-box;
+  overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+#remote-tray > * { min-width: 0; flex-shrink: 0; }
+#remote-tray p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#remote-tray .rt-h { font-weight: 600; color: #e8c877; margin-top: 4px; }
+#remote-tray .rt-dim { opacity: 0.8; font-size: 14px; }
+#remote-tray .rt-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.4; }
+#remote-tray .rt-log li { overflow-wrap: anywhere; }
+#remote-tray .rt-log .rt-a b { color: #ffb25c; }
+#remote-tray .rt-row { display: flex; flex-wrap: wrap; gap: 8px; }
+#remote-tray .rt-row button { flex: 1 1 70px; }
+#remote-tray .chk { min-height: 44px; display: flex; align-items: center; justify-content: flex-start; gap: 8px; font-size: 15px; }
+#remote-tray .chk input { width: 22px; height: 22px; flex: 0 0 auto; }
+#remote-tray .rt-switches { display: flex; flex-direction: column; gap: 6px; }
+#controls button:disabled { opacity: 0.5; cursor: default; }
+#more .remote-ver:empty { display: none; }
+@media (max-height: 500px) {
+  #remote-bar { top: calc(env(safe-area-inset-top) + 4px); padding: 3px 4px 3px 10px; font-size: 14px; }
+  #remote-bar .rb-alone { min-height: 40px; padding: 4px 10px; }
+  #remote-tray .chk { min-height: 40px; }
+}

@@ -3,6 +3,7 @@
 // from ⋯ → OBS. The phone has no OBS of its own: its buttons, Rosin's tools and quick words go through the laptop's gate
 // to the Legion. Checks the password never leaves the Legion, and every size: phone, phone landscape, Legion Go 2, PC,
 // Windows app. Run like test_stage.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_obs.js
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
 const { chromium } = PW;
 const crypto = require("crypto");

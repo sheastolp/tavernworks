@@ -1,6 +1,7 @@
 // ⋯ → Settings → Screen → "Minimize Rosin" in the real Rosin page: it shows in the Android and Windows apps (not in a
 // plain browser, which has no overlay), fits at phone, Legion Go 2, PC and Windows app sizes, switches the app's
 // small orb on and off, and follows when the app changes it (the orb's hold, the notification, the tray, Ctrl+Alt+M).
+require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
 const { chromium } = PW;
 const OUT = process.env.SHOTS || process.env.OUT;
@@ -9,8 +10,8 @@ const ok = (c, n, x = "") => { c ? (pass++, console.log("PASS", n)) : (fail++, c
 const PHONE = "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
 const WIN = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) RosinApp/Windows Rosin/1.0.18 Chrome/140.0.0.0 Electron/38.0.0 Safari/537.36";
 const sizes = [
-  { name: "android-phone", w: 412, h: 915, mobile: true, ua: PHONE + " RosinApp/Android Rosin/1.0.18", q: "?app=android&device=android-app", app: "android" },
-  { name: "android-phone-landscape", w: 915, h: 412, mobile: true, ua: PHONE + " RosinApp/Android Rosin/1.0.18", q: "?app=android&device=android-app", app: "android" },
+  { name: "android-phone", w: 412, h: 915, mobile: true, ua: PHONE + " RosinApp/Android Rosin/1.0.18", q: "?app=android&device=android-app&remote=0", app: "android" },
+  { name: "android-phone-landscape", w: 915, h: 412, mobile: true, ua: PHONE + " RosinApp/Android Rosin/1.0.18", q: "?app=android&device=android-app&remote=0", app: "android" },
   { name: "legion-go-2-windows-app", w: 1280, h: 800, touch: true, ua: WIN, q: "?app=desktop&device=windows-app", app: "windows" },
   { name: "pc-windows-app", w: 1920, h: 1080, ua: WIN, q: "?app=desktop&device=windows-app", app: "windows" },
   { name: "phone-browser", w: 360, h: 740, mobile: true, ua: PHONE },
