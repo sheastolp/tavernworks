@@ -978,3 +978,47 @@ body.obs #marbles, html.buddy #marbles, html.buddy #btn-marbles { display: none 
 #watch .fn-kill-row .cl-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 #watch .fn-kill-row button { min-height: 44px; flex: 1 1 auto; }
 #watch .fn-sec [hidden] { display: none; }
+
+/* ---------- the lore-keeper (rosin-lore.js): menu Rosin, Lore; its write-up and change card ---------- */
+#lore { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start;
+        max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box;
+        background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px; }
+#lore > * { min-width: 0; flex-shrink: 0; }
+#lore p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#lore .field { flex: 0 0 auto; }
+#lore .chk { min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 15px; justify-content: flex-start; text-align: left; }
+#lore .chk input { width: 22px; height: 22px; flex: 0 0 auto; }
+#lore textarea, #lore select, #lore input[type="password"], #lore-card textarea {
+  min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid #6b3b1f; box-sizing: border-box;
+  background: rgba(20, 14, 8, 0.95); color: inherit; font: inherit; font-size: 16px; width: 100%; resize: vertical; }
+#lore button, #lore-card button { min-height: 44px; }
+.lore-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lore-btns button { flex: 1 1 140px; }
+.lore-primary { background: #6d5214 !important; border-color: #c9a14a !important; }
+.lore-dim { opacity: 0.75; font-size: 13px !important; }
+.lore-note { color: #ffcf8a; font-size: 13px !important; overflow-wrap: anywhere; min-height: 1em; }
+.lore-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.lore-link { color: #e8c877; font-size: 15px; display: inline-flex; align-items: center; min-height: 44px; }
+#lore-card { width: min(640px, 100%); box-sizing: border-box; padding: 10px 12px; border: 1px solid #c9a14a; border-radius: 12px;
+             background: rgba(28, 22, 10, 0.95); display: flex; flex-direction: column; gap: 6px;
+             max-height: max(160px, var(--tray-max)); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
+#lore-card[hidden] { display: none; }
+#lore-card > * { flex-shrink: 0; min-width: 0; }
+#lore-card p { margin: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+#lore-card .lore-head { font-weight: 600; font-size: 16px; }
+#lore-card .lore-ok { color: #a8e08a; }
+#lore-card .lore-bad { color: #ff9a8a; }
+#lore-card .lore-form { display: flex; flex-direction: column; gap: 6px; }
+#lore-card .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+#lore-card .field span { color: #e8c877; }
+.lore-list { margin: 0; padding-left: 20px; font-size: 14px; overflow-wrap: anywhere; }
+.lore-warn li { color: #ffcf8a; }
+.lore-diff { display: flex; flex-direction: column; gap: 2px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px;
+             white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(30vh, 240px); overflow-y: auto; }
+.lore-diff .lore-file { opacity: 0.75; margin-top: 6px; font-family: inherit; }
+.lore-diff .del { color: #ff9a8a; background: rgba(120, 30, 20, 0.25); }
+.lore-diff .add { color: #a8e08a; background: rgba(30, 90, 20, 0.25); }
+body.obs #lore-card, body.obs #lore { display: none !important; }
+html.buddy #lore-card, html.buddy #lore, html.buddy #btn-lore { display: none !important; }
+@media (max-height: 500px) { #lore { width: 100%; } }

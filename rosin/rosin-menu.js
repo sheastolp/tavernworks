@@ -27,7 +27,7 @@
   const GROUPS = [
     { key: "stream", label: "Stream", ids: ["btn-twitch", "btn-obsws", "btn-stage", "btn-wos", "btn-marbles", "btn-stream", "btn-discord"] },
     { key: "video", label: "Video", ids: ["btn-clip", "btn-clips", "btn-yt"] },
-    { key: "rosin", label: "Rosin", ids: ["btn-faces", "btn-compass", "btn-initiative", "btn-changes", "btn-mail"] },
+    { key: "rosin", label: "Rosin", ids: ["btn-faces", "btn-compass", "btn-initiative", "btn-changes", "btn-lore", "btn-mail"] },
   ];
   const TOP = ["btn-host", "btn-imback", "btn-watch", "btn-chests", "btn-music"];
   const GROUP_OF = {};
