@@ -76,11 +76,14 @@
   });
 
   // ---------- marking ----------
-  async function mark(reason, by, text) {
+  // when: this device's time of the moment itself (a kill is seen a few seconds after it happens). The laptop gets how
+  // long ago that was, so this device's clock doesn't have to match the laptop's.
+  async function mark(reason, by, text, when) {
     const C = B.clips;
     if (!C?.call) return { ok: false, error: "Clips aren't loaded." };
+    const ago = when ? Math.max(0, Math.min(30 * SEC, Date.now() - when)) : 0;
     try {
-      const j = await C.call("mark", { reason, by, note: text }, 15 * SEC);
+      const j = await C.call("mark", { reason, by, note: text, ...(ago ? { ago } : {}) }, 15 * SEC);
       try { C.refresh(); } catch {}
       return j;
     } catch (e) { return { ok: false, error: e.message }; }
@@ -182,11 +185,11 @@
       if (shapeWarned !== gameKey()) { shapeWarned = gameKey(); note = `The shared window isn't the shape it was when you taught ${gameName()} kills. Share the same window, or teach again.`; draw(); }
       return;
     }
-    if (KE.killSeen(L, kLooks.slice(0, -1), m.sign)) gotKill();
+    if (KE.killSeen(L, kLooks.slice(0, -1), m.sign)) gotKill(L.at - 600);   // the sign pops up with the kill: a look ago at most
   });
   // One kill: one mark (5 s apart). Marks within 45 s of each other join the same clip on the laptop. Twelve kill marks
   // in five minutes is a long fight: kill clips rest for 15 minutes (chat's RIPs and Ctrl+Alt+K carry on).
-  function gotKill() {
+  function gotKill(when) {
     const now = Date.now();
     if (now - lastKill < 5 * SEC) return;
     lastKill = now;
@@ -199,8 +202,8 @@
       return;
     }
     const near = killRun.filter((t) => now - t < 45 * SEC).length;
-    mark("game", "", `${gameName()}: ${near > 1 ? `Sheamus got another kill (${near} in a row)` : "Sheamus got a kill"}`)
-      .then((j) => { if (j.ok) { note = `Clipped your kill at ${clock(now)}.`; draw(); } });
+    mark("game", "", `${gameName()}: ${near > 1 ? `Sheamus got another kill (${near} in a row)` : "Sheamus got a kill"}`, when)
+      .then((j) => { if (j.ok) { note = `Clipped your kill at ${clock(when || now)}.`; draw(); } });
   }
   const spot = (b) => {
     const cx = (b[0] + b[2] + 1) / 2 / KE.GW, cy = (b[1] + b[3] + 1) / 2 / KE.GH;

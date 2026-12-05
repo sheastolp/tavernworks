@@ -130,8 +130,8 @@ function watch(frames) {
   frames.forEach((img, i) => {
     const L = { ...E.look(img, bar), at: (t += 600) };
     if (L.hud.xp && !L.hud.xp.empty) bar = L.hud.xp;
-    const how = E.killSeen(L, hist);
-    if (how && L.at - last >= 8000) { seen.push([i, how]); last = L.at; }
+    const out = {}, how = E.killSeen(L, hist, out);
+    if (how && L.at - last >= 8000) { seen.push([i, how, out.hitAt ? Math.round((out.hitAt - 1e6) / 600) - 1 : -1]); last = L.at; }
     hist.push(L); while (hist.length > 25) hist.shift();
   });
   return seen;
@@ -161,6 +161,8 @@ for (const [w, h] of SIZES) for (const world of Object.keys(WORLDS)) {
     const run = killRun(world, w, h, { tint, light });
     const s = watch(run);
     ok(s.length === 1 && s[0][0] >= 10 && s[0][1] === "xp", `${ed} zombie kill seen once by its XP in ${world} at ${w}x${h}`, s);
+    // The clip goes by the hit that did it (frames 6 to 9 in killRun), not the later look that saw the XP.
+    ok(s.length === 1 && s[0][2] >= 6 && s[0][2] <= 9 && s[0][2] < s[0][0], `${ed} kill in ${world} at ${w}x${h}: the hit's time comes back with it`, s);
   }
 }
 // GUI scales 2 and 4, other mobs, a level up.
