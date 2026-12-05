@@ -1,7 +1,6 @@
 // Reads the real Sudoku on Stream board from screenshots with rosin-watch-read.js, the way Rosin plays:
 // two reads ~1.3 s apart must agree before the board counts, then every cell and every move Rosin would make is
 // checked against the game's own state. Run like test_sync.js (repo root on 127.0.0.1:8099): node test_watch_read.js [samples] [case]
-require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
 const { chromium } = PW;
 const LAUNCH = { args: ["--no-sandbox", "--no-zygote", "--disable-gpu"], ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) };
