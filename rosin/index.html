@@ -15,6 +15,26 @@
 <script>
   // ?view=stream: Rosin alone for OBS Window Capture, copying the normal Rosin window (rosin-mirror.js).
   if (/[?&]view=stream\b/.test(location.search)) window.ROSIN_MIRROR = true;
+  // A phone starts as the remote for the Rosin that's open on Windows, when there is one (rosin-remote.js). It knows from
+  // the last time it looked; if Windows has closed since, the remote finds out and switches the phone back at once.
+  (function () {
+    if (window.ROSIN_MIRROR) return;
+    var q = new URLSearchParams(location.search), dev = (q.get("device") || "").toLowerCase(), app = (q.get("app") || "").toLowerCase(), ua = navigator.userAgent;
+    var phone = /^(android-app|android-widget|phone|tablet)$/.test(dev) || app === "android"
+      || (!dev && app !== "desktop" && app !== "windows" && !/\bOBS\//.test(ua) && /Android|iPhone|iPod|iPad/.test(ua));
+    window.ROSIN_PHONE = phone;
+    if (!phone || q.get("sync") === "0" || q.get("obs") === "1" || q.get("remote") === "0") return;
+    var boot = q.get("remote") === "1", mode = null;
+    try { mode = sessionStorage.getItem("rosin.remote.mode"); } catch (e) {}
+    if (mode === "remote") { boot = true; try { sessionStorage.removeItem("rosin.remote.mode"); } catch (e) {} }
+    else if (!boot && !mode) {
+      try {
+        var d = JSON.parse(localStorage.getItem("rosin.web.remote.desk") || "null"), alone = JSON.parse(localStorage.getItem("rosin.web.remote.alone") || "null");
+        boot = !!d && Date.now() - d.seen < 90000 && d.session !== alone && !!localStorage.getItem("tavernworks.gateKey");
+      } catch (e) {}
+    }
+    if (boot) { window.ROSIN_MIRROR = true; window.ROSIN_REMOTE = true; document.documentElement.classList.add("remote"); }
+  })();
   // Inside the Rosin apps (Android, Windows) there is no tavernworks.dev to go back to, so the back link hides.
   if (/[?&]app=/.test(location.search) || /RosinApp|Electron/.test(navigator.userAgent)) document.documentElement.classList.add('in-app');
 </script>
@@ -86,6 +106,7 @@
   <script src="/orrery-db.js"></script>
   <script src="rosin-chatpick.js"></script>
   <script src="rosin-web.js"></script>
+  <script src="rosin-remote.js"></script>
   <script src="rosin-compass.js"></script>
   <script src="rosin-self.js"></script>
   <script src="rosin-eyes.js"></script>

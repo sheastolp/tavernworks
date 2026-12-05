@@ -36,6 +36,7 @@
 //   POST /api/video/make    { prompt, seconds?, width?, height? }  ->  the finished video, from the video backend that
 //                           GATE_VIDEO_URL names (meant for the AI Pool split; off until it's set)
 //   GET  /api/sync, POST /api/sync, /api/twitch/…, /api/spotify/…   sharing between Sheamus's devices (see "Sync" below)
+//   /api/remote, /api/remote/desk|pull|do   the phone as a remote for the Rosin open on Windows (see "Phone remote")
 //   /api/stage/…   Rosin changing his own pages in OBS (see "Stage" below)
 //   GET/POST /api/chests, POST /api/chests/game   the Fortnite treasure chest counter (see "Fortnite" below)
 //   POST /api/youtube/…   Rosin's YouTube list: clips from Twitch, Shorts, comment replies, posts, each waiting for Sheamus's tap (see "YouTube" below)
@@ -1959,7 +1960,7 @@ setTimeout(() => { checkStreamLive().catch(() => {}); setInterval(() => checkStr
 function syncSnapshot() {
   return { rev: sync.rev, persist: persists(), values: sync.values, site: sync.site, twitch: twitchShared(),
     spotify: links.spotify ? { linked: true, clientId: links.spotify.clientId, by: links.spotify.by || "", at: links.spotify.at || 0 } : { linked: false },
-    discord: discordShared(), stage: stageShared(), chests: chestShared(), minecraft: mcShared(), playing: gameShared() };
+    discord: discordShared(), stage: stageShared(), chests: chestShared(), minecraft: mcShared(), playing: gameShared(), remote: remoteShared() };
 }
 const cleanKey = (k) => String(k || "").slice(0, 40);
 function syncValue(v) {
@@ -2029,6 +2030,130 @@ async function twitchHereRoute(req, res, origin) {
   }
   return send(res, 200, { you: mine, ...twitchShared() }, origin);
 }
+
+// ---------- Phone remote: Sheamus's phone driving the Rosin that's open on Windows ----------
+// When Rosin is open on Windows (the "desk"), his phone starts as a remote for it instead of running a second Rosin:
+// what he types or says on the phone goes to the Windows Rosin, which thinks and talks, and the phone shows its face,
+// subtitles, status and the last few lines. The phone can switch to running Rosin on its own at any time.
+//
+//   POST /api/remote/desk { session, label, kind, state }   the Windows Rosin, every few seconds and when it changes
+//   POST /api/remote/pull { session, since, wait }          the Windows Rosin waiting for the phone's commands
+//   GET  /api/remote?since=REV&wait=25&id=…&label=…          a remote waiting for the Windows Rosin's state
+//   POST /api/remote/do { cmd, text, value, from, label }   a remote's command (say, stop, chatter, music, clip, face)
+//
+// Only the laptop key gets in. Nothing is kept on disk: it all lives in memory and goes when the desk goes quiet.
+const REMOTE_PER_IP = { n: 12000, ms: 10 * 60 * 1000 };   // the desk reports while Rosin talks (a few times a second)
+const REMOTE_DO = { n: 300, ms: 10 * 60 * 1000 };
+const DESK_LIVE_MS = 30000, REMOTE_SEEN_MS = 45000, CMD_TTL_MS = 60000;
+const REMOTE_CMDS = new Set(["say", "stop", "chatter", "music", "clip", "face", "blink", "hello"]);
+const remote = { rev: 1, desk: null, cmds: [], cmdId: 0, phones: new Map(), waiters: new Set(), deskWaiters: new Set() };
+const deskLive = () => !!remote.desk && Date.now() - remote.desk.at < DESK_LIVE_MS;
+function remoteBump() {
+  remote.rev++;
+  for (const w of remote.waiters) { remote.waiters.delete(w); try { w(); } catch {} }
+}
+function remotePhones() {
+  const now = Date.now(), out = [];
+  for (const [id, p] of remote.phones) { if (now - p.at > REMOTE_SEEN_MS) remote.phones.delete(id); else out.push({ id, label: p.label, at: p.at }); }
+  return out;
+}
+// What every device hears through /api/sync: is a Windows Rosin open, and which phones are its remotes. Small on purpose.
+function remoteShared() {
+  return { desk: deskLive() ? { session: remote.desk.session, label: remote.desk.label, kind: remote.desk.kind, at: remote.desk.at } : null, phones: remotePhones() };
+}
+// The desk's state: a plain object of a few words, numbers and short lists (its last lines of conversation).
+function remoteState(v, depth = 0) {
+  if (v == null || typeof v === "boolean") return v ?? null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string") return v.replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").slice(0, 600);
+  if (depth > 3) return null;
+  if (Array.isArray(v)) return v.slice(0, 16).map((x) => remoteState(x, depth + 1));
+  if (typeof v === "object") {
+    const out = {};
+    for (const [k0, x] of Object.entries(v).slice(0, 40)) { const k = String(k0).replace(/[^\w]/g, "").slice(0, 24); if (k) out[k] = remoteState(x, depth + 1); }
+    return out;
+  }
+  return null;
+}
+async function remoteDesk(req, res, origin) {
+  const b = await readJson(req);
+  const session = String(b.session || "").replace(/[^\w-]/g, "").slice(0, 40);
+  if (!session) throw fail(400, "Which Rosin?");
+  const kind = String(b.kind || "").slice(0, 20), label = String(b.label || "Windows").slice(0, 40);
+  const d = remote.desk, live = deskLive();
+  // One Windows Rosin at a time: the one already open keeps it until it goes quiet or closes, except that the Windows
+  // app takes over from a Windows browser tab.
+  let mine = live && d.session === session;
+  if (!mine && (!live || (kind === "windows-app" && d.kind !== "windows-app"))) {
+    remote.desk = { session, label, kind, at: Date.now(), state: {} };
+    remote.cmds = remote.cmds.filter((c) => Date.now() - c.at < 5000);   // a phone's last tap may be for the new one
+    mine = true; bump();   // every device's /api/sync hears that a Windows Rosin is open
+  }
+  if (mine && b.bye === true) { remote.desk = null; bump(); remoteBump(); return send(res, 200, { you: false }, origin); }
+  if (mine) {
+    const state = remoteState(b.state && typeof b.state === "object" ? b.state : {}), now = JSON.stringify(state);
+    if (now.length > 24000) throw fail(413, "That's too much to share.");
+    remote.desk.at = Date.now(); remote.desk.label = label;
+    if (now !== JSON.stringify(remote.desk.state)) { remote.desk.state = state; remoteBump(); }
+  }
+  return send(res, 200, { you: mine, phones: remotePhones() }, origin);
+}
+async function remotePull(req, res, origin) {
+  const b = await readJson(req);
+  const session = String(b.session || "").replace(/[^\w-]/g, "").slice(0, 40);
+  const since = Math.max(0, Math.floor(Number(b.since) || 0)), wait = Math.min(25, Math.max(0, Number(b.wait) || 0));
+  const fresh = () => remote.cmds.filter((c) => c.id > since && Date.now() - c.at < CMD_TTL_MS);
+  const mineNow = () => deskLive() && remote.desk.session === session;
+  if (mineNow()) remote.desk.at = Date.now();
+  if (mineNow() && !fresh().length && wait) {
+    await new Promise((done) => {
+      const t = setTimeout(() => { remote.deskWaiters.delete(w); done(); }, wait * 1000);
+      const w = () => { clearTimeout(t); done(); };
+      remote.deskWaiters.add(w);
+      req.on("close", () => { clearTimeout(t); remote.deskWaiters.delete(w); done(); });
+    });
+    if (res.destroyed) return;
+  }
+  const you = mineNow();
+  if (you) remote.desk.at = Date.now();
+  return send(res, 200, { you, last: remote.cmdId, cmds: you ? fresh() : [] }, origin);
+}
+async function remoteGet(req, url, res, origin) {
+  const id = String(url.searchParams.get("id") || "").replace(/[^\w-]/g, "").slice(0, 40);
+  if (id) {
+    const had = remote.phones.has(id);
+    remote.phones.set(id, { label: String(url.searchParams.get("label") || "phone").slice(0, 40), at: Date.now() });
+    if (!had) remoteBump();
+  }
+  const since = Math.floor(Number(url.searchParams.get("since")) || 0), wait = Math.min(25, Math.max(0, Number(url.searchParams.get("wait")) || 0));
+  if (since && since === remote.rev && wait) {
+    await new Promise((done) => {
+      const t = setTimeout(() => { remote.waiters.delete(w); done(); }, wait * 1000);
+      const w = () => { clearTimeout(t); done(); };
+      remote.waiters.add(w);
+      req.on("close", () => { clearTimeout(t); remote.waiters.delete(w); done(); });
+    });
+    if (res.destroyed) return;
+  }
+  const live = deskLive(), d = remote.desk;
+  return send(res, 200, { rev: remote.rev, desk: live ? { session: d.session, label: d.label, kind: d.kind, at: d.at, age: Date.now() - d.at, state: d.state } : null, phones: remotePhones() }, origin);
+}
+async function remoteDo(req, res, origin) {
+  const b = await readJson(req);
+  const cmd = String(b.cmd || "").slice(0, 20);
+  if (!REMOTE_CMDS.has(cmd)) throw fail(400, "The Windows Rosin doesn't know that one.");
+  if (!deskLive()) throw fail(409, "Rosin isn't open on Windows right now.");
+  const c = { id: ++remote.cmdId, cmd, at: Date.now(), from: String(b.from || "").replace(/[^\w-]/g, "").slice(0, 40), label: String(b.label || "phone").slice(0, 40) };
+  if (b.text != null) c.text = String(b.text).replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").slice(0, 2000);
+  if (b.value != null) c.value = typeof b.value === "boolean" || typeof b.value === "number" ? b.value : String(b.value).slice(0, 40);
+  if (cmd === "say" && !c.text?.trim()) throw fail(400, "Say what?");
+  remote.cmds.push(c);
+  remote.cmds = remote.cmds.filter((x) => Date.now() - x.at < CMD_TTL_MS).slice(-40);
+  for (const w of remote.deskWaiters) { remote.deskWaiters.delete(w); try { w(); } catch {} }
+  return send(res, 200, { ok: true, id: c.id, to: remote.desk.label }, origin);
+}
+// A Windows Rosin that stopped reporting (closed, crashed, asleep): tell the phones, so they go back to running Rosin.
+setInterval(() => { if (remote.desk && !deskLive()) { remote.desk = null; bump(); remoteBump(); } }, 5000).unref?.();
 
 // ---------- Stage: Rosin changing Sheamus's own pages in OBS ----------
 // His own tavernworks pages that run as OBS browser sources (the sudoku, the link badge, the project card) load /stage.js.
@@ -4694,7 +4819,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, anygame: true, offstream: true, transcripts: true, races: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
@@ -4808,6 +4933,15 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/sync" && (req.method === "GET" || req.method === "POST")) {
       if (!allowed("sync:" + clientIp(req), SYNC_PER_IP)) return send(res, 429, { error: "Too many sync checks. Wait a few minutes." }, origin);
       return await syncRoute(req, url, res, origin);
+    }
+    const rmKind = req.method === "GET" && url.pathname === "/api/remote" ? "get" : req.method === "POST" ? /^\/api\/remote\/(desk|pull|do)$/.exec(url.pathname)?.[1] : null;
+    if (rmKind) {
+      const rule = rmKind === "do" ? REMOTE_DO : REMOTE_PER_IP;
+      if (!allowed("remote" + (rmKind === "do" ? "do:" : ":") + clientIp(req), rule)) return send(res, 429, { error: "Too many remote taps. Wait a few minutes." }, origin);
+      if (rmKind === "get") return await remoteGet(req, url, res, origin);
+      if (rmKind === "desk") return await remoteDesk(req, res, origin);
+      if (rmKind === "pull") return await remotePull(req, res, origin);
+      return await remoteDo(req, res, origin);
     }
     if (req.method === "POST" && url.pathname === "/api/twitch/here") {
       if (!allowed("sync:" + clientIp(req), SYNC_PER_IP)) return send(res, 429, { error: "Too many Twitch updates. Wait a few minutes." }, origin);

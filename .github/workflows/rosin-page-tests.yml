@@ -40,6 +40,10 @@ jobs:
       - name: Test
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_sync.js
+      - name: Phone remote for Windows Rosin
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_remote_page.js
       - name: The ⋯ menu groups
         if: always()
         working-directory: .github/rosin-tests

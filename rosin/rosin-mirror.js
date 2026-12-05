@@ -10,7 +10,7 @@
  */
 (() => {
   const R = window.Rosin;
-  if (!R || typeof BroadcastChannel !== "function") return;
+  if (!R || typeof BroadcastChannel !== "function" || window.ROSIN_REMOTE) return;   // the phone remote (rosin-remote.js) shows the Windows Rosin itself
   const ch = new BroadcastChannel("rosin-mirror");
   const root = document.documentElement, body = document.body;
 
