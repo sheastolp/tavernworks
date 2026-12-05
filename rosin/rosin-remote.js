@@ -63,7 +63,7 @@
     const session = "w" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
     const label = () => (S.deviceName || "").trim() || (kind === "windows-app" ? "Windows app" : "Windows browser");
     const root = document.documentElement;
-    let talking = false, lastSent = "", lastAt = 0, queued = null, you = false, phones = [];
+    let talking = false, lastSent = "", lastAt = 0, queued = null, you = false, phones = [], greeted = false;
     const song = () => ({ song: root.style.getPropertyValue("--song"), on: root.style.getPropertyValue("--song-on"),
       playing: root.classList.contains("song-playing"), liked: root.classList.contains("song-liked") });
     function state() {
@@ -89,10 +89,11 @@
       lastSent = s; lastAt = Date.now();
       try {
         const r = await fetch(GATE + "/api/remote/desk", gopts({ method: "POST", headers: { "Content-Type": "application/json" }, keepalive: !!bye,
-          body: JSON.stringify({ session, label: label(), kind, state: st, bye: !!bye }), signal: bye ? undefined : timeout(10 * SEC) }));
+          body: JSON.stringify({ session, label: label(), kind, state: st, bye: !!bye, hello: !greeted }), signal: bye ? undefined : timeout(10 * SEC) }));
         if (r.status === 404) return 404;   // an older gate: no remotes yet
         const j = await r.json().catch(() => ({}));
         const was = phones.length;
+        greeted = true;
         you = !!j.you; phones = Array.isArray(j.phones) ? j.phones : [];
         if (you && phones.length && !was) { const n = phoneName(phones[0].label); R.status(`${n[0].toUpperCase() + n.slice(1)} is now a remote for this Rosin`); }
         drawLine();

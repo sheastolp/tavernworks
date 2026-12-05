@@ -79,7 +79,7 @@ const fits = (page, id) => page.evaluate((id) => {
 
   // 1. A change on the phone shows up on the Windows app within a couple of seconds, and the other way round.
   const tw = fakeTwitch();
-  const phone = await device(browser, { w: 360, h: 740, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.0.12", start: "/rosin/?app=android&device=android-app", twitch: tw,
+  const phone = await device(browser, { w: 360, h: 740, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.0.12", start: "/rosin/?app=android&device=android-app&remote=0", twitch: tw,
     seed: { name: "Sheamus", channel: "", twitchOn: false } });
   await phone.page.waitForTimeout(1500);
   const win = await device(browser, { w: 1280, h: 800, ua: WINAPP, start: "/rosin/?app=desktop&device=windows-app", twitch: tw });

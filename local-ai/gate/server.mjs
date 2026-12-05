@@ -2081,10 +2081,11 @@ async function remoteDesk(req, res, origin) {
   if (!session) throw fail(400, "Which Rosin?");
   const kind = String(b.kind || "").slice(0, 20), label = String(b.label || "Windows").slice(0, 40);
   const d = remote.desk, live = deskLive();
-  // One Windows Rosin at a time: the one already open keeps it until it goes quiet or closes, except that the Windows
-  // app takes over from a Windows browser tab.
+  // One Windows Rosin at a time. The one that opened last takes over when it first says hello (so a restarted Windows
+  // app doesn't wait for the old one to go quiet), except that a Windows browser tab never takes over from the Windows
+  // app. Later heartbeats never take it back, so two open tabs don't fight over it.
   let mine = live && d.session === session;
-  if (!mine && (!live || (kind === "windows-app" && d.kind !== "windows-app"))) {
+  if (!mine && (!live || (b.hello === true && (kind === "windows-app" || d.kind !== "windows-app")))) {
     remote.desk = { session, label, kind, at: Date.now(), state: {} };
     remote.cmds = remote.cmds.filter((c) => Date.now() - c.at < 5000);   // a phone's last tap may be for the new one
     mine = true; bump();   // every device's /api/sync hears that a Windows Rosin is open

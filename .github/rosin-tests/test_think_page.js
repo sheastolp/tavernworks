@@ -20,8 +20,8 @@ const WINAPP = LEGION + " RosinApp/Windows Rosin/1.1.0";
 const sizes = [
   { name: "phone", w: 360, h: 740, mob: true, ua: PHONE },
   { name: "phone-sideways", w: 740, h: 360, mob: true, ua: PHONE },
-  { name: "android-app", w: 412, h: 915, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app" },
-  { name: "android-app-sideways", w: 915, h: 412, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app" },
+  { name: "android-app", w: 412, h: 915, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app&remote=0" },
+  { name: "android-app-sideways", w: 915, h: 412, mob: true, ua: PHONE + " RosinApp/Android Rosin/1.1.0", q: "?app=android&device=android-app&remote=0" },
   { name: "legion-go-2", w: 1280, h: 800, touch: true, ua: LEGION },
   { name: "legion-go-2-windows-app", w: 1280, h: 800, touch: true, ua: WINAPP, q: "?app=desktop&device=windows-app" },
   { name: "pc", w: 1920, h: 1080 },

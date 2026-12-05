@@ -11,7 +11,7 @@ const sizes = [
   { name: "legion-go-2", w: 1280, h: 800, touch: true },
   { name: "pc", w: 1920, h: 1080 },
   { name: "windows-app", w: 1280, h: 800, ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) RosinApp/Windows Rosin/1.0.17 Chrome/140.0.0.0 Electron/38.0.0 Safari/537.36", q: "?app=desktop&device=windows-app" },
-  { name: "android-app", w: 412, h: 915, mobile: true, ua: PHONE + " RosinApp/Android Rosin/1.0.15", q: "?app=android&device=android-app" },
+  { name: "android-app", w: 412, h: 915, mobile: true, ua: PHONE + " RosinApp/Android Rosin/1.0.15", q: "?app=android&device=android-app&remote=0" },
 ];
 const ALL = ["btn-host", "btn-watch", "btn-music", "btn-twitch", "btn-obsws", "btn-stage", "btn-wos", "btn-marbles", "btn-discord", "btn-clip", "btn-clips", "btn-yt", "btn-faces", "btn-compass", "btn-initiative", "btn-changes"];
 const PANEL = { "btn-host": "host", "btn-watch": "watch", "btn-music": "music", "btn-twitch": "twitch", "btn-obsws": "obsws", "btn-stage": "obs-pages", "btn-wos": "wos", "btn-marbles": "marbles", "btn-discord": "discord", "btn-clips": "clips", "btn-yt": "yt", "btn-faces": "faces", "btn-compass": "compass", "btn-initiative": "initiative", "btn-changes": "changes" };
