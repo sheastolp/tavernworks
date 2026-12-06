@@ -5682,16 +5682,19 @@ async function mindRoute(kind, b) {
   throw fail(404, "Not here");
 }
 
-// ── Rosin plays Minecraft: its own player on a Minecraft Java server, with its own commentary ──
-// Sheamus, Dec 6: "I want rosin to be able to play minecraft on stream. With its own commentary". The player is a child
-// process (minecraft/player.mjs, installed beside this file with npm ci) that joins the server he names, as its own
+// ── Rosin plays Minecraft: its own player in a Minecraft world, with its own commentary ──
+// Sheamus, Dec 6: "I want rosin to be able to play minecraft on stream. With its own commentary", then "I want it to
+// play bedrock". The player is a child process installed beside this file with npm ci: minecraft/bedrock.mjs for
+// Bedrock (the default: a Bedrock server, a Realm, or a friend's world) or minecraft/player.mjs for Java. It joins as its
 // player, over the network like anyone else. Nothing on his PC or in his game is touched. The gate starts it while
 // "Rosin plays" is on, restarts it if it drops (waiting longer each time), passes on what it reports, and hands it
 // orders from the Rosin page. The Rosin page speaks the commentary (Rosin's own voice, persona and fixes); the gate
 // never speaks for it. The 3D view of Rosin's world is shown to OBS through /mc/view/<stage pass>/ (the player serves
-// it on 127.0.0.1 only), with Rosin's health and what it's doing beside it on overlays/minecraft.html.
+// it on 127.0.0.1 only), with Rosin's health and what it's doing beside it on overlays/minecraft.html. For Bedrock the
+// view is a map from above, centred on Rosin (there is no 3D view for Bedrock that runs on this laptop).
 //   GET  /api/mcplay                     settings, what it's doing now and the last things that happened
-//   POST /api/mcplay/settings            { on, host, port, name, auth, version, view, auto, chatty }
+//   POST /api/mcplay/settings            { on, edition, join, host, port, realm, friend, name, auth, version, view, auto,
+//                                        chatty }   edition "bedrock" | "java"; join (Bedrock) "server" | "realm" | "friend"
 //   POST /api/mcplay/do                  { what, target, text, by }   an order: wood, tools, mine, hunt, fight, explore,
 //                                        follow, come, sleep, stay, stop, auto { on }, chat { text }
 //   POST /api/mcplay/claim               { upto, from }   one device speaks each batch of happenings
@@ -5705,16 +5708,26 @@ const MC_ACTS = new Set(["wood", "tools", "mine", "hunt", "fight", "explore", "f
 const MC_PER_IP = { n: 600, ms: 10 * 60 * 1000 };
 const MC_DO = { n: 120, ms: 10 * 60 * 1000 };
 const MC_VIEW_PER_IP = { n: 6000, ms: 10 * 60 * 1000 };   // the view loads its textures and keeps a socket open
-const MC_DEFAULTS = { on: false, host: "", port: 25565, name: "Rosin", auth: "offline", version: "", view: "first", auto: true, chatty: "normal" };
+const MC_PORT = { bedrock: 19132, java: 25565 };
+const MC_DEFAULTS = { on: false, edition: "bedrock", join: "server", host: "", port: 19132, realm: "", friend: "", name: "Rosin", auth: "offline",
+  version: "", view: "first", auto: true, chatty: "normal" };
 const mcPlay = { cfg: { ...MC_DEFAULTS }, child: null, up: false, state: null, stateAt: 0, events: [], seq: 0, code: null, why: "",
   tries: 0, timer: null, startedAt: 0, view: false, claim: { upto: 0, by: "", at: 0 }, version: "" };
 try { if (MCPLAY_FILE) Object.assign(mcPlay.cfg, JSON.parse(readFileSync(MCPLAY_FILE, "utf8")) || {}); } catch {}
-const mcInstalled = () => existsSync(join(MC_DIR, "node_modules", "mineflayer")) && existsSync(join(MC_DIR, "player.mjs"));
+const mcBedrock = () => mcPlay.cfg.edition !== "java";
+const mcFile = () => (mcBedrock() ? "bedrock.mjs" : "player.mjs");
+const mcInstalled = () => existsSync(join(MC_DIR, "node_modules", mcBedrock() ? "bedrock-protocol" : "mineflayer")) && existsSync(join(MC_DIR, mcFile()));
+// Where Rosin is joining, in words: a server's address (its port only when it isn't the usual one), a Realm or a friend.
+function mcWhere(c = mcPlay.cfg) {
+  if (c.edition !== "java" && c.join === "realm") return c.realm ? `the Realm ${c.realm}` : "a Realm";
+  if (c.edition !== "java" && c.join === "friend") return c.friend ? `${c.friend}'s world` : "a friend's world";
+  return c.host ? `${c.host}${Number(c.port) !== MC_PORT[c.edition === "java" ? "java" : "bedrock"] ? ":" + c.port : ""}` : "";
+}
 function mcPlayShared() {
   const s = mcPlay.state;
   return {
     on: !!mcPlay.cfg.on, up: mcPlay.up, installed: mcInstalled(), why: mcPlay.why, code: mcPlay.code, view: mcPlay.view,
-    server: mcPlay.cfg.host ? `${mcPlay.cfg.host}${Number(mcPlay.cfg.port) !== 25565 ? ":" + mcPlay.cfg.port : ""}` : "",
+    server: mcWhere(), edition: mcBedrock() ? "bedrock" : "java", join: mcBedrock() ? mcPlay.cfg.join || "server" : "server",
     name: mcPlay.cfg.name, auto: !!mcPlay.cfg.auto, chatty: mcPlay.cfg.chatty, version: mcPlay.version,
     doing: s?.doing || null, health: s?.health ?? null, food: s?.food ?? null,
     last: mcPlay.seq, events: mcPlay.events.slice(-12), claim: { upto: mcPlay.claim.upto, by: mcPlay.claim.by },
@@ -5730,18 +5743,19 @@ function mcEvent(e) {
 function mcStart() {
   clearTimeout(mcPlay.timer); mcPlay.timer = null;
   if (mcPlay.child || !mcPlay.cfg.on) return;
-  if (!mcPlay.cfg.host) { mcPlay.why = "No server yet: add the server's address in ⋯ → Stream → Minecraft."; bump(); return; }
+  const c = mcPlay.cfg, how = mcBedrock() ? c.join || "server" : "server";
+  if (how === "server" && !c.host) { mcPlay.why = "No server yet: add the server's address in ⋯ → Stream → Minecraft."; bump(); return; }
+  if (how === "friend" && !c.friend) { mcPlay.why = "Add your gamertag, so Rosin knows whose world to join."; bump(); return; }
   if (!mcInstalled()) { mcPlay.why = "The Minecraft player isn't installed on the laptop yet (see the gate's README, \"Rosin plays Minecraft\")."; bump(); return; }
   try { mkdirSync(MC_PROFILES, { recursive: true, mode: 0o700 }); } catch {}
-  const c = mcPlay.cfg;
   const env = { PATH: process.env.PATH || "/usr/bin:/bin", HOME: MC_PROFILES, NODE_ENV: "production",
-    MC_PLAYER: JSON.stringify({ host: c.host, port: c.port, name: c.name, auth: c.auth, version: c.version, view: c.view, auto: c.auto,
-      viewPort: MC_VIEW_PORT, viewPrefix: "/mc/view", profiles: MC_PROFILES }) };   // only what it needs: none of the gate's keys or tokens
-  const child = spawn(process.execPath, [join(MC_DIR, "player.mjs")], { cwd: MC_DIR, env, stdio: ["ignore", "inherit", "inherit", "ipc"] });
-  mcPlay.child = child; mcPlay.startedAt = Date.now(); mcPlay.why = "Joining " + c.host + "…"; bump();
+    MC_PLAYER: JSON.stringify({ join: how, host: c.host, port: c.port, realm: c.realm, friend: c.friend, name: c.name, auth: c.auth,
+      version: c.version, view: c.view, auto: c.auto, viewPort: MC_VIEW_PORT, viewPrefix: "/mc/view", profiles: MC_PROFILES }) };   // only what it needs: none of the gate's keys or tokens
+  const child = spawn(process.execPath, [join(MC_DIR, mcFile())], { cwd: MC_DIR, env, stdio: ["ignore", "inherit", "inherit", "ipc"] });
+  mcPlay.child = child; mcPlay.startedAt = Date.now(); mcPlay.why = "Joining " + mcWhere() + "…"; bump();
   child.on("message", (m) => {
     if (!m || typeof m !== "object") return;
-    if (m.t === "up") { mcPlay.up = true; mcPlay.code = null; mcPlay.why = ""; mcPlay.version = String(m.version || ""); bump(); }
+    if (m.t === "up") { mcPlay.up = true; mcPlay.tries = 0; mcPlay.code = null; mcPlay.why = ""; mcPlay.version = String(m.version || ""); bump(); }
     else if (m.t === "state") { mcPlay.state = m.s; mcPlay.stateAt = Date.now(); if (mcPlay.state?.doing?.what !== mcPlay.lastDoing) { mcPlay.lastDoing = mcPlay.state?.doing?.what; bump(); } }
     else if (m.t === "event" && m.e) mcEvent(m.e);
     else if (m.t === "code") { mcPlay.code = { code: String(m.code || "").slice(0, 20), url: /^https:\/\/(www\.)?microsoft\.com\/link$/i.test(String(m.url || "")) ? m.url : "https://www.microsoft.com/link", until: Date.now() + (Number(m.expires) || 900) * 1000 }; mcPlay.why = "Waiting for the Microsoft sign-in."; bump(); }
@@ -5773,16 +5787,23 @@ function mcStop(why = "") {
 const mcHostOk = (h) => /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(h) || /^\[?[0-9a-f:]+\]?$/i.test(h);
 function mcSettings(b) {
   const c = { ...mcPlay.cfg };
+  if ("edition" in b) {
+    const e = b.edition === "java" ? "java" : "bedrock";
+    if (e !== c.edition) { if (Number(c.port) === MC_PORT[c.edition === "java" ? "java" : "bedrock"]) c.port = MC_PORT[e]; c.version = ""; c.edition = e; }
+  }
+  if ("join" in b) c.join = ["realm", "friend"].includes(b.join) ? b.join : "server";
+  if ("realm" in b) { const r = String(b.realm || "").trim().replace(/\s+/g, " ").slice(0, 80); if (/[<>"\\]/.test(r)) throw fail(400, "Use the Realm's name, or its invite link or code."); c.realm = r; }
+  if ("friend" in b) { const f = String(b.friend || "").trim(); if (f && !/^[A-Za-z0-9 _#-]{2,32}$/.test(f)) throw fail(400, "A gamertag is up to 32 letters, numbers and spaces."); c.friend = f; }
   if ("host" in b) { const h = String(b.host || "").trim().replace(/^[a-z]+:\/\//i, "").replace(/\/.*$/, ""); const m = /^(.*?)(?::(\d+))?$/.exec(h); if (m[1] && !mcHostOk(m[1])) throw fail(400, "That server address doesn't look right. Use its name or IP, like mc.example.com or 100.64.0.5."); c.host = m[1]; if (m[2]) c.port = Number(m[2]); }
-  if ("port" in b && b.port !== "" && b.port != null) { const p = Math.floor(Number(b.port)); if (!(p >= 1 && p <= 65535)) throw fail(400, "The port is a number from 1 to 65535 (Minecraft's is usually 25565)."); c.port = p; }
+  if ("port" in b && b.port !== "" && b.port != null) { const p = Math.floor(Number(b.port)); if (!(p >= 1 && p <= 65535)) throw fail(400, `The port is a number from 1 to 65535 (Minecraft ${c.edition === "java" ? "Java's is usually 25565" : "Bedrock's is usually 19132"}).`); c.port = p; }
   if ("name" in b) { const n = String(b.name || "").trim(); if (!/^\w{3,16}$/.test(n)) throw fail(400, "A Minecraft name is 3 to 16 letters, numbers or _."); c.name = n; }
   if ("auth" in b) c.auth = b.auth === "microsoft" ? "microsoft" : "offline";
-  if ("version" in b) { const v = String(b.version || "").trim(); if (v && !/^1\.\d{1,2}(\.\d{1,2})?$/.test(v)) throw fail(400, "Leave the version empty, or use one like 1.21.4."); c.version = v; }
+  if ("version" in b) { const v = String(b.version || "").trim(); if (v && !/^1\.\d{1,2}(\.\d{1,3})?$/.test(v)) throw fail(400, "Leave the version empty, or use one like 1.21.4."); c.version = v; }
   if ("view" in b) c.view = b.view === "third" ? "third" : "first";
   if ("auto" in b) c.auto = b.auto !== false;
   if ("chatty" in b) c.chatty = ["quiet", "normal", "chatty"].includes(b.chatty) ? b.chatty : "normal";
   if ("on" in b) c.on = b.on === true;
-  const restart = mcPlay.child && ["host", "port", "name", "auth", "version", "view"].some((k) => c[k] !== mcPlay.cfg[k]);
+  const restart = mcPlay.child && ["edition", "join", "host", "port", "realm", "friend", "name", "auth", "version", "view"].some((k) => c[k] !== mcPlay.cfg[k]);
   const was = mcPlay.cfg.on;
   mcPlay.cfg = c; mcSave();
   if (!c.on && was) mcStop("Switched off.");

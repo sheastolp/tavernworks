@@ -109,12 +109,25 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     let f = await fits(p);
     ok(!f.bad.length && !f.hscroll, "phone: the panel fits and is big enough to tap", JSON.stringify(f));
     await shot(p, "phone-off");
-    await p.locator("#mcplay input[type=text]").nth(0).fill("127.0.0.1:" + MC);
-    await p.locator("#mcplay input[type=text]").nth(1).fill("RosinPlays");
+    // Bedrock comes first (Sheamus: "I want it to play bedrock"): a server, his Realm or his world as a friend.
+    const fieldOf = (name) => p.locator("#mcplay label.field", { has: p.locator("span", { hasText: new RegExp("^" + name + "$") }) });
+    ok(await fieldOf("Game").locator("select").inputValue() === "bedrock" && await fieldOf("Join").isVisible() && await fieldOf("Server").isVisible() && !(await fieldOf("Realm").isVisible()) && !(await fieldOf("Stream view").isVisible()),
+      "phone: Bedrock by default, joining a server");
+    await fieldOf("Join").locator("select").selectOption("realm");
+    ok(await fieldOf("Realm").isVisible() && !(await fieldOf("Server").isVisible()) && /its own Microsoft account/.test(await panelText(p)), "phone: a Realm asks for the Realm, and says Rosin needs its own account");
+    f = await fits(p);
+    ok(!f.bad.length && !f.hscroll, "phone: the Realm choices fit and are big enough to tap", JSON.stringify(f));
+    await shot(p, "phone-realm");
+    await fieldOf("Join").locator("select").selectOption("server");
+    // This test's stand-in server is a Java one.
+    await fieldOf("Game").locator("select").selectOption("java");
+    ok(!(await fieldOf("Join").isVisible()) && await fieldOf("Stream view").isVisible(), "phone: Java has no Join, and has the 3D view choice");
+    await fieldOf("Server").locator("input").fill("127.0.0.1:" + MC);
+    await fieldOf("Rosin's name in the game").locator("input").fill("RosinPlays");
     await p.locator("#mcplay button", { hasText: "Save" }).click();
     ok(await until(async () => /Saved\./.test(await panelText(p))), "phone: Save keeps the server on the laptop", await panelText(p));
     let s = await gapi("/api/mcplay");
-    ok(s.settings.host === "127.0.0.1" && s.settings.port === MC && s.settings.name === "RosinPlays", "the laptop has the server and Rosin's name", s.settings);
+    ok(s.settings.edition === "java" && s.settings.host === "127.0.0.1" && s.settings.port === MC && s.settings.name === "RosinPlays", "the laptop has the server and Rosin's name", s.settings);
 
     // A second device (the Legion Go 2) is open too: only one of them may comment on each moment.
     const { ctx: ctx2, page: l } = await device(browser, { w: 1280, h: 800, ua: LEGION, asks: asks2 });

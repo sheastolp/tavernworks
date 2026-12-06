@@ -1,6 +1,6 @@
 # Runs Rosin's page in Chrome against the real gate (local-ai/gate/server.mjs) on this runner: settings sync between
 # devices, the Twitch chip and ⋯ → Twitch panel, ⋯ → Discord against a stand-in Discord, the voice chat transcript page, the stream window, the mic picker, "Rosin, …" and ⋯ → Watch, at phone, Legion Go 2
-# and PC sizes. Twitch chat is faked; nothing leaves the runner. Screenshots are attached to the run.
+# and PC sizes, and Rosin playing Minecraft (Java against flying-squid, Bedrock against a small Dragonfly world). Twitch chat is faked; nothing leaves the runner. Screenshots are attached to the run.
 name: Rosin page tests
 
 on:
@@ -30,10 +30,15 @@ jobs:
       - name: Discord voice packages
         working-directory: local-ai/gate/discord-voice
         run: npm ci --omit=dev --no-audit --no-fund
-      - name: Rosin's Minecraft player, and a stand-in Minecraft server for it
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .github/rosin-tests/bedrock-world/go.mod
+          cache-dependency-path: .github/rosin-tests/bedrock-world/go.sum
+      - name: Rosin's Minecraft player, a stand-in Java server and a practice Bedrock world for it
         run: |
-          (cd local-ai/gate/minecraft && npm ci --omit=dev --no-audit --no-fund)
+          (cd local-ai/gate/minecraft && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
           (cd .github/rosin-tests && npm install --no-audit --no-fund --no-save flying-squid@1.12.0)
+          (cd .github/rosin-tests/bedrock-world && go build -o "$RUNNER_TEMP/bedrock-world" .)
       - name: Start the gate and the site
         run: |
           mkdir -p "$RUNNER_TEMP/gstate" "$RUNNER_TEMP/shots"
@@ -254,6 +259,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: node test_mcplay_gate.js
+      - name: Rosin plays Minecraft Bedrock on the laptop, in a practice world
+        if: always()
+        working-directory: .github/rosin-tests
+        run: BEDROCK_WORLD="$RUNNER_TEMP/bedrock-world" node test_mcplay_bedrock_gate.js
       - name: Rosin plays Minecraft in the page and the OBS overlay
         if: always()
         working-directory: .github/rosin-tests

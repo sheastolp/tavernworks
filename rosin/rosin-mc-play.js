@@ -1,9 +1,10 @@
 /* rosin-mc-play.js: Rosin plays Minecraft as its own player, with its own commentary (load after rosin-sync.js).
  *
- * Sheamus, Dec 6: "I want rosin to be able to play minecraft on stream. With its own commentary". Rosin's body is a
- * player that the laptop's gate runs (local-ai/gate/minecraft/player.mjs, "Rosin plays Minecraft" in the gate's README):
- * it joins the Minecraft server Sheamus names like any other player, over the network. Nothing on his PC or in his game
- * is opened, read or changed. It keeps playing by itself (chops, crafts, mines, hunts, explores, fights back, sleeps).
+ * Sheamus, Dec 6: "I want rosin to be able to play minecraft on stream. With its own commentary", then "I want it to play
+ * bedrock". Rosin's body is a player that the laptop's gate runs (local-ai/gate/minecraft/bedrock.mjs for Bedrock, the
+ * default, or player.mjs for Java; "Rosin plays Minecraft" in the gate's README): it joins the Bedrock server, Realm or
+ * friend's world Sheamus picks like any other player, over the network. Nothing on his PC or in his game is opened,
+ * read or changed. It keeps playing by itself (chops, crafts, mines, hunts, explores, fights back, sleeps).
  *
  * This page is Rosin's voice for it:
  *   - what happens in Rosin's game (it got hit, killed a zombie, found diamonds, died, night fell, a player typed in
@@ -13,7 +14,8 @@
  *     ("Rosin, go mine some diamonds"). Viewers can suggest; only Sheamus's own words from chat run it.
  *   - every reply knows what Rosin is doing in the game, and talk about Minecraft gets the whole picture.
  *   - "Rosin, play Minecraft" / "Rosin, stop playing Minecraft" switch it on and off.
- * The stream view is overlays/minecraft.html (Rosin's eyes in 3D, plus its hearts and what it's doing), copied from the
+ * The stream view is overlays/minecraft.html (a map of Rosin's surroundings for Bedrock, its eyes in 3D for Java, plus
+ * its hearts and what it's doing), copied from the
  * panel with the stage pass, like the other OBS pages.
  */
 (() => {
@@ -161,7 +163,8 @@
     try {
       const j = await call("POST", "/api/mcplay/settings", { on: goOn });
       M.now = j.now; draw();
-      if (goOn && !j.settings.host) return { reply: "", status: "Add the Minecraft server under ⋯ → Stream → Minecraft first.", bad: true };
+      const needsHost = j.settings.edition === "java" || (j.settings.join || "server") === "server";
+      if (goOn && needsHost && !j.settings.host) return { reply: "", status: "Add the Minecraft server under ⋯ → Stream → Minecraft first.", bad: true };
       return { reply: goOn ? "[excited] Joining the world now." : "[calm] Logging off.", status: goOn ? "Rosin is joining the Minecraft world." : "Rosin left the Minecraft world." };
     } catch (e) { return { reply: "", status: e.message, bad: true }; }
   });
@@ -189,7 +192,7 @@
     if (b && b !== openBtn && !panel.hidden && !["more", "mcplay"].includes(b.getAttribute("aria-controls"))) openPanel(false);
   }, true);
 
-  const head = el("p", "mp-h", "Rosin plays Minecraft as its own player on your server, and talks about what happens.");
+  const head = el("p", "mp-h", "Rosin plays Minecraft as its own player in your world, and talks about what happens.");
   const nowP = el("p", "mp-now"); nowP.setAttribute("aria-live", "polite");
   const codeP = el("p", "mp-code"); codeP.hidden = true;
   const [onBox, onChk] = H.check("Rosin plays");
@@ -208,29 +211,51 @@
   const [autoBox, autoChk] = H.check("Rosin picks what to do by itself");
   const paceSel = el("select"); for (const [v, t] of [["quiet", "Only big moments"], ["normal", "Now and then"], ["chatty", "Most things"]]) paceSel.append(new Option(t, v));
   const paceF = H.field("Commentary", paceSel);
-  const setH = el("p", "mp-h", "Server");
+  const setH = el("p", "mp-h", "Where Rosin plays");
+  const edSel = el("select"); for (const [v, t] of [["bedrock", "Bedrock"], ["java", "Java"]]) edSel.append(new Option(t, v));
+  const joinSel = el("select"); for (const [v, t] of [["server", "A Bedrock server"], ["realm", "Your Realm"], ["friend", "Your world, as your friend"]]) joinSel.append(new Option(t, v));
+  const realmIn = Object.assign(el("input"), { type: "text", placeholder: "The Realm's name, or its invite link", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 80 });
+  const friendIn = Object.assign(el("input"), { type: "text", placeholder: "Your gamertag", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 32 });
+  const acctP = el("p", "mp-dim", "Rosin needs its own Microsoft account for this, one that has Minecraft. The first time, a code shows here to enter at microsoft.com/link.");
   const hostIn = Object.assign(el("input"), { type: "text", placeholder: "Server address, like 100.64.0.5 or mc.example.com", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next" });
   const nameIn = Object.assign(el("input"), { type: "text", placeholder: "Rosin", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 16 });
-  const meIn = Object.assign(el("input"), { type: "text", placeholder: "Your Minecraft name (for Come to me)", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "done", maxLength: 16 });
+  const meIn = Object.assign(el("input"), { type: "text", placeholder: "Your gamertag (for Come to me)", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "done", maxLength: 32 });
   const authSel = el("select"); for (const [v, t] of [["offline", "No sign-in (your own private server)"], ["microsoft", "Rosin's own Microsoft account"]]) authSel.append(new Option(t, v));
   const viewSel = el("select"); for (const [v, t] of [["first", "Through Rosin's eyes"], ["third", "From behind Rosin"]]) viewSel.append(new Option(t, v));
-  const verIn = Object.assign(el("input"), { type: "text", placeholder: "Version (empty: the server's)", autocomplete: "off", spellcheck: false, autocapitalize: "off", inputMode: "decimal" });
+  const verIn = Object.assign(el("input"), { type: "text", placeholder: "Version (empty: picks it by itself)", autocomplete: "off", spellcheck: false, autocapitalize: "off", inputMode: "decimal" });
   const saveBtn = el("button", "mp-primary", "Save"); saveBtn.type = "button";
   const noteP = el("p", "mp-dim"); noteP.setAttribute("aria-live", "polite");
   const obsH = el("p", "mp-h", "On stream");
-  const obsP = el("p", "mp-dim", "Add the Minecraft link to OBS as a Browser Source (1280 x 720): Rosin's view of its world, with its hearts and what it's doing.");
+  const obsP = el("p", "mp-dim");
   const copyBtn = el("button", "", "Copy the Minecraft link"); copyBtn.type = "button";
   const linkBox = Object.assign(el("textarea"), { readOnly: true, rows: 2, spellcheck: false }); linkBox.hidden = true; linkBox.setAttribute("aria-label", "Minecraft link for OBS");
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
-  panel.append(head, nowP, codeP, onBox, acts, autoBox, paceF, setH, H.field("Server", hostIn), H.field("Rosin's name in the game", nameIn), H.field("Sign-in", authSel),
-    H.field("Stream view", viewSel), H.field("Version", verIn), H.field("You in the game", meIn), saveBtn, noteP, obsH, obsP, copyBtn, linkBox, closeBtn);
-  for (const i of [hostIn, nameIn, meIn, verIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+  const F = { ed: H.field("Game", edSel), join: H.field("Join", joinSel), host: H.field("Server", hostIn), realm: H.field("Realm", realmIn),
+    friend: H.field("Your gamertag", friendIn), name: H.field("Rosin's name in the game", nameIn), auth: H.field("Sign-in", authSel),
+    view: H.field("Stream view", viewSel), ver: H.field("Version", verIn), me: H.field("You in the game", meIn) };
+  panel.append(head, nowP, codeP, onBox, acts, autoBox, paceF, setH, F.ed, F.join, F.host, F.realm, F.friend, acctP, F.name, F.auth,
+    F.view, F.ver, F.me, saveBtn, noteP, obsH, obsP, copyBtn, linkBox, closeBtn);
+  // Only the fields that matter for what's picked: a Realm or a friend's world signs in with Rosin's own account.
+  function shape() {
+    const bed = edSel.value !== "java", how = bed ? joinSel.value : "server";
+    F.join.hidden = !bed; F.host.hidden = how !== "server"; F.realm.hidden = how !== "realm"; F.friend.hidden = how !== "friend";
+    acctP.hidden = how === "server"; F.auth.hidden = F.name.hidden = how !== "server"; F.view.hidden = bed;
+    hostIn.placeholder = bed ? "Server address, like 100.64.0.5 or play.example.com" : "Server address, like 100.64.0.5 or mc.example.com";
+    obsP.textContent = "Add the Minecraft link to OBS as a Browser Source (1280 x 720): " + (bed ? "a map of Rosin's surroundings from above" : "Rosin's view of its world") + ", with its hearts and what it's doing.";
+    H.fit();
+  }
+  edSel.addEventListener("change", shape); joinSel.addEventListener("change", shape);
+  shape();
+  for (const i of [hostIn, nameIn, meIn, verIn, realmIn, friendIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
   meIn.value = store.get("mcplay.me", "");
   async function save(extra = {}) {
     store.set("mcplay.me", meIn.value.trim());
     saveBtn.disabled = true; noteP.textContent = "Saving…";
     try {
-      const j = await call("POST", "/api/mcplay/settings", { host: hostIn.value.trim(), name: nameIn.value.trim() || "Rosin", auth: authSel.value, view: viewSel.value, version: verIn.value.trim(), ...extra });
+      const body = { edition: edSel.value, join: joinSel.value, realm: realmIn.value.trim(), friend: friendIn.value.trim(), host: hostIn.value.trim(),
+        name: nameIn.value.trim() || "Rosin", auth: authSel.value, view: viewSel.value, version: verIn.value.trim(), ...extra };
+      if (edSel.value !== "java" && joinSel.value === "friend" && !body.friend && meIn.value.trim()) body.friend = meIn.value.trim();
+      const j = await call("POST", "/api/mcplay/settings", body);
       M.now = j.now; noteP.textContent = "Saved."; fill(j.settings);
     } catch (e) { noteP.textContent = e.message; }
     saveBtn.disabled = false; draw();
@@ -245,10 +270,15 @@
   function fill(s) {
     if (!s) return;
     filled = true;
-    if (document.activeElement !== hostIn) hostIn.value = s.host ? s.host + (s.port && s.port !== 25565 ? ":" + s.port : "") : "";
+    const usual = s.edition === "java" ? 25565 : 19132;
+    edSel.value = s.edition === "java" ? "java" : "bedrock"; joinSel.value = s.join || "server";
+    if (document.activeElement !== hostIn) hostIn.value = s.host ? s.host + (s.port && s.port !== usual ? ":" + s.port : "") : "";
+    if (document.activeElement !== realmIn) realmIn.value = s.realm || "";
+    if (document.activeElement !== friendIn) friendIn.value = s.friend || "";
     if (document.activeElement !== nameIn) nameIn.value = s.name || "Rosin";
     if (document.activeElement !== verIn) verIn.value = s.version || "";
     authSel.value = s.auth || "offline"; viewSel.value = s.view || "first";
+    shape();
   }
   let pass = "";
   async function loadPass() { if (pass) return; try { pass = (await call("POST", "/api/stage/pass", {})).pass || ""; } catch {} }
@@ -264,7 +294,7 @@
     const n = M.now;
     if (!n) return "Checking with the laptop…";
     if (!n.installed && n.on) return "The Minecraft player isn't installed on the laptop yet. The steps are on the Local AI page, under Rosin plays Minecraft.";
-    if (!n.on) return "Rosin isn't playing. Tick Rosin plays to have it join your server.";
+    if (!n.on) return "Rosin isn't playing. Tick Rosin plays to have it join your world.";
     if (!n.up) return n.why || "Joining…";
     const s = fresh();
     return `In ${n.server} as ${n.name}: ${n.doing?.label || "looking around"}.` + (s ? ` Health ${s.health}/20, food ${s.food}/20.` : "");
