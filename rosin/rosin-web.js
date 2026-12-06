@@ -585,25 +585,32 @@
     } catch { laptopVoices = { ready: false, voices: laptopVoices.voices }; }
     if (menuReady) fillVoices();
   }
-  // Each sentence is fetched as soon as it's written, so the next one is ready when the last one ends. A line that
-  // fails is tried again (the laptop may just be busy thinking); while the voice server is down, a line gets one quick
-  // try instead of the whole wait, so the text keeps up.
-  let voiceDown = false, clipWarnedAt = 0;
-  const CLIP_WAITS = [1000, 3000];   // between tries of one line
+  // The voice server runs on the same laptop as the AI, so it's asked for one line at a time (the next line waits for
+  // the one before), never a pile at once, and a stopped reply cancels what it asked for. A failed line gets one more
+  // try only when Rosin isn't still writing (so the AI keeps the laptop); while the voice server is down, one quick try.
+  let voiceDown = false, clipWarnedAt = 0, clipChain = Promise.resolve(), clipCtl = new AbortController();
+  const CLIP_WAITS = [2000];   // between tries of one line
+  function queueClip(text, voice, gen) {
+    const p = clipChain.then(() => fetchClip(text, voice, gen));
+    clipChain = p.catch(() => {});
+    return p;
+  }
   async function fetchClip(text, voice, gen) {
-    const tries = voiceDown ? 1 : CLIP_WAITS.length + 1;
+    const tries = voiceDown || busy ? 1 : CLIP_WAITS.length + 1;
     let why = "";
     for (let i = 0; i < tries; i++) {
-      if (gen !== say.gen) return null;   // hushed meanwhile
+      if (gen !== say.gen) return null;   // hushed meanwhile: don't ask the laptop for it
       try {
+        const sig = AbortSignal.any ? AbortSignal.any([timeout(20000), clipCtl.signal]) : timeout(20000);
         const r = await fetch(GATE + "/api/speak", gopts({ method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, voice, speed: voiceRate() }), signal: timeout(30000) }));
+          body: JSON.stringify({ text, voice, speed: voiceRate() }), signal: sig }));
         if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || "HTTP " + r.status); }
         const buf = await R.audio().decodeAudioData(await r.arrayBuffer());
         if (voiceDown) { voiceDown = false; if (menuReady) fillVoices(); }
         return buf;
       } catch (e) {
         why = e.message || String(e);
+        if (gen !== say.gen) return null;
         if (i < tries - 1) await new Promise((done) => setTimeout(done, CLIP_WAITS[i]));
       }
     }
@@ -719,7 +726,7 @@
     const parts = text ? pieces(text) : [""];
     parts.forEach((part, i) => {
       const item = { text: part, face: i ? "" : face, stamp: replyStamp };
-      if (part && S.voiceOn && !R.MUTE) item.clip = fetchClip(part, serverVoice(), say.gen);   // fetched now, while earlier lines play
+      if (part && S.voiceOn && !R.MUTE) item.clip = queueClip(part, serverVoice(), say.gen);   // fetched now, while earlier lines play
       say.queue.push(item);
     });
     if (!say.playing) nextLine();
@@ -764,6 +771,7 @@
   function hush() {
     say.cancelTimer?.(); say.cancelTimer = null;
     say.gen++; const src = say.src; say.src = null; try { src?.stop(); } catch {}
+    clipCtl.abort(); clipCtl = new AbortController(); clipChain = Promise.resolve();   // lines it asked the laptop for, cancelled
     say.queue.length = 0; say.onIdle = null; say.streamDone = true;
     say.playing = false; R.talking(false);
   }

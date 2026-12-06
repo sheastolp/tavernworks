@@ -37,7 +37,8 @@ async function setup(browser, { vp, mobile, touch, voice = "laptop:bm_george", s
     if (p === "/api/tags") return json({ models: [{ name: "pool", details: {}, pool: { label: "Qwen3.5-35B-A3B", state: "up" } }] });
     if (p === "/api/voices") return M.mode.voices === "ok" ? json({ ready: true, voices: ["am_michael", "bm_george", "af_heart"] }) : json({ ready: false, voices: ["am_michael", "bm_george", "af_heart"] });
     if (p === "/api/speak") {
-      M.speak.push(body);
+      M.speak.push(body); M.open = (M.open || 0) + 1; M.maxOpen = Math.max(M.maxOpen || 0, M.open);
+      await sleep(150); M.open--;
       const m = M.mode.speak;
       if (m === "ok" || (typeof m === "number" && M.speak.length > m)) return route.fulfill({ status: 200, contentType: "audio/wav", headers: cors, body: WAV });
       if (m === "hang") { await sleep(35000); return route.abort().catch(() => {}); }
@@ -81,6 +82,8 @@ async function openSettings(page) {
       ok(t.M.speak.length >= 3, "every line goes to the voice server", JSON.stringify(t.M.speak));
       ok(t.M.speak.every((b) => b.voice === "bm_george"), "with his chosen voice", JSON.stringify(t.M.speak.map((b) => b.voice)));
       ok(!(await t.page.evaluate(() => window.__sys.length)), "the device's own voice is never used");
+      // one line at a time: the laptop never gets a pile of voice requests at once
+      ok(t.M.maxOpen === 1, "the voice server is asked for one line at a time", t.M.maxOpen);
       await t.ctx.close();
     }
     // 2. Voice server down: lines show as text, reply still finishes, device voice never used
@@ -110,9 +113,9 @@ async function openSettings(page) {
     }
     // 3. Server busy for two tries, then answers: the line waits and is said in the server's voice
     {
-      const t = await setup(browser, { vp: { width: 1440, height: 900 }, speak: 2 });
+      const t = await setup(browser, { vp: { width: 1440, height: 900 }, speak: 1 });
       await t.page.evaluate(() => window.RosinBrain._hooks.speak("[happy] Just one line.")); await sleep(7000);
-      ok(t.M.speak.length === 3, "a busy server gets tried again (3 tries)", t.M.speak.length);
+      ok(t.M.speak.length === 2, "a busy server gets one more try", t.M.speak.length);
       const st = await t.page.textContent("#status");
       ok(!/isn't answering/.test(st) && !(await t.page.evaluate(() => window.__sys.length)), "and the line is said in its voice, no device voice", st);
       await t.ctx.close();
