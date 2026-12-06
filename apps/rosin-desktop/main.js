@@ -7,7 +7,7 @@
 // The stream window ("Rosin – Stream", tray → Stream window for OBS, or ⋯ → Stream window): Rosin alone, with no
 // buttons, menus or cards, for OBS Window Capture. It copies the app window as it goes (rosin/rosin-mirror.js), so
 // the app can stay open with its menus while the stream shows only Rosin. Background: the dark grove, or green for
-// OBS's Chroma Key. It keeps drawing while other windows cover it; minimising it would stop OBS seeing it.
+// OBS's Chroma Key. It opens tall, 9:16, and stays that shape when resized. It keeps drawing while other windows cover it; minimising it would stop OBS seeing it.
 //
 // Minimized (tray, right-click Rosin, Ctrl+Alt+M, or ⋯ → Settings → Screen): just-Rosin shrinks to a small orb with a
 // mic mark, out of the way of a game, in its own spot. Click the orb to talk (click again to send), as does
@@ -69,7 +69,7 @@ app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 // ---------- settings, kept in %APPDATA%\Rosin\desktop.json ----------
 const settingsFile = () => path.join(app.getPath("userData"), "desktop.json");
 let settings = { onTop: false, buddy: true, mini: false, miniPos: null, size: "Medium", appBounds: null, buddyPos: null,
-  stream: false, streamBg: "grove", streamSubs: true, streamBounds: null };
+  stream: false, streamBg: "grove", streamSubs: true, streamBounds: null, streamHeight: 0 };
 function loadSettings() {
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), "utf8")) }; } catch {}
   delete settings.bounds; delete settings.buddyBounds;   // from 1.0.2's single see-through window
@@ -297,7 +297,9 @@ function page(js) {
 }
 
 // ---------- the stream window, for OBS ----------
-const STREAM = [540, 720];
+// Tall, 9:16, like Rosin's spots on stream (the sudoku scene's is 225x400). Sheamus, Dec 6: "Make it open tall". The
+// sizes are the inside of the window, the part OBS captures, and it stays 9:16 when dragged bigger or smaller.
+const STREAM = [405, 720], STREAM_RATIO = 9 / 16, STREAM_MIN_H = 400;
 function streamUrl() {
   const u = new URL(START_URL);
   u.searchParams.set("view", "stream");
@@ -305,11 +307,14 @@ function streamUrl() {
   if (!settings.streamSubs) u.searchParams.set("subs", "0");
   return u.href;
 }
+// Where it was last (its spot) and how tall its inside was. A window saved by 1.5.0 or older (540x720 by default) keeps
+// its spot and height and becomes 9:16.
 function streamBounds() {
-  const s = settings.streamBounds;
-  if (s && onScreen(s) && s.width >= 240 && s.height >= 300) return s;
-  const a = screen.getPrimaryDisplay().workArea;
-  return { width: STREAM[0], height: STREAM[1], x: a.x + 40, y: a.y + 40 };
+  const s = settings.streamBounds, a = screen.getPrimaryDisplay().workArea;
+  const spot = s && onScreen(s) ? { x: s.x, y: s.y } : { x: a.x + 40, y: a.y + 40 };
+  let h = Math.round(settings.streamHeight || (s && s.height >= 300 ? s.height : STREAM[1]));
+  h = Math.max(STREAM_MIN_H, Math.min(h, a.height - 60));
+  return { ...spot, width: Math.round(h * STREAM_RATIO), height: h };
 }
 function openStream(show = true) {
   if (streamWin && !streamWin.isDestroyed()) {
@@ -317,20 +322,21 @@ function openStream(show = true) {
     return;
   }
   streamWin = new BrowserWindow({
-    ...streamBounds(), minWidth: 240, minHeight: 300, show: false,
+    ...streamBounds(), useContentSize: true, minWidth: Math.round(STREAM_MIN_H * STREAM_RATIO), minHeight: STREAM_MIN_H, show: false,
     title: "Rosin – Stream", icon: icon(), autoHideMenuBar: true,
     backgroundColor: settings.streamBg === "green" ? "#00b140" : "#0d130b",
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: "persist:rosin",
       backgroundThrottling: false, spellcheck: false },
   });
   streamWin.setMenuBarVisibility(false);
+  streamWin.setAspectRatio(STREAM_RATIO);   // the inside stays 9:16 while it's resized
   const wc = streamWin.webContents;
   wc.setUserAgent(`${wc.getUserAgent()} RosinApp/Windows Rosin/${app.getVersion()}`);
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
   wc.on("will-navigate", (e, url) => { if (!isRosinUrl(url)) e.preventDefault(); });
   wc.on("page-title-updated", (e) => e.preventDefault());   // OBS finds it by this title
   wc.on("did-fail-load", (_e, code, _d, _u, isMain) => { if (isMain && code !== -3) setTimeout(() => { if (streamWin && !streamWin.isDestroyed()) streamWin.loadURL(streamUrl()); }, 15000); });
-  const remember = () => { if (!streamWin.isMinimized() && streamWin.isVisible()) { settings.streamBounds = streamWin.getBounds(); saveSettings(); } };
+  const remember = () => { if (!streamWin.isMinimized() && streamWin.isVisible()) { settings.streamBounds = streamWin.getBounds(); settings.streamHeight = streamWin.getContentSize()[1]; saveSettings(); } };
   streamWin.on("moved", remember); streamWin.on("resized", remember);
   streamWin.on("close", (e) => { if (!quitting) { e.preventDefault(); streamWin.hide(); settings.stream = false; saveSettings(); refreshTray(); } });
   streamWin.once("ready-to-show", () => { if (settings.stream) streamWin.showInactive(); });
@@ -958,7 +964,7 @@ if (process.env.ROSIN_SHOTS) app.whenReady().then(() => setTimeout(async () => {
     setStream(true); await wait(6000);
     await page(`window.Rosin && (window.Rosin.setExpression("happy", 8000), window.Rosin.subs("This is the stream window. Only Rosin shows here."), window.Rosin.talking(true)); true`);
     await wait(1500); await save(streamWin, "5-stream");
-    console.log("ROSIN-SHOTS-DONE", JSON.stringify({ app: win.getBounds(), buddy: buddy.getBounds(), buddyMode: settings.buddy, stream: streamWin && streamWin.getBounds() }));
+    console.log("ROSIN-SHOTS-DONE", JSON.stringify({ app: win.getBounds(), buddy: buddy.getBounds(), buddyMode: settings.buddy, stream: streamWin && streamWin.getBounds(), streamInside: streamWin && streamWin.getContentSize() }));
   } catch (err) { console.log("ROSIN-SHOTS-FAILED", String(err)); }
   quitting = true; app.quit();
 }, 25000));

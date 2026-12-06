@@ -46,7 +46,7 @@
     const inDesk = /RosinApp\/Windows/.test(navigator.userAgent);
     const open = () => {
       if (inDesk) window.postMessage({ __rosinDesk: "stream" }, location.origin);
-      else window.open(location.pathname + "?view=stream", "rosin-stream", "popup,width=540,height=720");
+      else window.open(location.pathname + "?view=stream", "rosin-stream", "popup,width=405,height=720");
     };
     const quick = document.querySelector("#more .quick");
     const phone = matchMedia("(pointer: coarse) and (max-width: 900px)").matches || /Android|iPhone|iPad/.test(navigator.userAgent);
