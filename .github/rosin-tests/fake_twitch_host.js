@@ -1,9 +1,9 @@
 // A stand-in Twitch for Rosin's host powers (sign-in at /id, Helix at /helix), used by test_host_gate.js and test_host_page.js.
 const http = require("http");
 const CLIENT = "abcdefghij0123456789abcd";
-const SCOPES = "channel:manage:broadcast channel:manage:polls channel:manage:predictions channel:manage:raids channel:edit:commercial moderator:manage:banned_users moderator:manage:chat_messages".split(" ");
+const SCOPES = "channel:manage:broadcast channel:manage:polls channel:manage:predictions channel:manage:raids channel:edit:commercial moderator:manage:banned_users moderator:manage:chat_messages channel:read:ads".split(" ");
 function start(port) {
-  const tw = { who: { user_id: "111", login: "stonedsheamus" }, scopes: SCOPES, pending: 0, calls: [], polls: [], preds: [], live: true, channel: { title: "Old title", game_name: "Just Chatting" } };
+  const tw = { who: { user_id: "111", login: "stonedsheamus" }, scopes: SCOPES, pending: 0, calls: [], polls: [], preds: [], live: true, ads: { next_ad_at: "", last_ad_at: "", duration: 0, preroll_free_time: 0, snooze_count: 3, snooze_refresh_at: "" }, channel: { title: "Old title", game_name: "Just Chatting" } };
   const USERS = { stonedsheamus: "111", rosinbot: "222", troll: "333", friendly: "444", nightbot: "555", otherstreamer: "666" };
   tw.server = http.createServer((req, res) => {
     let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
@@ -32,6 +32,7 @@ function start(port) {
       if (p === "/predictions" && req.method === "PATCH") { const x = tw.preds.find((q) => q.id === b.id); x.status = b.status; x.win = b.winning_outcome_id; return out(200, { data: [x] }); }
       if (p === "/raids") return out(200, { data: [{}] });
       if (p === "/channels/commercial") return out(200, { data: [{ length: b.length }] });
+      if (p === "/channels/ads") { if (!tw.scopes.includes("channel:read:ads")) return out(401, { message: "Missing scope: channel:read:ads" }); return out(200, { data: [tw.ads] }); }
       if (p === "/moderation/bans") return out(200, { data: [{}] });
       if (p === "/moderation/chat") return res.writeHead(204).end();
       out(404, { message: "no " + p });

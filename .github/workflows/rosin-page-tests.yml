@@ -84,6 +84,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_host_page.js
+      - name: Twitch ad breaks in the gate
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_ads_gate.js
+      - name: Rosin knows the music and Twitch ad breaks in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_ads_page.js
       - name: Rosin talks to Sheamus unless in the host seat
         if: always()
         working-directory: .github/rosin-tests

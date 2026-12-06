@@ -590,6 +590,24 @@
     if (state.is_playing) return [`take a listen to "${song}": if it plainly doesn't fit the moment, skip it with spotify_my_call and say so in a few words; if it fits, say one quick thing about it`];
     return ["the music's paused: if some would help now, put it back on with spotify_my_call and say so in a few words; if the quiet suits, joke about the quiet"];
   });
+  // Rosin always knows what's on (Sheamus, Dec 6: "Make sure rosin is aware of the music playing"): every reply's note,
+  // Twitch chat and hosting included, says the song on his Spotify, wherever it plays (Rosin itself, his PC's Spotify
+  // that OBS captures, his phone). Only from a check in the last few minutes, so a stale song is never passed off as on.
+  const FRESH_MS = 3 * 60000;
+  H.turnBits?.push(() => {
+    if (!connected() || !state || Date.now() - stateAt > FRESH_MS) return "";
+    if (!state.item) return "";
+    const song = describe(state.item).replace(/["\n()]/g, "").slice(0, 120);
+    if (!state.is_playing) return `music: paused on "${song}"`;
+    return `music on Sheamus's Spotify: "${song}"${liked === true ? ", one of his liked songs" : ""}`;
+  });
+  H.extraPrompt.push(() => connected() ? "When the note says what music is on, you know the song: name it if someone asks or it fits the moment, in a few words, but don't bring it up in every reply." : "");
+  // Keep that fresh even with ⋯ → Music closed: a look every 30 seconds (phones only while Rosin's in front).
+  H.tick(30000, () => {
+    if (!connected() || Date.now() - stateAt < 25000) return;
+    if (document.hidden && /phone|tablet|android/.test(String(H.device?.() || ""))) return;
+    refreshState();
+  });
   // When he talks about music, Rosin gets what's playing first, so it never guesses.
   const MUSICY = /\b(spotify|music|song|songs|track|playlist|album|playing|tune|tunes|vibe|queue|dj)\b/i;
   H.extraContext?.push(async (text) => {

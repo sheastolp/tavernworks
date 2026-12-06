@@ -719,6 +719,7 @@ body.obs #solo-card, body.obs .solo-chip, html.buddy #solo-card, html.buddy .sol
 #host .h-code a { color: #ffcf9a; }
 #host .h-big { font-size: 28px !important; font-weight: 700; letter-spacing: 0.15em; text-align: center; user-select: all; }
 #host .h-log { display: flex; flex-direction: column; gap: 6px; }
+#host .h-ads { display: flex; flex-direction: column; gap: 6px; }
 #host .h-row { border-top: 1px solid #3b2414; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 #host .h-row.no b { color: #f0b46c; }
 #host .h-row button { align-self: flex-start; min-width: 120px; }

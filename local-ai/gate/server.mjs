@@ -1902,6 +1902,7 @@ async function googleSetup() {
 //   POST /api/twitch/link { clientId } / link/check / unlink   link a Twitch account with Twitch's device code (twitch.tv/activate)
 //   POST /api/twitch/host/link { clientId } / check / unlink   link Sheamus's own channel account for Rosin's host powers
 //   POST /api/twitch/host/do { power, do, …, by, why }  one host action (title, poll, prediction, raid, ad, moderation)
+//   (twitch.ads in /api/sync: the channel's ad schedule while he's live, read with the host link; see "Twitch ad breaks")
 //   GET  /api/spotify/token   a fresh Spotify access token from the sign-in the laptop keeps (it refreshes it)
 //   POST /api/spotify/link { clientId, refresh, scope } / unlink   hand a device's Spotify sign-in to the laptop, or drop it
 //
@@ -1951,6 +1952,7 @@ function twitchShared() {
     poster: links.twitch ? { linked: true, login: links.twitch.login || "", name: links.twitch.name || "" } : { linked: false, pending: !!twitchLinkFlow },
     host: hostShared(),
     live: liveShared(),
+    ads: adsShared(),
   };
 }
 // Is Sheamus live on Twitch? The laptop asks Twitch once a minute (through his linked channel, or else Rosin's chat
@@ -2559,7 +2561,9 @@ async function twitchLinkRoute(kind, b) {
 //   - Rosin never moderates the channel itself, its own accounts, Sheamus's other bots, mods or VIPs;
 //   - ending a prediction (who wins, or refunding it) and lifting a ban are always Sheamus's call;
 //   - every action, done or refused, goes in a log every device shows (⋯ → Host).
-const HOST_SCOPES = "channel:manage:broadcast channel:manage:polls channel:manage:predictions channel:manage:raids channel:edit:commercial moderator:manage:banned_users moderator:manage:chat_messages";
+const HOST_SCOPES = "channel:manage:broadcast channel:manage:polls channel:manage:predictions channel:manage:raids channel:edit:commercial moderator:manage:banned_users moderator:manage:chat_messages channel:read:ads";
+// Reading the ad schedule came later (Dec 6): a link without it still works for everything else, and ⋯ → Host offers to link again.
+const HOST_OPTIONAL = new Set(["channel:read:ads"]);
 const HOST_POWERS = ["channel", "poll", "predict", "raid", "ad", "mod"];
 const HOST_DEFAULT = { channel: "own", poll: "own", predict: "own", raid: "ask", ad: "ask", mod: "own" };
 const HOST_WAIT = { channel: 60000, poll: 3 * 60000, predict: 3 * 60000, raid: 2 * 60000, ad: 8 * 60000 };       // between two of the same, anyone
@@ -2723,6 +2727,7 @@ async function hostDo(b) {
       const secs = [30, 60, 90, 120, 150, 180].reduce((a, c) => Math.abs(c - (Number(b.seconds) || 60)) < Math.abs(a - (Number(b.seconds) || 60)) ? c : a, 60);
       const j = await helix("/channels/commercial", { as: "host", method: "POST", body: { broadcaster_id: me, length: secs } });
       const d = j.data?.[0] || {};
+      adsStarted(Number(d.length) || secs);
       return done(`Ran a ${d.length || secs} second ad break.`);
     }
     if (power === "mod") {
@@ -2762,11 +2767,11 @@ async function hostDo(b) {
   throw fail(400, "Not something Rosin can do.");
 }
 async function hostLinkRoute(kind, b) {
-  if (kind === "unlink") { links.host = null; hostLinkFlow = null; saveLinks(); bump(); return { ok: true }; }
+  if (kind === "unlink") { links.host = null; hostLinkFlow = null; saveLinks(); adsReset(); bump(); return { ok: true }; }
   if (kind === "do") return hostDo(b);
   if (!persists()) throw fail(409, "The laptop's gate needs its state folder first, so the link survives a restart. See tavernworks.dev/local-ai/#sync.");
   if (kind === "link") {
-    const clientId = String(b.clientId || links.twitch?.clientId || "").trim();
+    const clientId = String(b.clientId || links.host?.clientId || links.twitch?.clientId || "").trim();
     if (!/^[a-z0-9]{20,40}$/i.test(clientId)) throw fail(400, "That doesn't look like a Twitch Client ID. Copy it from your app at dev.twitch.tv/console.");
     const j = await twitchForm("/device", { client_id: clientId, scopes: HOST_SCOPES });
     hostLinkFlow = { clientId, device_code: j.device_code, user_code: j.user_code, uri: j.verification_uri, until: Date.now() + (j.expires_in || 1800) * 1000 };
@@ -2786,15 +2791,104 @@ async function hostLinkRoute(kind, b) {
     // Host powers act on the channel itself, so this has to be the channel's own account, not Rosin's chat account.
     const channel = loginOf(syncVal("channel"));
     if (channel && loginOf(v.login) !== channel) { bump(); throw fail(409, `That signed in as @${v.login}, but the channel is #${channel}. Sign in at twitch.tv/activate as ${channel} and link again.`); }
-    const missing = HOST_SCOPES.split(" ").filter((x) => !(v.scopes || []).includes(x));
+    const missing = HOST_SCOPES.split(" ").filter((x) => !HOST_OPTIONAL.has(x) && !(v.scopes || []).includes(x));
     if (missing.length) { bump(); throw fail(409, "Twitch didn't grant everything Rosin needs (" + missing.join(", ") + "). Link again and accept all of it."); }
     links.host = { clientId: f.clientId, access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 - 120000,
-      userId: v.user_id, login: v.login, at: Date.now() };
-    saveLinks(); bump();
+      userId: v.user_id, login: v.login, at: Date.now(), scopes: Array.isArray(v.scopes) ? v.scopes.map(String) : [] };
+    saveLinks(); adsReset(); bump();
+    adsTick(true).catch(() => {});
     return { linked: true, login: v.login };
   }
   throw fail(404, "Not here");
 }
+
+// ---------- Twitch ad breaks: what Rosin knows about them ----------
+// Sheamus, Dec 6: "Make sure rosin is aware of the music playing and if there are twitch ads". While he's live, the
+// laptop reads his channel's ad schedule (Twitch's Get Ad Schedule, with the host link and its channel:read:ads scope):
+// when the next ad break comes and how long it is, when the last one ran, snoozes and pre-roll free time. Every device
+// sees it in /api/sync (twitch.ads), so Rosin can give viewers a heads-up, keep quiet while an ad runs and welcome
+// them back. Times go out as "in"/"left" milliseconds as well, so a device's own clock doesn't matter.
+// It asks every 30 seconds, every 5 when an ad is due within the next 90 seconds. Read only: it never runs or snoozes an ad.
+//   need: "" (reading it), "link" (no host link), "relink" (the link is older than ad reading), "offline" (not live).
+const ADS_SCOPE = "channel:read:ads";
+const ADS_EVERY_MS = Math.max(500, Number(process.env.GATE_ADS_EVERY_MS) || 5000);    // the loop; shorter only for the tests
+const ADS_SLOW_MS = Math.max(ADS_EVERY_MS, Number(process.env.GATE_ADS_SLOW_MS) || 30000);
+const adsBlank = () => ({ known: false, nextAt: 0, nextLength: 0, lastAt: 0, length: 0, runningUntil: 0, prerollFree: 0, snoozes: 0, snoozeRefreshAt: 0, checkedAt: 0 });
+const ads = { need: "link", err: "", askedAt: 0, scopeAt: 0, endTimer: null, ...adsBlank() };
+function adsReset() { Object.assign(ads, adsBlank(), { need: links.host ? "" : "link", err: "", askedAt: 0, scopeAt: 0 }); clearTimeout(ads.endTimer); }
+function adsShared() {
+  const now = Date.now(), running = ads.runningUntil > now;
+  return { need: ads.need, known: ads.known, running, left: running ? ads.runningUntil - now : 0,
+    nextAt: ads.nextAt || 0, nextIn: ads.nextAt ? ads.nextAt - now : null, nextLength: ads.nextLength || 0,
+    lastAt: ads.lastAt || 0, lastAgo: ads.lastAt ? now - ads.lastAt : null, length: ads.length || 0,
+    endedAgo: ads.runningUntil && !running ? now - ads.runningUntil : null,
+    prerollFree: ads.prerollFree || 0, snoozes: ads.snoozes || 0, snoozeRefreshIn: ads.snoozeRefreshAt ? Math.max(0, ads.snoozeRefreshAt - now) : null,
+    age: ads.checkedAt ? now - ads.checkedAt : null };
+}
+// Twitch has sent these as Unix seconds and as RFC 3339 text: take either. 0 or empty is "none".
+function adsTime(v) {
+  if (v == null || v === "" || v === 0 || v === "0") return 0;
+  if (typeof v === "number" || /^\d+(\.\d+)?$/.test(String(v))) { const n = Number(v); return n > 1e12 ? n : n * 1000; }
+  const t = Date.parse(String(v)); return Number.isFinite(t) ? t : 0;
+}
+// An ad just started (one Rosin ran, or one the schedule shows): devices hear of it now, and again when it ends.
+function adsStarted(secs, at = Date.now()) {
+  const len = Math.max(5, Math.min(600, Number(secs) || 60));
+  Object.assign(ads, { lastAt: at, length: len, runningUntil: at + len * 1000, known: true });
+  if (ads.nextAt && ads.nextAt <= at + 60000) ads.nextAt = 0;   // that was the one that was coming
+  console.log(new Date().toISOString(), `twitch: a ${len} second ad break started`);
+  clearTimeout(ads.endTimer);
+  ads.endTimer = setTimeout(() => { console.log(new Date().toISOString(), "twitch: the ad break ended"); bump(); }, Math.max(0, ads.runningUntil - Date.now()) + 50);
+  bump();
+}
+// Does the host link carry channel:read:ads? Links from before Dec 6 didn't record their scopes: ask Twitch once.
+async function adsScopeOk() {
+  const h = links.host;
+  if (!h) return false;
+  if (!Array.isArray(h.scopes) && Date.now() - ads.scopeAt > 10 * 60000) {
+    ads.scopeAt = Date.now();
+    const t = await twitchAccess("host");
+    const v = await fetch(TWITCH_ID + "/validate", { headers: { authorization: "OAuth " + t.access }, signal: AbortSignal.timeout(15000) }).then((r) => r.ok ? r.json() : null).catch(() => null);
+    if (v && Array.isArray(v.scopes)) { h.scopes = v.scopes.map(String); saveLinks(); }
+  }
+  return Array.isArray(h.scopes) ? h.scopes.includes(ADS_SCOPE) : null;   // null: can't tell yet, so just try
+}
+async function adsTick(force = false) {
+  const was = JSON.stringify([ads.need, ads.known, ads.nextAt, ads.nextLength, ads.snoozes, ads.prerollFree > 0]);
+  const changed = () => JSON.stringify([ads.need, ads.known, ads.nextAt, ads.nextLength, ads.snoozes, ads.prerollFree > 0]) !== was;
+  if (!links.host) { if (ads.need !== "link" || ads.known) { adsReset(); bump(); } return; }
+  if (streamLive.on !== true) {
+    // Off stream there are no ad breaks: forget the last stream's schedule.
+    if (ads.need !== "offline" || ads.known) { Object.assign(ads, adsBlank(), { need: "offline" }); clearTimeout(ads.endTimer); bump(); }
+    return;
+  }
+  const now = Date.now();
+  const soon = ads.nextAt && ads.nextAt - now < 90000 && now - ads.nextAt < 120000;
+  if (!force && now - ads.askedAt < (soon ? ADS_EVERY_MS : ADS_SLOW_MS)) return;
+  ads.askedAt = now;
+  try {
+    if ((await adsScopeOk()) === false) { ads.need = "relink"; ads.known = false; if (changed()) bump(); return; }
+    const me = links.host.userId;
+    const d = (await helix("/channels/ads?" + qs({ broadcaster_id: me }), { as: "host" })).data?.[0] || {};
+    const lastAt = adsTime(d.last_ad_at), nextAt = adsTime(d.next_ad_at);
+    const prevLast = ads.lastAt, prevNextLen = ads.nextLength;
+    Object.assign(ads, { need: "", err: "", known: true, nextAt, nextLength: Math.max(0, Number(d.duration) || 0), prerollFree: Math.max(0, Number(d.preroll_free_time) || 0),
+      snoozes: Math.max(0, Number(d.snooze_count) || 0), snoozeRefreshAt: adsTime(d.snooze_refresh_at), checkedAt: Date.now() });
+    // A newer "last ad" than we knew of means one started (scheduled, or run from the dashboard). The first look of a
+    // stream only learns when the last one was, unless it's still running by the length Twitch gave for it.
+    if (lastAt && lastAt > prevLast + 10000) {
+      const len = prevNextLen || ads.length || 60;
+      if (prevLast || Date.now() < lastAt + len * 1000) adsStarted(len, lastAt);
+      else ads.lastAt = lastAt;
+    } else if (lastAt && !ads.lastAt) ads.lastAt = lastAt;
+    if (changed()) bump();
+  } catch (e) {
+    ads.err = String(e.message || e).slice(0, 160);
+    if (e.twitchStatus === 401 || e.twitchStatus === 403) { ads.need = "relink"; ads.known = false; if (links.host) links.host.scopes = (links.host.scopes || []).filter((x) => x !== ADS_SCOPE); }
+    if (changed()) bump();
+  }
+}
+setTimeout(() => { adsTick().catch(() => {}); setInterval(() => adsTick().catch(() => {}), ADS_EVERY_MS); }, Math.min(6000, ADS_EVERY_MS + 1000));
 
 // ---------- Spotify: one sign-in for every device ----------
 // Spotify replaces the refresh token each time it's used, so two devices can't each keep a copy: whichever refreshed
@@ -5278,7 +5372,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, fixes: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, fixes: true, ads: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
