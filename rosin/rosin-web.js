@@ -527,8 +527,8 @@
       // Never for Twitch chat, only while it's still switched on (not on air), and in a quiet-moment line only a tool
       // made for that (idleOk: Rosin changing the music on its own).
       // Sheamus's own lines in his Twitch chat (Twitch marks them as the broadcaster's) may run the music tools, change
-      // his own stream pages and OBS, and use Rosin's host powers (rosin-host.js), nothing else.
-      const ownerOk = ctx.owner && /^(?:spotify|stage|obs|twitch)_/.test(call.function?.name || "");
+      // his own stream pages and OBS, use Rosin's host powers (rosin-host.js) and correct Rosin (rosin-mind.js), nothing else.
+      const ownerOk = ctx.owner && /^(?:(?:spotify|stage|obs|twitch)_|correct$)/.test(call.function?.name || "");
       if ((ctx.idle && !extra.idleOk) || (ctx.fromChat && !ownerOk) || !liveExtras().includes(extra)) return "Error: that isn't available right now. Don't try it again in this reply.";
       try { return String(await extra.run(args, signal, ctx)); }
       catch (e) { if (e.name === "AbortError") throw e; return `Error: ${e.message}. Tell them plainly what didn't work.`; }
@@ -670,8 +670,10 @@
       .replace(/\[([^\]\n]{0,30})\]/g, (m, w) => KNOWN.includes(w.trim().toLowerCase()) ? `[${w.trim().toLowerCase()}]` : "");
   }
   // How the voice says words it gets wrong. Only the spoken copy changes: the subtitles and chat show what Rosin wrote.
-  // Pokemon is "pokey mon" (Sheamus's call), in any spelling and inside names like PokemonCommunityGame.
+  // rosin-say.js has the list: Pokemon is "pokey mon" (Sheamus's call), plus every pronunciation he's corrected
+  // (⋯ → Rosin → Mind → Corrections). The fallback below is just the Pokemon rule, if that file didn't load.
   function sayAs(t) {
+    if (window.RosinSay) return window.RosinSay.apply(t);
     return String(t).normalize("NFC").replace(/pok[e\u00e9]mon/gi, (m, at, all) => {
       const before = at > 0 && /[A-Za-z0-9]/.test(all[at - 1]) ? " " : "";
       const next = all[at + m.length] || "";
@@ -848,8 +850,10 @@
       if (!persona && personaLoad) await Promise.race([personaLoad, new Promise((r) => setTimeout(r, 4000))]);
       const messages = [{ role: "system", content: systemPrompt(S.model) }, ...contextHistory()];
       if (idle) messages.push({ role: "user", content: turnNote() + "[Quiet moment] " + text, ...(pics.length ? { images: pics } : {}) });
-      if (!idle && !opts.fromChat && extraContext.length) {
-        const notes = (await Promise.all(extraContext.map(async (f) => { try { return (await f(text, ctl.signal)) || ""; } catch { return ""; } }))).filter(Boolean);
+      // His own turns get every note; his own lines in his Twitch chat only the ones marked ownerToo (his corrections).
+      const ctxFns = idle ? [] : extraContext.filter((f) => !opts.fromChat || (opts.owner && f.ownerToo));
+      if (ctxFns.length) {
+        const notes = (await Promise.all(ctxFns.map(async (f) => { try { return (await f(text, ctl.signal)) || ""; } catch { return ""; } }))).filter(Boolean);
         const lastMsg = messages[messages.length - 1];
         if (notes.length && lastMsg?.role === "user") messages[messages.length - 1] = { ...lastMsg, content: notes.join("\n\n") + "\n\n" + lastMsg.content };
         seen += "\n" + notes.join("\n");
