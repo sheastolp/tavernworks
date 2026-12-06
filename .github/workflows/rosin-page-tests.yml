@@ -92,6 +92,18 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_ads_page.js
+      - name: Talk to Rosin redeem in the gate
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_redeem_gate.js
+      - name: Give Rosin a job redeem in the gate
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_redeem_job_gate.js
+      - name: Both redeems in the page, at phone, Legion Go 2 and PC sizes
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_redeem_page.js
       - name: Rosin talks to Sheamus unless in the host seat
         if: always()
         working-directory: .github/rosin-tests

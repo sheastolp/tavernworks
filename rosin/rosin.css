@@ -709,17 +709,21 @@ body.obs #solo-card, body.obs .solo-chip, html.buddy #solo-card, html.buddy .sol
 #host .h-now.on { color: #ffb36b; }
 #host .h-dim { opacity: 0.8; font-size: 14px; }
 #host .field { flex: 0 0 auto; }
-#host input[type="text"] { min-height: 44px; font-size: 16px; box-sizing: border-box; width: 100%; }
+#host input[type="text"], #host input[type="number"] { min-height: 44px; font-size: 16px; box-sizing: border-box; width: 100%; }
+#host input[type="number"] { padding: 8px 10px; border-radius: 12px; border: 1px solid #6b3b1f; background: rgba(20, 14, 8, 0.95); color: inherit; font-family: inherit; color-scheme: dark; }
 #host select { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid #6b3b1f; box-sizing: border-box;
   background: rgba(20, 14, 8, 0.95); color: inherit; font: inherit; font-size: 16px; width: 100%; color-scheme: dark; }
 #host button { min-height: 44px; }
 #host .h-primary { min-height: 52px; font-weight: 700; background: #5a2a0e; border-color: #e0884a; }
-#host .h-powers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
+#host .h-powers, #host .h-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
 #host .h-code { border: 1px solid #e0884a; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
 #host .h-code a { color: #ffcf9a; }
 #host .h-big { font-size: 28px !important; font-weight: 700; letter-spacing: 0.15em; text-align: center; user-select: all; }
 #host .h-log { display: flex; flex-direction: column; gap: 6px; }
 #host .h-ads { display: flex; flex-direction: column; gap: 6px; }
+#host .h-redeem-one { display: flex; flex-direction: column; gap: 6px; }
+#host .h-redeem-one + .h-redeem-one { border-top: 1px solid #3b2414; padding-top: 10px; margin-top: 6px; }
+#host .h-redeem-one[hidden] { display: none; }
 #host .h-row { border-top: 1px solid #3b2414; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 #host .h-row.no b { color: #f0b46c; }
 #host .h-row button { align-self: flex-start; min-width: 120px; }

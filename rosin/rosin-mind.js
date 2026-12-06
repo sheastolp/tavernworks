@@ -237,7 +237,7 @@
     const extra = [];
     if (listy && open.length) extra.push("His to-do list: " + open.slice(0, 10).map((x) => x.text).join("; ") + ".");
     if (listy) { const soon = D.reminders.slice(0, 4).map((r) => `${r.text} (${timeOf(r.at)}${r.repeat ? ", every " + r.repeat : ""})`); if (soon.length) extra.push("Reminders set: " + soon.join("; ") + "."); }
-    const jobs = D.jobs.filter((j) => j.state === "working" || j.state === "queued" || (j.end && Date.now() - j.end < 2 * DAY));
+    const jobs = D.jobs.filter((j) => !j.viewer).filter((j) => j.state === "working" || j.state === "queued" || (j.end && Date.now() - j.end < 2 * DAY));
     if (listy && jobs.length) extra.push("Background jobs: " + jobs.slice(-3).map((j) => `"${clean(j.goal, 80)}" ${j.state}${j.result ? ": " + clean(j.result, 300) : ""}`).join("; ") + ".");
     if (!lines.length && !extra.length) return "";
     const date = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
@@ -446,7 +446,7 @@
   let jobBusy = false;
   async function jobsDone() {
     if (!M.on || jobBusy || OBSVIEW || !isSheamus() || H.busy()) return;
-    const jb = D.jobs.find((j) => (j.state === "done" || j.state === "failed") && !j.seen);
+    const jb = D.jobs.find((j) => !j.viewer && (j.state === "done" || j.state === "failed") && !j.seen);   // a viewer's job is told to that viewer on stream
     if (!jb) return;
     if (H.onAir() && H.inSeat()) return;   // it waits until he's off the host seat; it's in ⋯ → Mind meanwhile
     jobBusy = true;
@@ -611,15 +611,16 @@
     for (const j of list) {
       const box = el("div", "mind-job " + j.state);
       const head = el("div", "mind-job-head");
-      head.append(el("b", "", clean(j.goal, 200)), el("span", "mind-tags", { queued: "waiting its turn", working: "working…", done: "done", failed: "didn't finish", stopped: "stopped" }[j.state] || j.state));
+      head.append(el("b", "", clean(j.goal, 200)), el("span", "mind-tags", { queued: "waiting its turn", working: "working…", done: "done", failed: "didn't finish", stopped: "stopped", refused: "turned down" }[j.state] || j.state));
       box.append(head);
+      if (j.viewer) box.append(el("p", "mind-dim", `For ${clean(j.viewer.user || j.viewer.login, 40)}, from the Give Rosin a job redeem. Stopping or removing it gives them the points back.`));
       if (j.state === "working" || j.state === "queued") box.append(el("p", "mind-dim", j.step || ""));
       if (j.result) box.append(el("p", "mind-result", j.result));
-      else if (j.state === "failed") box.append(el("p", "mind-dim", j.step || ""));
+      else if (j.state === "failed" || j.state === "refused") box.append(el("p", "mind-dim", j.step || ""));
       if (j.steps?.length && j.state !== "queued") { const d = el("details"); d.append(el("summary", "", "What it did"), ...j.steps.map((s) => el("div", "mind-dim", s))); box.append(d); }
       const btns = el("div", "mind-job-btns");
       if (j.state === "working" || j.state === "queued") { const s = btnOf("Stop", "mind-small"); s.addEventListener("click", act(() => change("job", { id: j.id, stop: true }))); btns.append(s); }
-      if (j.state === "failed" || j.state === "stopped") { const t = btnOf("Try again", "mind-small"); t.addEventListener("click", act(() => change("job", { goal: j.goal }))); btns.append(t); }
+      if (!j.viewer && (j.state === "failed" || j.state === "stopped")) { const t = btnOf("Try again", "mind-small"); t.addEventListener("click", act(() => change("job", { goal: j.goal }))); btns.append(t); }
       if (j.result) { const c = btnOf("Copy", "mind-small"); c.addEventListener("click", act(() => H.copy(j.result))); btns.append(c); }
       const rm = btnOf("Remove", "mind-small"); rm.addEventListener("click", act(() => change("job", { id: j.id, drop: true }))); btns.append(rm);
       box.append(btns);
