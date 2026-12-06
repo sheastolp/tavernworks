@@ -1059,3 +1059,41 @@ body.remote #badge, body.remote .hint, body.remote #faces { display: none !impor
   #remote-bar .rb-alone { min-height: 40px; padding: 4px 10px; }
   #remote-tray .chk { min-height: 40px; }
 }
+
+/* Rosin's mind (rosin-mind.js): ⋯ → Rosin → Mind, and the reminder card */
+#mind { flex-direction: column; flex-wrap: nowrap; align-items: stretch; max-height: 56vh; overflow-y: auto; overflow-x: hidden;
+        overscroll-behavior: contain; background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px; }
+#mind > * { min-width: 0; }
+#mind p { margin: 0; font-size: 15px; line-height: 1.4; }
+#mind .mind-tabs { display: flex; flex-wrap: wrap; gap: 6px; position: sticky; top: -10px; z-index: 1; margin: -10px -12px 0; padding: 10px 12px 6px;
+                  background: rgba(12, 10, 6, 0.98); }
+#mind .mind-tabs button { flex: 1 0 auto; }
+#mind .mind-tab.on { background: #6a3418; border-color: #d0602a; }
+#mind .mind-note { font-size: 13px; opacity: 0.8; }
+#mind .mind-body { display: flex; flex-direction: column; gap: 6px; }
+#mind .mind-add { display: flex; flex-wrap: wrap; gap: 6px; }
+#mind .mind-add input[type="text"] { flex: 1 1 200px; min-width: 0; }
+#mind .mind-add input[type="datetime-local"], #mind .mind-add select { flex: 1 1 200px; min-width: 0; min-height: 40px; font-size: 15px;
+        background: #1c140c; color: inherit; border: 1px solid #5a3a20; border-radius: 8px; padding: 4px 8px; color-scheme: dark; }
+#mind .mind-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid rgba(90, 58, 32, 0.5); }
+#mind .mind-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+#mind .mind-text, #mind .mind-check { flex: 1 1 auto; min-width: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+#mind .mind-check { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+#mind .mind-check input { width: 22px; height: 22px; flex: none; accent-color: #d0602a; }
+#mind .mind-check.done { opacity: 0.55; text-decoration: line-through; }
+#mind .mind-tags { font-size: 12px; opacity: 0.65; }
+#mind .mind-small, #mind .mind-x { flex: none; min-width: 44px; }
+#mind .mind-head { font-size: 14px; margin-top: 8px; color: #ffb36b; }
+#mind .mind-dim { font-size: 13px; opacity: 0.75; overflow-wrap: anywhere; }
+#mind .mind-set { display: flex; flex-direction: column; gap: 2px; }
+#mind .mind-job { border: 1px solid #3b2414; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+#mind .mind-job-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+#mind .mind-job-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+#mind .mind-result { white-space: pre-wrap; overflow-wrap: anywhere; }
+#mind details summary { cursor: pointer; font-size: 13px; opacity: 0.8; min-height: 32px; }
+#mind .mind-close { align-self: flex-end; }
+.mind-ping { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: min(640px, 100%); box-sizing: border-box;
+             background: rgba(60, 30, 10, 0.95); border: 2px solid #ffb36b; border-radius: 12px; padding: 8px 12px; }
+.mind-ping[hidden] { display: none !important; }
+.mind-ping-text { flex: 1 1 200px; min-width: 0; font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
+body.obs .mind-ping, body.mirror .mind-ping { display: none !important; }
