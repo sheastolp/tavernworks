@@ -36,6 +36,33 @@
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   // Words only: no [face] tags, no markdown, no emoji (they break the phone's voice, and they're not Rosin's words).
   const plain = (t) => String(t || "").replace(/\[[a-z]+\]/gi, " ").replace(/[*_`#]+/g, "").replace(/\p{Extended_Pictographic}|️/gu, "").replace(/\s+/g, " ").trim();
+  // "Hear replies on this phone": the reply in the voice server's voice (the gate's /api/speak), the same voice the
+  // Windows Rosin uses. Never the phone's own voice (Sheamus, Dec 6). If the voice server doesn't answer, the words
+  // just show on the phone.
+  let hearGen = 0, hearSrc = null;
+  function hushHere() { hearGen++; try { hearSrc?.stop(); } catch {} hearSrc = null; }
+  async function sayHere(text) {
+    hushHere();
+    const gen = hearGen;
+    let t = window.RosinSay ? window.RosinSay.apply(text) : text;
+    const v = String(local.get("voice", "") || ""), voice = /^laptop:[ab][fm]_[a-z]+$/.test(v) ? v.slice(7) : "";
+    const lines = (t.match(/[^.!?…]+[.!?…]*\s*/g) || [t]).map((x) => x.trim()).filter(Boolean);
+    const clips = lines.map((line) => fetch(GATE + "/api/speak", gopts({ method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: line.slice(0, 900), voice, speed: Number(local.get("rate", 1)) || 1 }), signal: timeout(30 * SEC) }))
+      .then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b && R.audio ? R.audio().decodeAudioData(b) : null)).catch(() => null));
+    for (const clip of clips) {
+      const buf = await clip;
+      if (gen !== hearGen) return;
+      if (!buf) continue;
+      await new Promise((done) => {
+        const src = R.audio().createBufferSource(); src.buffer = buf; src.connect(R.audio().destination); hearSrc = src;
+        const guard = setTimeout(done, buf.duration * 1000 + 3000);
+        src.onended = () => { clearTimeout(guard); done(); };
+        try { src.start(); } catch { clearTimeout(guard); done(); }
+      });
+      if (gen !== hearGen) return;
+    }
+  }
   const myId = () => { let v = local.get("sync.id", ""); if (!/^[\w-]{8,40}$/.test(v)) { v = "d" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); local.set("sync.id", v); } return v; };
   // The phone remembers the last Windows Rosin it saw (so it can start straight in as its remote) and the Windows Rosin
   // it was told to stand apart from ("alone": that one's session; a new start of the Windows Rosin asks again).
@@ -351,7 +378,7 @@
     }
     const phoneH = el("p", "rt-h", "This phone");
     const hearW = el("label", "chk"), hearI = document.createElement("input"); hearI.type = "checkbox"; hearI.checked = hear; hearW.append(hearI, " Hear replies on this phone too");
-    hearI.addEventListener("change", () => { hear = hearI.checked; local.set("remote.hear", hear); if (!hear) try { speechSynthesis.cancel(); } catch {} });
+    hearI.addEventListener("change", () => { hear = hearI.checked; local.set("remote.hear", hear); if (hear) R.audio?.(); else hushHere(); });
     const aloneBtn = mkBtn("Use Rosin on this phone", "rt-alone", "Run Rosin on this phone by itself, until Rosin on Windows is started again");
     const aloneNote = el("p", "rt-dim", "Rosin then runs on this phone by itself, until Rosin on Windows is started again. You can switch back under ⋯.");
     const note = el("p", "rt-dim"); note.setAttribute("aria-live", "polite");
@@ -368,7 +395,7 @@
     mPlay.addEventListener("click", () => send("music", { value: "toggle" }));
     mNext.addEventListener("click", () => send("music", { value: "next" }));
     mLike.addEventListener("click", () => send("music", { value: "like" }));
-    const goAlone = () => { if (desk) local.set("remote.alone", desk.session); local.set("remote.desk", undefined); try { speechSynthesis.cancel(); } catch {} reloadAs("chosen"); };
+    const goAlone = () => { if (desk) local.set("remote.alone", desk.session); local.set("remote.desk", undefined); hushHere(); reloadAs("chosen"); };
     aloneBtn.addEventListener("click", goAlone);
     aloneTop.addEventListener("click", goAlone);
     // The tray scrolls inside itself, so it never pushes the Send box off a short screen (phone sideways, Legion Go 2).
@@ -418,9 +445,7 @@
       const lastA = [...(st.log || [])].reverse().find((m) => m.r === "a");
       if (lastA && lastA.at > lastSaid) {
         const first = !lastSaid; lastSaid = lastA.at; local.set("remote.heardAt", lastSaid);
-        if (hear && !first && window.speechSynthesis && window.SpeechSynthesisUtterance) {
-          try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(window.RosinSay ? window.RosinSay.apply(plain(lastA.t)) : plain(lastA.t))); } catch {}
-        }
+        if (hear && !first) sayHere(plain(lastA.t));
       }
       draw();
     }
