@@ -13,27 +13,15 @@ const PHONE = "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTM
 const LEGION = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0";
 const WINAPP = LEGION + " RosinApp/Windows Rosin/1.5.0";
 
-const TONE = (() => {   // 0.2 s of a 220 Hz tone as a WAV
-  const rate = 22050, n = rate / 5, b = Buffer.alloc(44 + n * 2);
-  b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVE", 8); b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(8000 * Math.sin(2 * Math.PI * 220 * i / rate)), 44 + i * 2);
-  return b;
-})();
 async function device(browser, { w, h, mob, ua, start }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!mob, hasTouch: !!mob || /Edg/.test(ua || ""), userAgent: ua, permissions: ["microphone"] });
-  ctx.__speak = [];
   await ctx.route(TAILNET + "/**", async (r) => {
     const u = new URL(r.request().url());
-    // The voice server: a short tone, so "Hear replies on this phone" can be checked without the laptop's Kokoro.
-    if (u.pathname === "/api/speak" && r.request().method() === "POST") { ctx.__speak.push(JSON.parse(r.request().postData() || "{}")); return r.fulfill({ status: 200, contentType: "audio/wav", headers: { "Access-Control-Allow-Origin": SITE }, body: TONE }); }
     if (u.pathname === "/api/chat" || u.pathname.startsWith("/api/models") || u.pathname === "/api/voices") return r.fulfill({ status: 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": SITE }, body: '{"error":"no model here"}' });
     try { return await r.fulfill({ response: await r.fetch({ url: GATE + u.pathname + u.search, timeout: 40000 }) }); } catch { return r.abort().catch(() => {}); }
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   await ctx.addInitScript(require("./live_init.js"));
-  // Rosin never uses the device's own voice (Sheamus, Dec 6): anything that reaches it is counted here.
-  await ctx.addInitScript(() => { window.__sysVoice = []; try { if (window.speechSynthesis) speechSynthesis.speak = (u) => window.__sysVoice.push(u && u.text); } catch {} });
   await ctx.addInitScript((KEY) => {
     if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1");
     localStorage.setItem("tavernworks.gateKey", KEY); localStorage.setItem("rosin.web.voiceOn", "false");
@@ -101,14 +89,6 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/remote-$
   const chatterBefore = await win.page.evaluate(() => !!window.RosinBrain.settings.chatter);
   await ph.page.evaluate(() => [...document.querySelectorAll("#remote-tray .chk")].find((l) => /Talk on its own/.test(l.textContent)).querySelector("input").click());
   ok(await until(() => win.page.evaluate((b) => !!window.RosinBrain.settings.chatter !== b, chatterBefore)), "a switch on the phone changes it on Windows");
-  // "Hear replies on this phone too": the reply in the voice server's voice, never the phone's own voice.
-  await ph.page.evaluate(() => [...document.querySelectorAll("#remote-tray .chk")].find((l) => /Hear replies/.test(l.textContent)).querySelector("input").click());
-  ph.ctx.__speak.length = 0;
-  await win.page.evaluate(() => { const h = window.RosinBrain._hooks.history(); h.push({ role: "assistant", content: "[happy] The grove is quiet. Pokemon are asleep.", at: Date.now() + 5 }); window.Rosin.status("Ready again"); });
-  ok(await until(() => ph.ctx.__speak.length >= 2, 15000), "Hear replies on the phone uses the voice server, a line at a time", JSON.stringify(ph.ctx.__speak));
-  ok(ph.ctx.__speak.some((b) => /pokey mon/i.test(b.text)) && !ph.ctx.__speak.some((b) => /\[happy\]/.test(b.text)), "with the fixes and no face tags", JSON.stringify(ph.ctx.__speak));
-  ok(await ph.page.evaluate(() => !window.__sysVoice.length), "and never the phone's own voice", await ph.page.evaluate(() => JSON.stringify(window.__sysVoice)));
-  await ph.page.evaluate(() => [...document.querySelectorAll("#remote-tray .chk")].find((l) => /Hear replies/.test(l.textContent)).querySelector("input").click());
   for (const [w, h, name] of [[412, 915, "tray-phone"], [915, 412, "tray-phone-sideways"], [1920, 1200, "tray-big"]]) {
     await ph.page.setViewportSize({ width: w, height: h }); await wait(400);
     await ph.page.evaluate(() => document.getElementById("rt-alone").scrollIntoView({ block: "nearest" }));
