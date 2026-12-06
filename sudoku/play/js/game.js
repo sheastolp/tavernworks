@@ -35,14 +35,63 @@
   // Colours: the parchment board by default (stored as 'indigo', the name the control page uses for it).
   // View > Theme (here or on the control page) picks one and both pages remember it; ?theme= in the
   // link only sets the starting theme. GuildScribe's frame layout keeps its own look.
-  const LS_THEME = 'numbersonstream.theme';
+  // Bonus themes (Moonlit Grove, Dragonfire, Frost Keep) build on the Tavernworks colours. Their
+  // stylesheet comes from the unlock server (sudoku.tavernworks.dev) only for accounts that have them;
+  // until then a chosen bonus theme shows as the parchment board and its menu entry has a lock.
+  const THEMES = {
+    indigo: { name: 'Parchment' },
+    tavernworks: { name: 'Tavernworks' },
+    grove: { name: 'Moonlit Grove', bonus: true },
+    dragonfire: { name: 'Dragonfire', bonus: true },
+    frost: { name: 'Frost Keep', bonus: true },
+  };
+  const BONUS = Object.keys(THEMES).filter((k) => THEMES[k].bonus);
+  // Solo play remembers its own look, so it never changes the stream's.
+  const LS_THEME = cfg.solo ? 'numbersonstream.solo.theme' : 'numbersonstream.theme';
+  const unlocks = { checked: false, signedIn: false, name: null, download: false, cosmetics: false, key: null };
+  const themeLocked = (t) => !!(THEMES[t] && THEMES[t].bonus && !unlocks.cosmetics);
   let theme = (() => { try { return localStorage.getItem(LS_THEME); } catch { return null; } })() || cfg.theme;
   function applyTheme(t) {
-    theme = t === 'tavernworks' ? 'tavernworks' : 'indigo';
-    document.body.classList.toggle('tw', theme === 'tavernworks' && !cfg.frame);
+    theme = THEMES[t] ? t : 'indigo';
+    const shown = themeLocked(theme) ? 'indigo' : theme;
+    document.body.classList.toggle('tw', (shown === 'tavernworks' || !!THEMES[shown].bonus) && !cfg.frame);
+    for (const b of BONUS) document.body.classList.toggle('th-' + b, shown === b && !cfg.frame);
   }
   applyTheme(theme);
   window.addEventListener('storage', (e) => { if (e.key === LS_THEME && e.newValue) applyTheme(e.newValue); });
+
+  // ---------- Unlocks (sudoku.tavernworks.dev) ----------
+  // Asks the unlock server what this viewer has: by their Twitch sign-in on tavernworks.dev, or by the
+  // stream key in the link (OBS has no sign-in; a downloaded copy runs from file://). Nothing here is
+  // needed to play: if the server can't be reached, the free themes and the game work as always.
+  const UNLOCK_API = (window.SUDOKU_UNLOCK_API || 'https://sudoku.tavernworks.dev').replace(/\/+$/, '');
+  const UNLOCK_PAGE = UNLOCK_API + '/';
+  const onWeb = location.protocol === 'https:' || location.protocol === 'http:';
+  const unlockListeners = [];
+  async function checkUnlocks() {
+    if (window.SUDOKU_SOLO_ONLY === true || cfg.embed || (cfg.demo && !cfg.channel)) return; // offline copy and site previews: no network
+    const q = new URLSearchParams();
+    const key = (params.get('key') || '').trim();
+    if (key) q.set('key', key);
+    if (cfg.channel) q.set('channel', cfg.channel.toLowerCase());
+    try {
+      const r = await fetch(`${UNLOCK_API}/api/me?${q}`, { credentials: onWeb ? 'include' : 'omit', cache: 'no-store' });
+      if (!r.ok) return;
+      const j = await r.json();
+      Object.assign(unlocks, { checked: true, signedIn: !!j.signedIn, name: j.name || null, download: !!j.download, cosmetics: !!j.cosmetics, key: j.key || null });
+    } catch { return; }
+    if (unlocks.cosmetics && !document.getElementById('bonus-themes')) {
+      const link = document.createElement('link');
+      link.id = 'bonus-themes';
+      link.rel = 'stylesheet';
+      link.href = `${UNLOCK_API}/themes.css` + (unlocks.key ? `?key=${encodeURIComponent(unlocks.key)}` : '');
+      document.head.appendChild(link);
+    }
+    applyTheme(theme);
+    unlockListeners.forEach((f) => f());
+  }
+  const openUnlockPage = () => window.open(UNLOCK_PAGE, '_blank', 'noopener');
+  document.querySelectorAll('a.unlock-link').forEach((a) => { a.href = UNLOCK_PAGE; });
   try {
     const logo = document.querySelector('.tw-logo');
     if (logo) document.getElementById('favicon').href = 'data:image/svg+xml,' + encodeURIComponent(logo.outerHTML.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'));
@@ -99,6 +148,18 @@
     $('#setup-copy').addEventListener('click', () => { update(); out.select(); navigator.clipboard?.writeText(out.value); });
     $('#setup-demo').addEventListener('click', () => { location.search = '?demo=1'; });
     $('#setup-solo').addEventListener('click', () => { location.search = '?solo=1'; });
+    // Extras: signed in on tavernworks.dev with the bonus themes, the stream key goes into the link by itself.
+    const signin = $('#setup-signin');
+    if (signin) signin.href = `${UNLOCK_API}/auth/login?return=${encodeURIComponent(location.href)}`;
+    if (!onWeb && signin) $('#setup-signed').textContent = '';
+    unlockListeners.push(() => {
+      if (unlocks.signedIn) {
+        const has = unlocks.cosmetics ? 'bonus themes unlocked' : 'bonus themes locked';
+        $('#setup-signed').textContent = `Signed in as ${unlocks.name} (${has})`;
+      }
+      if (unlocks.key && !form.key.value) { form.key.value = unlocks.key; update(); }
+    });
+    checkUnlocks();
     update();
     return;
   }
@@ -953,6 +1014,24 @@
       runCommand('level', v === 'auto' ? `auto ${settings.level}` : v === 'rotate' ? 'rotate' : `fixed ${v}`);
       lvl.blur();
     });
+    // Look: the free themes, and the bonus ones (locked until unlocked).
+    const th = $('#solo-theme');
+    const fillThemes = () => {
+      th.innerHTML = '';
+      for (const [id, t] of Object.entries(THEMES)) {
+        const o = document.createElement('option');
+        o.value = id;
+        o.textContent = themeLocked(id) ? `${t.name} 🔒` : t.name;
+        th.appendChild(o);
+      }
+      th.value = themeLocked(theme) ? 'indigo' : theme;
+    };
+    fillThemes();
+    unlockListeners.push(fillThemes);
+    th.addEventListener('change', () => {
+      if (themeLocked(th.value)) { th.value = themeLocked(theme) ? 'indigo' : theme; openUnlockPage(); } else setTheme(th.value);
+      th.blur();
+    });
     const vr = $('#solo-variant');
     vr.value = settings.variant;
     vr.addEventListener('change', () => { runCommand('variant', vr.value); vr.blur(); });
@@ -1084,6 +1163,7 @@
     newRound();
   }
   if (cfg.solo) soloInit();
+  checkUnlocks();
   setInterval(tick, 250);
   tick();
 
@@ -1094,7 +1174,9 @@
     const tick = (b, on) => { b.querySelector('.ic').textContent = on ? '✓' : ''; };
     menubar.querySelectorAll('[data-act=variant]').forEach((b) => tick(b, b.dataset.arg === settings.variant));
     menubar.querySelectorAll('[data-act=mode]').forEach((b) => tick(b, b.dataset.arg === settings.mode));
-    menubar.querySelectorAll('[data-act=theme]').forEach((b) => tick(b, b.dataset.arg === theme));
+    menubar.querySelectorAll('[data-act=theme]').forEach((b) => {
+      if (themeLocked(b.dataset.arg)) { b.querySelector('.ic').textContent = '🔒'; b.title = 'Locked: see How to unlock bonus themes'; } else { tick(b, b.dataset.arg === theme); b.title = ''; }
+    });
     tick(menubar.querySelector('[data-act=testchat]'), !$('#test-input').hidden);
     tick(menubar.querySelector('[data-act=autohints]'), hintSecs() > 0);
     menubar.querySelector('[data-act=start]').disabled = !paused;
@@ -1106,7 +1188,7 @@
   function setTheme(t) {
     applyTheme(t);
     try { localStorage.setItem(LS_THEME, theme); } catch {}
-    if (!SANDBOX) try { new BroadcastChannel('numbersonstream').postMessage({ theme }); } catch {}
+    if (!SANDBOX && !cfg.solo) try { new BroadcastChannel('numbersonstream').postMessage({ theme }); } catch {}
   }
   function stepLevel(d) {
     const lv = Math.min(MAX, Math.max(1, settings.level + d));
@@ -1121,7 +1203,8 @@
     harder: () => stepLevel(1), easier: () => stepLevel(-1),
     resetround: () => runCommand('resetround', ''), resetscores: () => runCommand('resetscores', ''),
     testchat: () => { const box = $('#test-input'); box.hidden = !box.hidden; if (!box.hidden) box.focus(); },
-    theme: (a) => setTheme(a),
+    theme: (a) => (themeLocked(a) ? openUnlockPage() : setTheme(a)),
+    unlock: () => openUnlockPage(),
     href: (a) => window.open(a, '_blank', 'noopener'),
     control: () => window.open('control.html', '_blank'),
   };

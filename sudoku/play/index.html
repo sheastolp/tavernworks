@@ -59,6 +59,10 @@
         <label class="check"><input type="checkbox" name="notes" value="1" checked> Let viewers pencil in notes (e.g. B7?35 or A1A3?67)</label>
         <label class="check"><input type="checkbox" name="bg" value="transparent"> Transparent background</label>
         <label class="check"><input type="checkbox" name="rosin" value="1"> Leave a spot for Rosin or another on-screen co-host (bottom right, above the footer)</label>
+        <div class="extras" id="setup-extras">
+          <p class="small"><b>Extras:</b> bonus themes (Moonlit Grove, Dragonfire, Frost Keep) and a copy to download and run yourself. <a class="unlock-link" href="https://sudoku.tavernworks.dev/" target="_blank" rel="noopener">How to unlock</a> · <span id="setup-signed"><a id="setup-signin" href="https://sudoku.tavernworks.dev/auth/login">Sign in with Twitch</a></span></p>
+          <label>Stream key <span class="small">(only for the bonus themes; filled in for you once you're signed in)</span> <input name="key" placeholder="(none)" autocomplete="off" spellcheck="false"></label>
+        </div>
         <label>Browser Source URL <input id="setup-url" readonly></label>
         <div class="actions">
           <button type="button" id="setup-copy">Copy URL</button>
@@ -113,6 +117,12 @@
     <div class="menu"><button type="button" class="top"><u>V</u>iew</button><div class="drop">
       <button type="button" data-act="theme" data-arg="indigo"><span class="ic"></span>Theme: Parchment</button>
       <button type="button" data-act="theme" data-arg="tavernworks"><span class="ic"></span>Theme: Tavernworks</button>
+      <hr>
+      <div class="hd">Bonus themes</div>
+      <button type="button" data-act="theme" data-arg="grove"><span class="ic"></span>Theme: Moonlit Grove</button>
+      <button type="button" data-act="theme" data-arg="dragonfire"><span class="ic"></span>Theme: Dragonfire</button>
+      <button type="button" data-act="theme" data-arg="frost"><span class="ic"></span>Theme: Frost Keep</button>
+      <button type="button" data-act="unlock"><span class="ic">🔑</span>How to unlock bonus themes…</button>
     </div></div>
     <div class="menu"><button type="button" class="top"><u>H</u>elp</button><div class="drop">
       <button type="button" data-act="href" data-arg="https://tavernworks.dev/sudoku/"><span class="ic">?</span>Setup guide</button>
@@ -195,6 +205,10 @@
             </select>
           </label>
         </div>
+        <div class="solo-pick">
+          <label>Look <select id="solo-theme"></select></label>
+        </div>
+        <p class="small unlock-note">Bonus themes and the downloads: <a class="unlock-link" href="https://sudoku.tavernworks.dev/" target="_blank" rel="noopener">how to unlock</a></p>
         <div class="pad-tools">
           <button type="button" id="solo-new">New puzzle</button>
           <button type="button" id="solo-pause" class="ghost">Pause</button>
