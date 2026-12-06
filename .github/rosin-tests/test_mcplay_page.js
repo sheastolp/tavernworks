@@ -125,7 +125,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await wait(6000);
     const lines = [...asks, ...asks2].filter((b) => isCommentary(b) && /joined the world/.test(lastUser(b)));
     ok(lines.length === 1, "only one device says that line", lines.length);
-    ok(/excited|Fresh world/.test(await (lines[0] === asks.find(isCommentary) ? p : l).evaluate(() => document.body.innerText)), "the line shows on the device that said it");
+    const said = (pg) => pg.evaluate(() => window.RosinBrain._hooks.history().some((m) => m.role === "assistant" && /Fresh world/.test(String(m.content || ""))));
+    ok((await said(asks.includes(lines[0]) ? p : l)) && !(await said(asks.includes(lines[0]) ? l : p)), "the line is in the chat of the device that said it, and only there");
     const c = lines[0] ? lastUser(lines[0]) : "";
     ok(/RosinPlays/.test(c) && /health \d+\/20/.test(c) && /minecraft_play/.test(c), "the cue gives Rosin its name in the game, how it's doing and its tool", c.slice(0, 600));
     ok((lines[0]?.tools || []).some((t) => t.function?.name === "minecraft_play"), "minecraft_play goes with the request", JSON.stringify((lines[0]?.tools || []).map((t) => t.function?.name)));
