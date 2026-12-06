@@ -2043,6 +2043,15 @@
     device: () => deviceNow(),
     videoSpec: null, tap: null,
     extraTools, extraPrompt, extraContext, instant, instantTest, turnBits, answerGuards, noTools: () => noTools, history: () => history,
+    // How Sheamus's own questions start right now (system prompt, chat, tools, context size): a side job that starts the
+    // same way (a lore write-up, rosin-lore.js) costs the laptop only its own new part, since it already read the rest.
+    // from: the time of the oldest message in that chat.
+    start: () => {
+      const messages = [{ role: "system", content: systemPrompt(S.model) }, ...contextHistory()];
+      const extras = liveExtras().map((t) => t.def);
+      const tools = S.web || extras.length ? [...(S.web ? WEB_TOOLS : []), ...extras] : null;
+      return { messages, tools, from: store.get("ctxFrom", 0), options: { num_ctx: tools ? 8192 : 4096 } };
+    },
     gateHas: (kind) => gateTools.includes(kind),
     copy: copyText,
     // Rosin saying exact words (a YouTube Short's script, rosin-youtube.js): one line at a time, faces and all.

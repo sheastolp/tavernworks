@@ -2,12 +2,13 @@
  *
  * Everything the Orrery Explorer's lore-keeper chat (tavernworks.dev/orrery/#chat) does, in Rosin:
  *   - Answers from the canon. When Sheamus names someone or something in the Orrery (or says lore, canon, Verrowen),
- *     the canon about it rides along with that question. Lore-keeper mode (the Lore panel) sends the whole working
- *     canon every turn: the lore lines, the roster, the items, what's still open, the decided Codex notes and the
- *     GuildScribe hall right now, and Rosin works as his research and story partner, with a topic it follows on its own
- *     or one he pins.
- *   - Write it up: the idea worked out with Rosin, written as the lore-keeper's labeled lines and shown as a form he
- *     can fix. Nothing is filed until he taps Submit for review (the Orrery's review branch, through /orrery-review.js),
+ *     the canon about it rides along with that question. Lore-keeper mode (the Lore panel) puts the working canon (the
+ *     lore lines, the roster, the items, what's still open, the decided Codex notes) in Rosin's system prompt, which
+ *     the laptop keeps read from one question to the next, and sends with each question only what it's about (who's
+ *     named, the lines that match, the GuildScribe hall right now). Rosin works as his research and story partner,
+ *     with a topic it follows on its own or one he pins.
+ *   - Write it up: the idea worked out with Rosin, written as the lore-keeper's labeled lines (asked the way his own
+ *     questions are, so the laptop only reads the ask itself) and shown as it's written, then as a form he can fix. Nothing is filed until he taps Submit for review (the Orrery's review branch, through /orrery-review.js),
  *     or Add to Codex (this device's Verrowen Codex, as a pitch).
  *   - Make it a change: an edit to the canon's documents, checked against the canon by the laptop's model and then by
  *     this page's own checks (the lore-keeper's), shown as a diff. Nothing changes until he taps Apply on review.
@@ -122,17 +123,14 @@
     }).join("\n");
   }
 
-  // GuildScribe's hall right now (its adventurers are Twitch viewers' characters). Read every two minutes at most.
+  // GuildScribe's hall right now (its adventurers are Twitch viewers' characters). Read every two minutes at most, in
+  // the background: a question never waits for it, it takes the last one read.
   let hall = null, hallAt = 0;
-  async function readHall() {
-    if (Date.now() - hallAt < 120000) return hall;
+  function readHall() {
+    if (Date.now() - hallAt < 120000) return;
     hallAt = Date.now();
-    try {
-      const r = await fetch(GUILDSCRIBE + "/api/orrery", { cache: "no-store", signal: H.timeout(6000) });
-      const j = r.ok ? await r.json() : null;
-      if (j && Array.isArray(j.adventurers)) hall = j;
-    } catch {}
-    return hall;
+    fetch(GUILDSCRIBE + "/api/orrery", { cache: "no-store", signal: H.timeout(6000) })
+      .then((r) => r.ok ? r.json() : null).then((j) => { if (j && Array.isArray(j.adventurers)) hall = j; }).catch(() => {});
   }
   function hallText() {
     if (!hall) return "";
@@ -174,7 +172,7 @@
     character: "You're developing characters' stories: what they want, what they fear, the choices that change them. For anyone in the roster, keep to what the canon says about them and build from it. Age, magic, motives and ties are load-bearing: when an idea moves one, say what it does to the rest. A brand-new named character isn't made here: point him to Create a character, which starts one in Wake in Verrowen.",
     world: (label) => `You're developing how ${label.toLowerCase()} works in this world, as story, not just mechanics. Say his idea back plainly, check it against the canon (quote any clash, or say it fits), then think it through: what it costs, where it breaks, who uses it and who it hurts, how it shows up in a scene for ordinary folk, artificers and rulers. Every power has a price and a limit. Keep magic weak and everyday unless he decides otherwise.`,
   };
-  const KEEPER = "LORE-KEEPER MODE: Sheamus is working on his own medieval fantasy universe, the Grand Orrery (its main world is Verrowen). Be his research partner and story partner. Research first: answer from the canon with its specifics (names, ages, places and numbers as written), quote the line you rely on, and name the exact point where the canon runs out. When the canon doesn't say, say so, never pass a guess off as canon, then help him decide. Cross-check as you go and flag contradictions, stale lines and gaps, and offer the fix. When he develops something, build on it with him: who it touches, what it costs, what scenes it opens; when he's choosing, lay out two or three real directions and say which you'd pick and why. Never contradict the canon; if an idea clashes, quote the line and help find a version that fits. Never praise his ideas, the chat or your own drafts. Never say the Orrery has changed: it changes only when he makes a change (orrery_change, which he applies after checking it) or submits a write-up (orrery_write_up), and both go to the review branch first. Keep your voice and plain words, no emojis; a short paragraph or two unless he wants more.";
+  const KEEPER = "LORE-KEEPER MODE (when Sheamus himself talks with you; Twitch chat and quiet moments get you as usual): Sheamus is working on his own medieval fantasy universe, the Grand Orrery (its main world is Verrowen). Be his research partner and story partner. Research first: answer from the canon with its specifics (names, ages, places and numbers as written), quote the line you rely on, and name the exact point where the canon runs out. When the canon doesn't say, say so, never pass a guess off as canon, then help him decide. Cross-check as you go and flag contradictions, stale lines and gaps, and offer the fix. When he develops something, build on it with him: who it touches, what it costs, what scenes it opens; when he's choosing, lay out two or three real directions and say which you'd pick and why. Never contradict the canon; if an idea clashes, quote the line and help find a version that fits. Never praise his ideas, the chat or your own drafts. Never say the Orrery has changed: it changes only when he makes a change (orrery_change, which he applies after checking it) or submits a write-up (orrery_write_up), and both go to the review branch first. Keep your voice and plain words, no emojis; a short paragraph or two unless he wants more.";
 
   // ---------- canon in answers (one question at a time; never kept in the history) ----------
   const HEAD = "CANON from the Grand Orrery (Sheamus's own fantasy universe, as it stands now). Ground what you say about it in this. When it doesn't say, say so, and don't present a guess as canon.";
@@ -187,9 +185,25 @@
     }
     return out.trim();
   }
-  async function canonFor(text, { wide, budget } = {}) {
+  // Lore-keeper mode's working canon hardly changes from one question to the next, so it rides at the end of Rosin's
+  // system prompt, which the laptop keeps read between questions (and the same every time, as long as the canon and
+  // the Codex are). Only what a question is about goes with the question (canonFor).
+  function keeperStart() {
+    if (!loreOn() || !isSheamus() || !ready()) return "";
+    const small = H.noTools();
+    const body = pack([
+      ["LORE", loreLines(), small ? 1200 : 2400],
+      ["ROSTER (named people already in the canon)", roster(), small ? 700 : 1400],
+      ["STILL OPEN IN THE CANON", stillOpen(), small ? 200 : 400],
+      ["ITEMS (decided ones)", items(), small ? 300 : 600],
+      ["NOTES (Sheamus's own Codex, as true as the LORE)", codex(), small ? 300 : 700],
+    ], small ? 2600 : 5600);
+    return body ? `${KEEPER}\n\n${HEAD}\n\n${body}` : "";
+  }
+  async function canonFor(text, { wide, budget, full, bare } = {}) {
     if (!ready()) return "";
     const lore = wide ?? loreOn();
+    const inStart = lore && !full && !!keeperStart();   // the working canon is already in the system prompt
     const recent = lore ? H.recent(6).filter((m) => m.role === "user").map((m) => m.text).join("\n") + "\n" + text : text;
     const who = named(recent, lore).slice(0, lore ? 3 : 2);
     if (!lore && !who.length && !LORE_CUE.test(text)) return "";
@@ -198,34 +212,55 @@
     const rel = relevant(recent, lore ? 4 : 2, seen);
     if (rel.length) parts.push(["WHAT THE CANON SAYS ON THIS", rel.map(noteText).join("\n\n"), lore ? 1500 : 1100]);
     if (lore) {
-      await readHall();
+      readHall();
       const t = topicOf(recent);
-      parts.push(["LORE", loreLines(), 1800], ["ROSTER (named people already in the canon)", roster(), 1100]);
+      if (!inStart) parts.push(["LORE", loreLines(), 1800], ["ROSTER (named people already in the canon)", roster(), 1100]);
       const live = hallText(); if (live) parts.push(["GUILDSCRIBE RIGHT NOW (live from the guild hall)", live, 500]);
-      if (!["general", "character"].includes(t)) parts.push(["STILL OPEN IN THE CANON", stillOpen(), 400]);
-      parts.push(["ITEMS (decided ones)", items(), 600]);
-      const cx = codex(); if (cx) parts.push(["NOTES (Sheamus's own Codex, as true as the LORE)", cx, 600]);
+      if (!inStart) {
+        if (!["general", "character"].includes(t)) parts.push(["STILL OPEN IN THE CANON", stillOpen(), 400]);
+        parts.push(["ITEMS (decided ones)", items(), 600]);
+        const cx = codex(); if (cx) parts.push(["NOTES (Sheamus's own Codex, as true as the LORE)", cx, 600]);
+      }
     } else if (!who.length) parts.push(["LORE (the lines that share its words)", relevant(text, 6).filter((x) => x.type === "lore").map(noteText).join("\n"), 900]);
-    // Rosin's own start and the chat take the rest of the laptop's 8k context (4k without tools).
-    const room = budget || (H.noTools() ? (lore ? 3200 : 1800) : (lore ? 8200 : 2600));
+    // Rosin's own start and the chat take the rest of the laptop's 8k context (4k without tools). Everything here is
+    // read fresh with every question, so in lore-keeper mode it's only what this question is about.
+    const room = budget || (H.noTools() ? (lore ? (inStart ? 1400 : 3200) : 1800) : (lore ? (inStart ? 2600 : 8200) : 2600));
     const body = pack(parts, room);
-    if (!body) return "";
-    const guide = lore ? `${KEEPER}\nTopic now: ${topicLabel(topicOf(recent))}. ${(() => { const t = topicOf(recent); return t === "general" || t === "character" ? FOCUS[t] : FOCUS.world(topicLabel(t)); })()}\n\n` : "";
-    return `${guide}${HEAD}\n\n${body}`;
+    if (!body && !inStart) return "";
+    const guide = bare ? "" : lore ? `${inStart ? "" : KEEPER + "\n"}Topic now: ${topicLabel(topicOf(recent))}. ${(() => { const t = topicOf(recent); return t === "general" || t === "character" ? FOCUS[t] : FOCUS.world(topicLabel(t)); })()}\n\n` : "";
+    return inStart ? (guide + (body ? `CANON on what's being said now (the rest of the canon is in your instructions):\n\n${body}` : "")).trim() : `${guide}${HEAD}\n\n${body}`;
   }
   H.extraContext.push(async (text) => (canonOn() || loreOn()) ? canonFor(text) : "");
 
   // ---------- the laptop's model, for one job (a write-up, a change check) ----------
-  async function oneShot(messages, { temperature = 0.4, max = 900, signal } = {}) {
+  // Streams the answer (onText gets all of it so far) and returns it with any tool calls.
+  const unthink = (t) => t.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/^[\s\S]*<\/think>/, "").replace(/<think>[\s\S]*$/, "");
+  async function streamJob(body, { onText, signal } = {}) {
     if (!B.settings.model) throw new Error("Rosin has no model picked yet (Settings, You and laptop)");
-    const body = { model: B.settings.model, stream: true, think: false, cache_prompt: false, messages, options: { num_ctx: 8192, temperature, num_predict: max } };
-    let text = "";
+    let text = ""; const calls = [];
     await window.GateKey.stream(H.GATE, body, { signal: signal || H.timeout(240000), onLine: (line) => {
       let c; try { c = JSON.parse(line); } catch { return; }
       if (c.error) throw new Error(String(c.error.message || c.error));
-      if (c.message?.content) text += c.message.content;
+      if (c.message?.content) { text += c.message.content; try { onText?.(unthink(text)); } catch {} }
+      if (Array.isArray(c.message?.tool_calls)) calls.push(...c.message.tool_calls);
     } });
-    return text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/^[\s\S]*<\/think>/, "").trim();
+    return { text: unthink(text).trim(), calls };
+  }
+  // The laptop's context size as Rosin's own questions use it (Ollama reloads the model when it changes).
+  const ctxSize = () => H.noTools() ? 4096 : 8192;
+  async function oneShot(messages, { temperature = 0.4, max = 900, signal, onText } = {}) {
+    const body = { model: B.settings.model, stream: true, think: false, cache_prompt: true, messages, options: { num_ctx: ctxSize(), temperature, num_predict: max } };
+    return (await streamJob(body, { onText, signal })).text;
+  }
+  // A job asked the way Sheamus's own questions are (rosin-web.js's start: the same system prompt, chat and tools), so the
+  // laptop, which has already read all that, only reads the job itself. Comes back null when the model answered
+  // with a tool call instead of the job.
+  async function sideJob(job, { temperature = 0.4, signal, onText } = {}) {
+    const st = H.start();
+    const body = { model: B.settings.model, stream: true, cache_prompt: true, messages: [...st.messages, { role: "user", content: job }], options: { ...st.options, temperature } };
+    if (st.tools) body.tools = st.tools;
+    const r = await streamJob(body, { onText, signal });
+    return r.text || !r.calls.length ? r.text.replace(/^\s*\[[a-z][a-z -]{1,20}\]\s*/i, "") : null;
   }
 
   // ---------- this lore conversation: what Rosin and Sheamus said since he started it ----------
@@ -239,7 +274,7 @@
       if ((m.at || 0) < since() || m.idle || !String(m.content || "").trim()) return false;
       if (m.role === "user") return (his = !!m.mine);
       return m.role === "assistant" && his;
-    }).map((m) => ({ role: m.role, content: tidy(m.content), who: m.role === "user" ? (m.who && m.who !== "You" ? m.who : "Sheamus") : "Rosin" }));
+    }).map((m) => ({ role: m.role, content: tidy(m.content), at: m.at || 0, who: m.role === "user" ? (m.who && m.who !== "You" ? m.who : "Sheamus") : "Rosin" }));
     const out = []; let used = 0;
     for (let i = all.length - 1; i >= 0; i--) { const n = all[i].content.length; if (used + n > maxChars && out.length) break; out.unshift(all[i]); used += n; }
     return out;
@@ -298,7 +333,8 @@
     if (p.tail && p.tail.body) s += (s ? "\n\n" : "") + p.tail.head + "\n" + p.tail.body;
     return s.trim();
   }
-  let writing = null;   // { text, kind, topic, problem, conv, sent }
+  let writing = null;   // { text, kind, topic, problem, conv, sent, live }
+  let writeStop = null;
   async function writeUp() {
     if (!isSheamus()) throw new Error("only Sheamus can write things up for the Orrery");
     if (!ready()) throw new Error("the Orrery's canon hasn't loaded yet");
@@ -307,15 +343,45 @@
     const kind = writeKind(conv), topic = topicOf(said(conv));
     const ask = (kind === "review" ? WRITE_REVIEW : kind === "create" ? WRITE_CREATE : kind === "world" ? WRITE_WORLD.replace("Name, Kind,", `Name, Kind (${topicLabel(topic)}),`) : WRITE_CHAT)
       + `\nWrite only the write-up itself, in exactly those labeled lines. No praise of any kind, no emojis, no markdown headings. If something is weak or undecided, say so in its line and mark it (suggested). End with one more labeled line, "Why:", giving in one or two plain sentences the real reason this belongs in the canon.`;
-    const canon = await canonFor(said(conv), { wide: true, budget: 5000 });
-    const messages = [
-      { role: "system", content: `You are Rosin, the Grand Orrery's lore-keeper, writing up what Sheamus worked out with you about his medieval fantasy universe. Never contradict the canon.\n\n${canon}` },
+    // In lore-keeper mode it's asked like his own questions, after the chat the laptop has already read (with the
+    // working canon in the system prompt): only the ask, the canon on what was said and any of this lore chat that
+    // has scrolled out of Rosin's window are new. Otherwise (or if the model reaches for a tool) it's asked on its own.
+    const shared = !!(keeperStart() && H.start);
+    let job = null, messages = null;
+    if (shared) {
+      const from = H.start().from || 0, older = conv.filter((m) => m.at < from);
+      const note = await canonFor(said(conv), { wide: true, budget: 2400, bare: true });
+      const first = conv.find((m) => m.role === "user");
+      job = `${note ? note + "\n\n" : ""}${older.length ? `EARLIER IN THIS LORE CHAT (before the messages above):\n${transcript(older)}\n\n` : ""}This lore chat started with his message "${cap(first.content.replace(/\s+/g, " "), 160)}": only what was said from there on counts, and Twitch chat's lines never do. This one isn't a chat reply and isn't spoken: no face tag, and don't call any tool. Sheamus says "write it up." ${ask}`;
+    }
+    const alone = async () => messages || (messages = [
+      { role: "system", content: `You are Rosin, the Grand Orrery's lore-keeper, writing up what Sheamus worked out with you about his medieval fantasy universe. Never contradict the canon.\n\n${await canonFor(said(conv), { wide: true, budget: 5000, full: true })}` },
       { role: "user", content: `THE CONVERSATION:\n${transcript(conv)}\n\nSheamus says "write it up." ${ask}` },
-    ];
+    ]);
+    writeStop?.abort(); const stop = writeStop = new AbortController();
+    const signal = AbortSignal.any ? AbortSignal.any([stop.signal, H.timeout(240000)]) : stop.signal;
+    writing = { text: "", kind, topic, problem: "", conv, sent: 0, live: true };
+    showWrite();
     R.status("Writing it up…");
-    let text = clean(await oneShot(messages, { temperature: 0.4, max: 1100 }));
-    let problem = writeupProblem(text, kind);
-    if (problem) { text = clean(await oneShot(messages, { temperature: 0.2, max: 1100 })); problem = writeupProblem(text, kind); }
+    const onText = (t) => { if (writing?.live && writeStop === stop) { writing.text = clean(t); liveText(); } };
+    const once = async (temperature, own) => {
+      let t = shared && job && !own ? await sideJob(job, { temperature, signal, onText }) : null;
+      if (t === null) t = await oneShot(await alone(), { temperature, max: 1100, signal, onText });
+      return clean(t).trim();
+    };
+    let text = "", problem = "";
+    try {
+      text = await once(0.4); problem = writeupProblem(text, kind);
+      // Only a write-up with nothing usable in it is asked for again, on its own this time (Rosin's chatty start
+      // can pull it toward a short reply).
+      if (problem && (!text || /labeled lines/.test(problem))) { text = await once(0.2, true); problem = writeupProblem(text, kind); }
+    } catch (e) {
+      if (writeStop !== stop) return writing;
+      const stopped = e.name === "AbortError" && stop.signal.aborted;
+      text = writing.text.trim();
+      if (!stopped || !text) { writing = null; closeCard(); R.status(""); throw stopped ? new Error("stopped") : e; }
+      problem = writeupProblem(text, kind);
+    } finally { if (writeStop === stop) writeStop = null; }
     writing = { text, kind, topic, problem, conv, sent: 0 };
     showWrite();
     R.status(problem ? "The write-up didn't come out right: " + problem + "." : "The write-up is ready to check.", !!problem);
@@ -358,7 +424,8 @@
 
   // ---------- make it a change (the lore-keeper's checked edits, applied on the review branch) ----------
   const CHANGE_FILES = ["roster.md", "universe.md", "working-notes.md", "resources.md", "bestiary.md"];
-  const CHANGE_BUDGET = 9000, CHANGE_LORE = 12;
+  // What a change check sends is all new to the laptop each time, so it's kept to what the change touches.
+  const CHANGE_BUDGET = 6500, CHANGE_LORE = 6, CHANGE_LORE_MAX = 3200;
   const CHANGE_KEEPER = "You are the Orrery's lore-keeper, checking an edit to the Grand Orrery, a medieval fantasy universe. LORE and SOURCE are canon. Setting rules: as LORE states them.";
   const CHANGE_TASK = `TASK: the author wants to CHANGE the canon. REQUEST is what they asked for. SOURCE is the exact current text of the parts of the documents it touches; each part starts with "### FILE: <file>". Check the change against the LORE and the rest of SOURCE, then reply with ONE JSON object and nothing else:
 {"verdict":"fits"|"clashes"|"unclear","why":"one or two plain sentences","clash":"the exact canon words it clashes with, or \\"\\"","edits":[{"file":"<file>","old":"text copied exactly from SOURCE, a whole line where you can, at least 8 characters","new":"the same text with the change made"}],"adds":[{"file":"<file>","heading":"a heading line copied exactly from SOURCE","text":"one new fact, one line"}]}
@@ -436,8 +503,16 @@ Rules: copy "old" character for character from SOURCE. Change only what the requ
       picked.push({ file: x.file, head: x.head, body }); used += body.length;
     }
     const lore = loreLines().split("\n").map((l) => [l, subj.reduce((a, it) => a + 5 * hitsOf(it, l), 0) + words.filter((w) => l.toLowerCase().includes(w)).length])
-      .filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, CHANGE_LORE).map(([l]) => l);
-    return { picked, lore, named: subj };
+      .filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, CHANGE_LORE).map(([l]) => loreBits(l, subj, words));
+    let room = CHANGE_LORE_MAX;
+    return { picked, lore: lore.filter((l) => (room -= l.length) >= 0), named: subj };
+  }
+  // A long lore line (some run to thousands of characters) cut to its first sentence and the ones about the change.
+  function loreBits(line, subj, words) {
+    if (line.length <= 700) return line;
+    const bits = line.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [line];
+    const keep = bits.filter((b, i) => !i || subj.some((it) => hitsOf(it, b)) || words.filter((w) => b.toLowerCase().includes(w)).length >= 2);
+    return cap(keep.map((b) => b.trim()).join(" … "), 1200);
   }
   function parseChange(t) {
     const m = String(t || "").replace(/```(?:json)?/g, "").match(/\{[\s\S]*\}/);
@@ -505,7 +580,9 @@ Rules: copy "old" character for character from SOURCE. Change only what the requ
       const ctx = changeContext(req, files);
       if (!ctx.picked.length) throw new Error("nothing in the documents matches it. Name the person, place or thing as the Orrery spells it");
       const prompt = `${CHANGE_KEEPER}\n\n${CHANGE_TASK}\n\nLORE:\n${ctx.lore.join("\n") || "(no lore line names it)"}\n\nSOURCE:\n${ctx.picked.map((x) => "### FILE: " + x.file + (x.head === "lines" ? " (lines)" : "") + "\n" + x.body).join("\n\n")}\n\nREQUEST: ${req}\n\nReply with the JSON object only.`;
-      const j = parseChange(await oneShot([{ role: "user", content: prompt }], { temperature: 0.25, max: 1400 }));
+      const j = parseChange(await oneShot([{ role: "user", content: prompt }], { temperature: 0.25, max: 1400, onText: (t) => {
+        if (changeLive && change?.state === "checking") changeLive.textContent = `Writing the edits… ${t.split(/\s+/).filter(Boolean).length} words so far.`;
+      } }));
       if (!j) throw new Error("the model's answer wasn't the JSON it was asked for. Try again");
       const chk = checkChange(j, files, ctx);
       if (files.failed?.length) chk.warnings.push(`${files.failed.join(", ")} couldn't be read from the review branch just now, so the change wasn't checked against ${files.failed.length > 1 ? "them" : "it"}.`);
@@ -564,8 +641,21 @@ Rules: copy "old" character for character from SOURCE. Change only what the requ
   function closeCard() { card.hidden = true; card.replaceChildren(); H.fit(); }
   // One thing at a time keeps a phone usable: the card takes the Lore panel's place.
   function showCard() { if (!panel.hidden) openPanel(false); card.hidden = false; H.fit(); card.scrollTop = 0; }
+  // While it's being written, the card shows it as it comes in, with a Stop.
+  let liveBox = null;
+  function liveText() { if (liveBox && writing?.live) { liveBox.textContent = writing.text || "…"; liveBox.scrollTop = liveBox.scrollHeight; } }
   function showWrite() {
     const w = writing; if (!w) return closeCard();
+    if (w.live) {
+      liveBox = el("pre", "lore-live", w.text || "…"); liveBox.setAttribute("aria-live", "off");
+      const btns = el("div", "lore-btns");
+      btns.append(btn("Stop", () => writeStop?.abort()));
+      card.replaceChildren(el("p", "lore-head", w.kind === "review" ? "Summing up the review…" : "Writing it up…"),
+        el("p", "lore-dim", `${topicLabel(w.topic)}. It shows here as it's written, then as a form you can fix.`), liveBox, btns);
+      showCard();
+      return;
+    }
+    liveBox = null;
     const head = el("p", "lore-head", w.kind === "review" ? "The review, summed up" : "The write-up");
     const sub = el("p", "lore-dim", `${topicLabel(w.topic)}. Fix anything here, then submit it. Nothing is filed until you do.`);
     const note = el("p", "lore-note"); note.setAttribute("aria-live", "polite");
@@ -596,13 +686,15 @@ Rules: copy "old" character for character from SOURCE. Change only what the requ
     card.replaceChildren(head, sub, form, note, btns);
     showCard();
   }
+  let changeLive = null;
   function showChange() {
     const c = change; if (!c) return closeCard();
     const head = el("p", "lore-head", "Change: " + cap(c.req, 90));
     const parts = [head];
     const note = el("p", "lore-note"); note.setAttribute("aria-live", "polite");
     const btns = el("div", "lore-btns");
-    if (c.state === "checking") parts.push(el("p", "lore-dim", "Reading what it touches on the review branch and checking it against the canon…"));
+    changeLive = null;
+    if (c.state === "checking") parts.push(el("p", "lore-dim", "Reading what it touches on the review branch and checking it against the canon…"), changeLive = el("p", "lore-dim", ""));
     else if (c.state === "error") { parts.push(el("p", "lore-bad", c.error)); btns.append(btn("Try again", () => runAction(() => makeChange(c.req)))); }
     else {
       parts.push(el("p", c.verdict === "fits" ? "lore-ok" : "lore-bad", (c.verdict === "fits" ? "Fits the canon. " : c.verdict === "clashes" ? "Clashes with the canon. " : "Not clear enough to make. ") + (c.why || "")));
@@ -666,6 +758,11 @@ Rules: copy "old" character for character from SOURCE. Change only what the requ
       run: async () => (await saveChat()) + " Tell him in a few words." },
   );
   H.extraPrompt.push(() => (canonOn() || loreOn()) && !H.noTools() ? "Sheamus writes a medieval fantasy universe, the Grand Orrery (its main world is Verrowen). When a CANON note comes with his words, answer about his world from it, and say plainly when the canon doesn't say. orrery_lookup and orrery_search read the canon; in lore-keeper mode orrery_write_up, orrery_change and orrery_save_chat prepare things for the Orrery's review, and nothing is filed or changed until he taps the button on his screen." : "");
+  // Last of the extra instructions (the other modules add theirs as the page loads), so the big part the laptop keeps
+  // read sits after the ones that change now and then (on air, a game, a race).
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => H.extraPrompt.push(keeperStart), { once: true });
+  else H.extraPrompt.push(keeperStart);
+  if (loreOn()) readHall();
 
   // ---------- the Lore panel (menu: Rosin, Lore) ----------
   const panel = el("div", "tray"); panel.id = "lore"; panel.hidden = true;
@@ -699,6 +796,7 @@ Rules: copy "old" character for character from SOURCE. Change only what the requ
   const [modeRow, modeIn] = H.check("Lore-keeper mode (Rosin works as your research and story partner)");
   modeIn.addEventListener("change", () => {
     store.set("lore.on", modeIn.checked);
+    if (modeIn.checked) readHall();
     if (modeIn.checked && Date.now() - since() > 6 * 3600 * 1000) { store.set("lore.since", Date.now()); store.set("lore.chat", ""); }
     draw();
   });

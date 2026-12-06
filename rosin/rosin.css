@@ -1014,6 +1014,8 @@ body.obs #marbles, html.buddy #marbles, html.buddy #btn-marbles { display: none 
 #lore-card .field span { color: #e8c877; }
 .lore-list { margin: 0; padding-left: 20px; font-size: 14px; overflow-wrap: anywhere; }
 .lore-warn li { color: #ffcf8a; }
+.lore-live { margin: 0; max-height: min(46vh, 360px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font-size: 14px; line-height: 1.45; font-family: inherit; color: #e8dcc4; background: rgba(0, 0, 0, 0.25); border-radius: 8px; padding: 8px 10px; }
 .lore-diff { display: flex; flex-direction: column; gap: 2px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px;
              white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(30vh, 240px); overflow-y: auto; }
 .lore-diff .lore-file { opacity: 0.75; margin-top: 6px; font-family: inherit; }
