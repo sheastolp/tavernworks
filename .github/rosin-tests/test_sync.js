@@ -180,7 +180,7 @@ const fits = (page, id) => page.evaluate((id) => {
   // 4. Microphone picker and "Rosin, …"
   await win.page.evaluate(() => { const m = document.getElementById("more"); document.getElementById("twitch").hidden = true; if (m.hidden) document.querySelector('[aria-controls="more"]').click(); window.RosinBrain.menu?.open("settings"); window.RosinBrain.menu?.tab("listen"); });
   const mic = await win.page.evaluate(async () => { await window.RosinBrain.ear.mics(); const sel = [...document.querySelectorAll("#more .field")].find((f) => /^Microphone/.test(f.textContent))?.querySelector("select"); return sel ? [...sel.options].map((o) => o.textContent) : null; });
-  ok(mic && mic.length >= 2 && /Default/.test(mic[0]), "⋯ → Microphone lists the mics", JSON.stringify(mic));
+  ok(mic && mic.length >= 2 && /Default/.test(mic[0]), "⋯ → Settings → Voice & mic → More options → Microphone lists the mics", JSON.stringify(mic));
   const A = (t) => win.page.evaluate((t) => window.RosinBrain.ear.afterName(t), t);
   ok((await A("Rosin, what's the weather?")) === "what's the weather?", "“Rosin, what's the weather?” is for Rosin");
   ok((await A("Hey Rosen skip this song")) === "skip this song", "Whisper's “Rosen” counts too");

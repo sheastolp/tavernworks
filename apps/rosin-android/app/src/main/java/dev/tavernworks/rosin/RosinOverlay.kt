@@ -32,7 +32,7 @@ import kotlin.math.abs
  * While Rosin is thinking or loading, a small "..." thought bubble shows over its right antenna (the orb's top corner
  * when minimized), as in the main app (ThinkBubble).
  *
- * Minimized (⋯ → Settings → Screen, the notification, or dropping Rosin on the shrink mark beside the ✕ while dragging):
+ * Minimized (⋯ → Settings → General, the notification, or dropping Rosin on the shrink mark beside the ✕ while dragging):
  * Rosin is a small orb with a mic mark, out of the way of a game. Tap the orb to talk (tap again to send, as with
  * 🎙 Talk); Rosin answers out loud as usual and the orb's ring shows it listening, thinking and talking. Its words
  * show in a bubble only while Rosin's voice is off. Hold the orb for full size again; drag it, or drop it on the ✕.

@@ -379,9 +379,9 @@
     "or with !chest in Twitch chat (you or a mod; !chest -1, !chest new). A new stream's count starts by itself when you come back hours later.");
   const keysP = el("p", "w-dim", "On the Rosin Windows app: Ctrl+Alt+C counts a chest, even in the game. Ctrl+Alt+X takes one back, Ctrl+Alt+N starts a new match. " +
     "On the Legion Go 2 you can set a back button to Ctrl+Alt+C in Legion Space.");
-  const obsP = el("p", "w-dim", "For viewers: ⋯ → Pages → Copy chest counter link, then add it in OBS as a browser source. It shows only while Fortnite mode is on.");
+  const obsP = el("p", "w-dim", "For viewers: ⋯ → OBS → Pages → Set up in OBS → Copy chest counter link, then add it in OBS as a browser source. It shows only while Fortnite mode is on.");
   const clipP = el("p", "w-dim", "Clips: Ctrl+Alt+K on the Windows app (even in the game), the Clip button on the chest chip, \"Rosin, clip that\", \"that was a kill\", or a wave of RIPs or \"clip it\" in chat. " +
-    "Live, they're cut from your saved Twitch stream; off stream, from the Rosin Windows app's recording of your PC. They land in ⋯ → Video → Clips.");
+    "Live, they're cut from your saved Twitch stream; off stream, from the Rosin Windows app's recording of your PC. They land in ⋯ → Clips.");
   // Kill clips in this section: what Rosin does with his kills, and Teach, Pause, Forget.
   const killHead = el("p", "w-h", "Fortnite kills");
   const killP = el("p", "w-dim fn-kill-line"); killP.setAttribute("aria-live", "polite");

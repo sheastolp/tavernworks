@@ -13,7 +13,7 @@
  *     counts. It never tries a cell twice in one puzzle.
  * Everything stops when the share ends (the browser's own "Stop sharing" too).
  *
- * The sudoku in OBS: when the sudoku runs as an OBS browser source with the ⋯ → Pages link (#stage=…), the page tells
+ * The sudoku in OBS: when the sudoku runs as an OBS browser source with the ⋯ → OBS → Pages link (#stage=…), the page tells
  * the laptop how the board stands (stage.js), so Rosin plays from that with nothing to share. Only the device that
  * answers Twitch chat plays, so two devices never both type moves. A shared window comes first when there is one.
  */
@@ -193,7 +193,7 @@
   const onSudokuScene = () => /sudoku/i.test(sceneNow() || "");
   function canPlay() {
     if (!S.play) return "Play along is off.";
-    if (!W.stream && !O.live) return "Open the sudoku in OBS with the ⋯ → Pages link, or share a game window.";
+    if (!W.stream && !O.live) return "Open the sudoku in OBS with the ⋯ → OBS → Pages link, or share a game window.";
     if (!W.stream && O.old) return "Refresh the sudoku's browser source in OBS once, so it can tell Rosin the board.";
     if (!tw().on) return "Turn on Twitch chat under ⋯ → Stream → Twitch first.";
     if (!poster().linked) return "Link Rosin's own chat account under ⋯ → Stream → Twitch first.";
@@ -405,7 +405,7 @@
     const g = B.stage?.state?.() || {};
     if (W.stream) return "";
     if (g.gate === false) return "The sudoku in OBS: the laptop's gate needs its update first (tavernworks.dev/local-ai/#stage).";
-    if (!O.live) return "The sudoku in OBS isn't connected yet. Copy the ending from ⋯ → Pages and add it to the end of the sudoku's URL in OBS. Nothing to share then.";
+    if (!O.live) return "The sudoku in OBS isn't connected yet. Copy the ending from ⋯ → OBS → Pages and add it to the end of the sudoku's URL in OBS. Nothing to share then.";
     if (O.old) return "The sudoku is open in OBS but can't tell Rosin the board yet. In OBS, right-click the sudoku source and pick Refresh.";
     if (!O.board) return "The sudoku is open in OBS. Waiting for its board…";
     return `Sudoku in OBS${O.paused ? " (paused)" : ""}: Rosin sees the board, ${O.board.filter(Boolean).length} of 81 filled, ${RD.sureMoves(O.board, [], O.variant).length} it's sure of. Nothing to share.`;

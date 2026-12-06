@@ -2,7 +2,7 @@
 // Twitch chat and a fake model:
 //  - no game chip until the Windows app names a game; then "Dying Light" shows, and the laptop has it
 //  - the chip's Clip button and the Windows app's Ctrl+Alt+K each make a clip on the laptop, labelled Dying Light
-//  - the chip opens ⋯ → Video → Clips, which says what he's playing and what Rosin clips
+//  - the chip opens ⋯ → Clips, which says what he's playing and what Rosin clips
 //  - Open clips folder: the Android app opens Movies/Rosin, the Windows app opens Videos\Rosin Clips, a browser says
 //    where its Downloads are; the Windows app's word that a save landed shows
 //  - three viewers saying RIP makes a clip labelled Dying Light; two don't; two viewers saying "clip it" makes one

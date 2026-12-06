@@ -36,7 +36,7 @@ ipcRenderer.on("rosin-game", (_e, g) => {
 ipcRenderer.on("rosin-clip", (_e, what) => {
   if (what === "minecraft" || what === "game") window.postMessage({ __rosinClip: what }, location.origin);
 });
-// A clip saved from ⋯ → Video → Clips landed in Videos\Rosin Clips (main.js), for rosin-clips.js to say so.
+// A clip saved from ⋯ → Clips landed in Videos\Rosin Clips (main.js), for rosin-clips.js to say so.
 ipcRenderer.on("rosin-clip-saved", (_e, d) => {
   window.postMessage({ __rosinClipSaved: true, ok: !!d?.ok, file: String(d?.file || ""), dir: String(d?.dir || "") }, location.origin);
 });
@@ -44,12 +44,12 @@ ipcRenderer.on("rosin-chest", (_e, what) => {
   if (["add", "undo", "match"].includes(what)) window.postMessage({ __rosinChest: what }, location.origin);
 });
 
-// ⋯ → Settings → Screen → Minimize Rosin (rosin-web.js): just-Rosin as a small orb that still listens and talks.
+// ⋯ → Settings → General → Minimize Rosin (rosin-web.js): just-Rosin as a small orb that still listens and talks.
 // The page reads it with RosinDesk.minimized() and hears "rosin-mini" when it changes (tray, Ctrl+Alt+M, the orb).
 let mini = false;
 const miniChanged = () => webFrame.executeJavaScript(`window.dispatchEvent(new Event("rosin-mini"))`).catch(() => {});
 contextBridge.exposeInMainWorld("RosinDesk", {
-  // ⋯ → Video → Clips → Open clips folder: Videos\Rosin Clips in File Explorer. Answers { ok, msg }.
+  // ⋯ → Clips → Open clips folder: Videos\Rosin Clips in File Explorer. Answers { ok, msg }.
   openClips: () => ipcRenderer.invoke("rosin-open-clips"),
   clipsDir: () => ipcRenderer.invoke("rosin-clips-dir"),
   minimized: () => mini,

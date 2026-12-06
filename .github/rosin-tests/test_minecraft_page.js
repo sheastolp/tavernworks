@@ -2,7 +2,7 @@
 // own on 127.0.0.1:18973, with a fake Twitch chat and a fake model:
 //  - no Minecraft chip until the Windows app says Bedrock (or Java) is running; then "Minecraft Bedrock" shows
 //  - the chip's Clip button and the Windows app's Ctrl+Alt+K each make a clip on the laptop, labelled Bedrock
-//  - the chip opens ⋯ → Video → Clips, which says Minecraft is on and what Rosin clips; its settings switch Minecraft
+//  - the chip opens ⋯ → Clips, which says Minecraft is on and what Rosin clips; its settings switch Minecraft
 //    moments and Minecraft mode on the laptop
 //  - three viewers saying F, RIP or o7 makes a clip; two don't; a bot doesn't count
 //  - the death screen in the shared window (drawn frames handed to Watch) makes a clip; plain play doesn't

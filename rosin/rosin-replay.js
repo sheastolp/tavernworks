@@ -4,10 +4,10 @@
  * (apps/rosin-desktop/replay.js) keeps a short rolling recording of the screen and the PC's sound while a game runs.
  * This page is the go-between, only in the Windows app:
  *   - every 10 seconds it tells the laptop how the PC's recording is doing, and the laptop answers whether to record
- *     (not while he's live, and not with "Record my games when I'm not live" off in ⋯ → Video → Clips → Settings)
+ *     (not while he's live, and not with "Record my games when I'm not live" off in ⋯ → Clips → Settings)
  *   - when a moment is clipped off stream (a kill, a death, Ctrl+Alt+K, "Rosin, clip that"), the laptop waits for the
  *     rest of the moment and then asks for it here: this page sends just those few pieces of the recording, and the
- *     laptop joins and cuts them like any clip, into ⋯ → Video → Clips
+ *     laptop joins and cuts them like any clip, into ⋯ → Clips
  *   - if the PC wasn't recording then, it says so and the clip shows why
  * Nothing else of the recording ever leaves the PC. Times go by the laptop's clock (the PC's may differ).
  */

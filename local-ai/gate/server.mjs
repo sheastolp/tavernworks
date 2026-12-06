@@ -2182,7 +2182,7 @@ setInterval(() => { if (remote.desk && !deskLive()) { remote.desk = null; bump()
 // It waits here for Rosin's commands (POST /api/stage/pull, a long poll that also says the page is open and what it
 // shows), and Rosin, on any of his devices, sends them (POST /api/stage/do). No OBS WebSocket: the pages listen for
 // themselves. OBS holds a "stage pass", not the laptop key: the pass only lets a page hear its commands and say how it's
-// doing, nothing else. Rosin's ⋯ → Pages shows it masked, to copy into the OBS links, and can make a new one.
+// doing, nothing else. Rosin's ⋯ → OBS → Pages shows it masked, to copy into the OBS links, and can make a new one.
 //
 //   POST /api/stage/pull { page, since, first, wait, status }   (stage pass or key) commands for that page, at once or as they come
 //   GET  /api/stage                                       (key) which pages are open in OBS, and what they show
@@ -4847,7 +4847,7 @@ function clipGameLater(it) {
 }
 
 // Is the stream on right now? Asked at most once a minute (false: Twitch says offline; null: couldn't tell).
-const CLIP_OFFLINE = "You're not live on Twitch right now, so there's nothing for Rosin to clip. Off stream, Rosin clips from the Rosin Windows app's own recording while a game runs there (1.4.0 or newer, with Record my games off stream on in ⋯ → Video → Clips → Settings).";
+const CLIP_OFFLINE = "You're not live on Twitch right now, so there's nothing for Rosin to clip. Off stream, Rosin clips from the Rosin Windows app's own recording while a game runs there (1.4.0 or newer, with Record my games off stream on in ⋯ → Clips → Settings).";
 async function clipLive() {
   if (ac.live && Date.now() - ac.live.at < 60000) return ac.live.on;
   let on = null;
@@ -5701,7 +5701,7 @@ const server = http.createServer(async (req, res) => {
       if (!allowed("stage:" + clientIp(req), STAGE_PER_IP)) return send(res, 429, { error: "Too many page checks. Wait a few minutes." }, origin);
       if (!stagePassOk(req) && !(KEY_HASH && keyOk(req))) {
         if (req.headers["x-stage-pass"]) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
-        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → Pages.", locked: true }, origin);
+        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → OBS → Pages.", locked: true }, origin);
       }
       return await stagePull(req, res, origin, !!(KEY_HASH && keyOk(req)));
     }
@@ -5710,7 +5710,7 @@ const server = http.createServer(async (req, res) => {
       if (!allowed("chestget:" + clientIp(req), CHEST_GET)) return send(res, 429, { error: "Too many chest checks. Wait a few minutes." }, origin);
       if (!stagePassOk(req) && !(KEY_HASH && keyOk(req))) {
         if (req.headers["x-stage-pass"]) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
-        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → Pages.", locked: true }, origin);
+        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → OBS → Pages.", locked: true }, origin);
       }
       return await chestGet(url, req, res, origin);
     }

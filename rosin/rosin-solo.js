@@ -5,7 +5,7 @@
  *   - when he taps "I'm stepping away" (⋯ → Host, on any of his devices), or says "Rosin, take over". That stays on
  *     until he taps "I'm back" (in ⋯ → Host, or the chip on the main screen) or says "Rosin, I'm back".
  *   - by itself (on by default), on the device that answers Twitch chat, when OBS says his mic is muted (only if Rosin is
- *     connected to OBS under ⋯ → Initiative), or when his mic has heard no voice for a few minutes (3 by default).
+ *     connected to OBS under ⋯ → Mind → Initiative), or when his mic has heard no voice for a few minutes (3 by default).
  *     It hands back by itself once his voice is heard again (or OBS unmutes), or he talks or types to Rosin.
  *     Rosin only measures how loud the mic is for this: nothing is recorded, written down or sent anywhere.
  * While it hosts alone: every message carries a short note that it's on its own (in the turn note, not the system prompt,
@@ -101,7 +101,7 @@
   let tapped = inApp;
   if (!tapped) window.addEventListener("pointerdown", () => { tapped = true; }, { once: true, capture: true });
 
-  // OBS: if Rosin is connected to OBS (⋯ → Initiative → Rosin looks at: OBS), it asks whether the mic is muted there.
+  // OBS: if Rosin is connected to OBS (⋯ → Mind → Initiative → Rosin looks at: OBS), it asks whether the mic is muted there.
   async function checkObs() {
     const ini = B.initiative;
     if (!watching() || !ini?.obsReq || !ini.obs().ok) { det.obsMuted = null; det.obsInputs = null; return; }
@@ -303,7 +303,7 @@
       : !tw().on ? "It takes over by itself once Twitch chat is on (⋯ → Stream → Twitch)."
       : !live() ? "You're not live right now, so Rosin stays with you. It takes over by itself only while you're streaming."
       : !watching() ? "The device that answers Twitch chat watches for you to go quiet."
-      : (det.mic ? "Listening to how loud your mic is (the one picked under ⋯ → Settings → Listening). Nothing is recorded or sent."
+      : (det.mic ? "Listening to how loud your mic is (the one picked under ⋯ → Settings → Voice & mic). Nothing is recorded or sent."
         : det.micErr || (tapped ? "Starting the mic…" : "Tap anywhere on the page so Rosin can open the mic."))
         + (obsOk ? (det.obsMuted === null ? " OBS is connected." : ` OBS says your mic is ${det.obsMuted ? "muted" : "on"}.`)
           : " To also notice when you mute in OBS, connect OBS under Initiative (Rosin looks at: OBS on this PC).");

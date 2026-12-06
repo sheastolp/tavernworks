@@ -1,12 +1,12 @@
 /* rosin-stage.js: Rosin changes Sheamus's own pages in OBS (load after rosin-sync.js).
  *
  * His tavernworks pages that run as OBS browser sources (the sudoku, the link badge, the project card) load /stage.js,
- * which waits on his laptop's gate for commands. This side sends them: ⋯ → Pages has a button for each, Rosin has tools
+ * which waits on his laptop's gate for commands. This side sends them: ⋯ → OBS → Pages has a button for each, Rosin has tools
  * for them (only for Sheamus, never for Twitch viewers), and a few plain words work at once ("new sudoku", "flash the
  * screen", "show the link"). With "Rosin changes them on its own" on, Rosin now and then flashes a page or brings up the
  * link badge or the project card by itself, at most once every few minutes. Nothing goes through OBS's WebSocket.
  *
- * The pages in OBS hold a stage pass, not the laptop key: ⋯ → Pages copies the ending to add to their OBS links.
+ * The pages in OBS hold a stage pass, not the laptop key: ⋯ → OBS → Pages copies the ending to add to their OBS links.
  */
 (() => {
   const B = window.RosinBrain, H = B && B._hooks, R = window.Rosin;
@@ -117,7 +117,7 @@
         { page: str("Which page", { enum: ["sudoku", "link", "project", "chests", "all"] }), action: str("What to do", { enum: ACTIONS }),
           value: str("For level, variant or project"), seconds: { type: "number", description: "For flash, show or hide: how long" } }, ["page", "action"]),
       run: (a) => control(a, "Sheamus") },
-    // Rosin's own say over the pages (⋯ → Pages: "Rosin changes them on its own"): small, harmless things only.
+    // Rosin's own say over the pages (⋯ → OBS → Pages: "Rosin changes them on its own"): small, harmless things only.
     { on: () => toolsOn() && ownOn() && anyLive(), idleOk: true,
       def: fn("stage_my_call", "Your own call on Sheamus's stream pages, without being asked: flash a page to draw the viewers' eyes to it, or bring up the link badge or the project card for a little while. Now and then, not often.",
         { action: str("What to do", { enum: ["flash", "show_link", "show_project"] }), page: str("For flash: which page", { enum: ["sudoku", "link", "project", "chests"] }), why: str("A few words on why, for the log") }, ["action"]),
@@ -181,7 +181,7 @@
   });
   H.instantTest?.push((text) => !!parse(text));
 
-  // ---------- ⋯ → Pages ----------
+  // ---------- ⋯ → OBS → Pages ----------
   const controls = document.getElementById("controls");
   const panel = el("div", "tray"); panel.id = "obs-pages"; panel.hidden = true; panel.setAttribute("aria-label", "Your pages in OBS");
   controls.insertBefore(panel, document.getElementById("say"));

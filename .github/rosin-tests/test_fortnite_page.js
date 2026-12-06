@@ -149,6 +149,7 @@ const status = (p) => p.evaluate(() => document.getElementById("status")?.textCo
       // ⋯ → Watch.
       await p.locator(".fn-chip .fn-count").click();
       ok(await until(() => p.evaluate(() => !document.getElementById("watch").hidden && !!document.getElementById("fn-sec")?.offsetParent)), `${s.name}: the chip opens the chests in Watch`);
+      await p.evaluate(() => { const d = document.getElementById("fold-fortnite"); if (d) d.open = true; });   // Chest counting options and tips
       const t = await p.evaluate(() => document.getElementById("fn-sec").innerText);
       ok(/Fortnite mode on: Fortnite is running/.test(t) && /this match/.test(t) && /this stream/.test(t) && /best match/.test(t) && /Ctrl\+Alt\+C/.test(t) && /!chest/.test(t) && /Copy chest counter link/.test(t), `${s.name}: Watch shows the counts, how to count and the OBS page`, t);
       const f = await fits(p);
@@ -234,11 +235,11 @@ const status = (p) => p.evaluate(() => document.getElementById("status")?.textCo
       first = false;
     }
 
-    // ⋯ → Pages has the chest counter link.
+    // ⋯ → OBS → Pages has the chest counter link.
     {
       const { ctx, page: p } = await device(browser, sizes[0]);
       await p.evaluate(() => { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-stage")?.click(); });
-      ok(await until(() => p.evaluate(() => [...document.querySelectorAll("#obs-pages button")].some((b) => b.textContent === "Copy chest counter link"))), "⋯ → Pages: Copy chest counter link");
+      ok(await until(() => p.evaluate(() => [...document.querySelectorAll("#obs-pages button")].some((b) => b.textContent === "Copy chest counter link"))), "⋯ → OBS → Pages: Copy chest counter link");
       await ctx.close();
     }
 

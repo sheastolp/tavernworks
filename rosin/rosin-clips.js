@@ -158,7 +158,7 @@
       const fresh = st.items.filter((x) => x.state === "ready" && !readyIds.has(x.id));
       if (fresh.length) {
         const it = fresh[0], what = it.title ? `“${it.title}”` : it.game ? `your ${it.game} clip` : "your clip";
-        R.status(`Clip ready: ${what}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}. It's in ⋯ → Video → Clips${deskSave ? "; Save puts it in Videos\\Rosin Clips" : ""}.`);
+        R.status(`Clip ready: ${what}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}. It's in ⋯ → Clips${deskSave ? "; Save puts it in Videos\\Rosin Clips" : ""}.`);
       }
     }
     readyIds = ids;

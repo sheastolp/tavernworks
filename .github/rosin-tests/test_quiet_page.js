@@ -130,7 +130,7 @@ const list = (d) => d.page.evaluate(() => window.RosinBrain._hooks.quiet.list())
       first = false;
     }
     // ⋯ → Twitch: the list, Add and Remove, and it fits.
-    await d.page.evaluate(() => { if (document.getElementById("twitch").hidden) { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-twitch").click(); } });
+    await d.page.evaluate(() => { if (document.getElementById("twitch").hidden) { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-twitch").click(); } document.getElementById("fold-twitch-quiet").open = true; });
     await wait(400);
     const shown = await d.page.evaluate(() => document.getElementById("twitch").innerText);
     ok(/Viewers Rosin leaves alone/.test(shown) && /\bzed\b/i.test(shown) && /!rosinignore name/.test(shown), `${s.name}: ⋯ → Twitch shows the list and how to use it`, shown.slice(0, 400));

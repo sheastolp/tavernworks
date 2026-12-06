@@ -2,10 +2,10 @@
  *
  * A page loads this (the sudoku, the link badge, the project card, the Fortnite chest counter). It waits on his laptop's gate for Rosin's commands
  * and does them: flash the page, show or hide it, reload it, and the page's own things (a new sudoku, a hint, another
- * project on the card). Rosin sends them from any of his devices (⋯ → Pages, its tools, or a few plain words).
+ * project on the card). Rosin sends them from any of his devices (⋯ → OBS → Pages, its tools, or a few plain words).
  * No OBS WebSocket: each page listens for itself. Nothing shows on screen but what the command asks for.
  *
- * It only runs with a stage pass, which comes from Rosin's ⋯ → Pages: the OBS link ends in #stage=…, and the page keeps
+ * It only runs with a stage pass, which comes from Rosin's ⋯ → OBS → Pages: the OBS link ends in #stage=…, and the page keeps
  * the pass in this browser (OBS shares it between its browser sources). Without one (anyone else opening the page),
  * this does nothing at all. A laptop key saved in this browser works too.
  *

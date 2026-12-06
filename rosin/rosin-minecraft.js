@@ -6,7 +6,7 @@
  *     too), Java is a javaw.exe whose window says Minecraft. It only reads Windows' list of running programs, the same
  *     list Task Manager shows: nothing of the game is opened, read or changed.
  *   - or OBS is on a scene with "Minecraft" in its name
- * or when Sheamus sets it On in ⋯ → Video → Clips → Settings. The laptop keeps the mode (/api/clips, "Auto clips" in
+ * or when Sheamus sets it On in ⋯ → Clips → Settings. The laptop keeps the mode (/api/clips, "Auto clips" in
  * local-ai/gate/server.mjs), so every device knows, and every clip made while it's on is labelled with the game and
  * gets a Minecraft title and caption.
  *

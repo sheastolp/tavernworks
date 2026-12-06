@@ -1045,7 +1045,7 @@
   const ANDROID = /Android/i.test(navigator.userAgent);
   const sayBox = () => $("say-text");
   const ear = { on: false, mode: "", pressedAt: 0, rec: null, heard: "", error: "", quiet: null, media: null, emptyRuns: 0 };
-  // The microphone picked under ⋯ → Microphone (this device only), e.g. the same mic OBS uses. A mic that's gone
+  // The microphone picked under ⋯ → Settings → Voice & mic → More options → Microphone (this device only), e.g. the same mic OBS uses. A mic that's gone
   // (unplugged) falls back to the default one.
   async function openMic(audio) {
     const id = store.get("mic.device", "");
@@ -1086,7 +1086,7 @@
   }
   async function earBegin() {
     const mode = earMode();
-    if (!mode) { R.status(S.stt === "laptop" ? "This browser can't record for the laptop. Type instead." : "This browser can't turn speech into text. Pick Laptop under ⋯ → Settings → Listening → Speech to text, or type instead."); return; }
+    if (!mode) { R.status(S.stt === "laptop" ? "This browser can't record for the laptop. Type instead." : "This browser can't turn speech into text. Pick Laptop under ⋯ → Settings → Voice & mic → Speech to text, or type instead."); return; }
     stop();
     ear.on = true; ear.mode = mode; ear.heard = ""; ear.error = ""; ear.finishing = false; ear.restarts = 0; ear.lastWord = 0;
     R.micLive(true);
@@ -1131,7 +1131,7 @@
   }
 
   // How long a pause ends your turn. Longer when the last words sound unfinished ("and…", "so um…", a trailing comma),
-  // so thinking mid-sentence doesn't send half a thought. The length is set under ⋯ → Pause before sending.
+  // so thinking mid-sentence doesn't send half a thought. The length is set under ⋯ → Settings → Voice & mic → More options → Pause before sending.
   const PAUSES = { short: 1300, normal: 2000, long: 3000 };
   const UNFINISHED = /(,|\b(and|but|or|so|because|cause|cuz|like|um+|uh+|er+|hmm+|the|a|an|to|of|with|for|if|when|then|my|your|i|i'm|we|which|from|into|than|gonna|wanna|kinda|sorta)\s*)$/i;
   const pauseFor = (text) => (PAUSES[S.pause] || PAUSES.normal) * (text && UNFINISHED.test(text.trim()) ? 1.6 : 1);
@@ -1255,7 +1255,7 @@
   }
   function startCall() {
     if (callMode.on) return;
-    if (!earMode()) { R.status("This browser can't hear you, so a call won't work here. Pick Laptop under ⋯ → Settings → Listening → Speech to text, or type instead."); return; }
+    if (!earMode()) { R.status("This browser can't hear you, so a call won't work here. Pick Laptop under ⋯ → Settings → Voice & mic → Speech to text, or type instead."); return; }
     unlock(); stop(); heardFrom();
     callMode.on = true; callMode.fastFails = 0; callMode.wait = 0;
     document.body.classList.add("in-call"); callPill.hidden = false;
@@ -1296,7 +1296,7 @@
       endCall(why); return;
     }
     callMode.fastFails = Date.now() - callMode.lastListen < 1500 ? callMode.fastFails + 1 : 0;
-    if (callMode.fastFails >= 4) { endCall("The mic keeps stopping straight away, so I hung up. Try 🎙 Talk, or pick Laptop under ⋯ → Settings → Listening → Speech to text."); return; }
+    if (callMode.fastFails >= 4) { endCall("The mic keeps stopping straight away, so I hung up. Try 🎙 Talk, or pick Laptop under ⋯ → Settings → Voice & mic → Speech to text."); return; }
     callMode.wait = Date.now() + (callMode.fastFails ? 800 * callMode.fastFails : 250);
   }
   // Watches the call: listens again once Rosin is done, and runs the talk-over meter while Rosin talks.
@@ -1981,7 +1981,7 @@
   quick.append($("btn-faces"), $("btn-blink"));
   more.prepend(quick);
   const hintEl = document.querySelector("#controls .hint");
-  if (hintEl) hintEl.innerHTML = "<b>🎙 Talk</b> sends one message, <b>📞 Call</b> keeps talking, <b>Chat</b> shows what you've said · Faces, Compass and settings are under <b>⋯</b> · Hold <b>Space</b> to talk";
+  if (hintEl) hintEl.innerHTML = "<b>🎙 Talk</b> sends one message, <b>📞 Call</b> keeps talking, <b>Chat</b> shows what you've said · Host, Music and settings are under <b>⋯</b> · Hold <b>Space</b> to talk";
   logBtn.addEventListener("click", () => {
     const open = log.hidden; log.hidden = !open; logBtn.setAttribute("aria-expanded", String(open));
     if (open) { drawLog(); log.scrollTop = log.scrollHeight; }

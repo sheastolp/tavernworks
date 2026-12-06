@@ -8,6 +8,7 @@
 //    is on his Spotify, for his own lines and for Twitch chat; his "when's the next ad?" gets the whole schedule.
 // Run with the repo root served on 127.0.0.1:8099: node test_ads_page.js
 require("./phones_standalone.js");
+require("./folds_open.js");   // the options it reads start open (they sit in folds in ⋯)
 const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path");

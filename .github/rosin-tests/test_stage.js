@@ -1,6 +1,6 @@
 // Rosin changes Sheamus's own pages in OBS (stage.js + /api/stage on the gate), against the real gate on this machine.
 // An "OBS" browser holds the sudoku, the link badge and the project card with the stage pass in their links; Rosin's
-// page sends them commands from ⋯ → Pages, its tools and quick words, at phone, Legion Go 2, PC and Windows app sizes.
+// page sends them commands from ⋯ → OBS → Pages, its tools and quick words, at phone, Legion Go 2, PC and Windows app sizes.
 // Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_stage.js
 require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
@@ -94,7 +94,7 @@ const fits = (page, id) => page.evaluate((id) => {
   ok(await until(() => sud.evaluate(() => { const s = JSON.parse(localStorage.getItem("numbersonstream.settings") || "{}"); return (s.level === 7 && s.mode === "fixed") || null; })), "level 7 sets the next sudokus");
   ok(!obsSeen.some((p) => p !== "/api/stage/pull"), "OBS pages only ever pull commands", [...new Set(obsSeen)]);
 
-  // 3. Rosin's ⋯ → Pages at every size, and its tools and quick words.
+  // 3. Rosin's ⋯ → OBS → Pages at every size, and its tools and quick words.
   const sizes = [
     { name: "phone", w: 360, h: 740, mob: true, ua: PHONE },
     { name: "phone-landscape", w: 740, h: 360, mob: true, ua: PHONE },
@@ -118,7 +118,7 @@ const fits = (page, id) => page.evaluate((id) => {
     ok(av.n === 1 && av.avatar && av.w === s.w && av.h === s.h && av.bd === "0px" && /rgba\(0, 0, 0, 0\)|transparent/.test(av.bg), `${s.name}: Rosin's avatar fills the screen with no box`, av);
     await pg.evaluate(() => { if (document.getElementById("more").hidden) document.querySelector('[aria-controls="more"]').click(); document.getElementById("btn-stage").click(); });
     await until(() => pg.evaluate(() => document.querySelectorAll('#obs-pages .st-page[data-live="1"]').length === 3 || null), 8000);
-    ok(await pg.evaluate(() => document.querySelectorAll('#obs-pages .st-page[data-live="1"]').length) === 3, `${s.name}: ⋯ → Pages shows the three open pages`);
+    ok(await pg.evaluate(() => document.querySelectorAll('#obs-pages .st-page[data-live="1"]').length) === 3, `${s.name}: ⋯ → OBS → Pages shows the three open pages`);
     await pg.evaluate(() => document.getElementById("obs-pages").scrollIntoView({ block: "start" }));
     await pg.waitForTimeout(300);
     const f = await fits(pg, "obs-pages");
@@ -136,6 +136,7 @@ const fits = (page, id) => page.evaluate((id) => {
       const ex = document.execCommand.bind(document);
       document.execCommand = (c, ...a) => { const r = ex(c, ...a); if (c === "copy") window.__copied.push({ text: document.activeElement?.value, r }); return r; };
     });
+    await pg.evaluate(() => document.querySelectorAll("#obs-pages .menu-fold").forEach((d) => d.open = true));   // Set up in OBS
     await pg.click("#obs-pages .st-primary");
     const cp = await until(() => pg.evaluate(() => window.__copied.length ? { r: window.__copied[0].r, text: window.__copied[0].text, btn: document.querySelector("#obs-pages .st-primary").textContent } : null));
     ok(cp && cp.text === "#stage=" + P && cp.r === true && cp.btn === "Copied", `${s.name}: Copy the ending copies even when the newer clipboard call is refused`, cp && { r: cp.r, btn: cp.btn, right: cp.text === "#stage=" + P });
@@ -176,8 +177,8 @@ const fits = (page, id) => page.evaluate((id) => {
     ok(mcopy === "Copied: paste in chat" && (await pg.evaluate(() => window.__copied.at(-1)?.text)) === "/timeout spambot99 600 selling followers", `${s.name}: Copy command copies when the newer call is refused`, mcopy);
     await pg.evaluate(() => [...document.querySelectorAll("#mod-card button")].find((b) => b.textContent === "Ignore")?.click());
 
-    // ⋯ → Laptop key: the box starts empty, and Save checks a new key with the laptop before keeping it.
-    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); window.RosinBrain.menu?.open("settings"); window.RosinBrain.menu?.tab("you"); m.scrollTop = 0; });
+    // ⋯ → Settings → More options → Laptop key: the box starts empty, and Save checks a new key with the laptop before keeping it.
+    await pg.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.querySelector('[aria-controls="more"]').click(); window.RosinBrain.menu?.open("settings"); window.RosinBrain.menu?.tab("you"); const fd = document.getElementById("fold-settings-you"); if (fd) fd.open = true; m.scrollTop = 0; });
     const keyBox = await pg.evaluate(() => { const i = document.querySelector("#more .field input[type=password]"), b = document.querySelector("#more .key-save");
       b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(), ir = i.getBoundingClientRect();
       return { empty: i.value === "", hint: i.placeholder, btn: b.textContent, h: Math.round(r.height), fits: r.right <= innerWidth + 1 && ir.right <= innerWidth + 1, hscroll: document.documentElement.scrollWidth > innerWidth }; });

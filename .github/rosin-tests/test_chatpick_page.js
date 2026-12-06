@@ -4,6 +4,7 @@
 // are summed up in one line instead of each read out.
 // Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_chatpick_page.js
 require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
+require("./folds_open.js");   // the options it reads start open (they sit in folds in ⋯)
 const { chromium } = require("playwright");
 const SHOTS = process.env.SHOTS;
 const SITE = "http://127.0.0.1:8099", GATE = "http://127.0.0.1:18900", KEY = "testkey1234567890";

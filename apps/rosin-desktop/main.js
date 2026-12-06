@@ -14,7 +14,7 @@
 // PC. This app passes what Rosin is doing (the same messages the stream window copies) to that page from
 // http://127.0.0.1:8796, which only this PC can reach, and only tavernworks.dev pages may read. Nothing else is served.
 //
-// Minimized (tray, right-click Rosin, Ctrl+Alt+M, or ⋯ → Settings → Screen): just-Rosin shrinks to a small orb with a
+// Minimized (tray, right-click Rosin, Ctrl+Alt+M, or ⋯ → Settings → General): just-Rosin shrinks to a small orb with a
 // mic mark, out of the way of a game, in its own spot. Click the orb to talk (click again to send), as does
 // Ctrl+Alt+T, and Rosin answers out loud from the app window as always; the orb's ring shows it listening, thinking
 // and talking, and it stays small. Its words show beside it only while Rosin's voice is off. Right-click the orb, or
@@ -30,7 +30,7 @@
 //   The count shows in a small badge beside Rosin (and the small orb), over the game, while Fortnite mode is on and for
 //   two hours after the last chest.
 //   While any game runs (Dying Light, Minecraft, Fortnite or any other, rosin/rosin-game.js):
-//   Ctrl+Alt+K   clip that (the last half minute or so goes to ⋯ → Video → Clips)
+//   Ctrl+Alt+K   clip that (the last half minute or so goes to ⋯ → Clips)
 //
 // Fortnite: every few seconds the app reads Windows' list of running programs (tasklist, the same list Task Manager
 // shows) and tells the Rosin page whether Fortnite and the Epic Games launcher are running. That's all: it never
@@ -47,12 +47,12 @@
 // recording of the main screen and the PC's sound (the last four minutes or so, in %TEMP%\Rosin Replay), so a kill, a
 // death, Ctrl+Alt+K or "Rosin, clip that" still makes a clip. Only the part a clip needs is sent to the laptop, which
 // cuts it like any other clip. Live, Twitch keeps the stream and the app records nothing. Tray → "Record games for
-// clips (off stream)" turns it off on this PC; ⋯ → Video → Clips → Settings turns it off everywhere.
+// clips (off stream)" turns it off on this PC; ⋯ → Clips → Settings turns it off everywhere.
 //
-// Clips saved in the app (⋯ → Video → Clips → Save) go straight to Videos\Rosin Clips on this PC, and "Open clips
+// Clips saved in the app (⋯ → Clips → Save) go straight to Videos\Rosin Clips on this PC, and "Open clips
 // folder" opens that folder in File Explorer.
 //
-// The laptop key is entered once under ⋯ → Laptop key, the same as in a browser, and stays in this app's
+// The laptop key is entered once under ⋯ → Settings → More options → Laptop key, the same as in a browser, and stays in this app's
 // own storage on this PC.
 
 const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, session, shell, screen, desktopCapturer } = require("electron");
@@ -453,7 +453,7 @@ ipcMain.on("rosin-desktop", (e, what) => {
   else if (what === "menu") buddyMenu();
   else if (what === "ready") greetSoon();
   else if (what === "stream") setStream(true);
-  else if (what === "mini-on") setMini(true, false);    // ⋯ → Settings → Screen: takes effect when the app closes
+  else if (what === "mini-on") setMini(true, false);    // ⋯ → Settings → General: takes effect when the app closes
   else if (what === "mini-off") setMini(false, false);
 });
 ipcMain.handle("rosin-desktop-state", (e) => (win && e.sender === win.webContents ? { onTop: settings.onTop, buddy: settings.buddy, mini: !!settings.mini } : null));
@@ -824,7 +824,7 @@ app.whenReady().then(() => {
     (permission === "media" || permission === "speaker-selection" || permission === "display-capture" || permission === "clipboard-sanitized-write" || LOCAL_NET.has(permission)) && isRosinUrl(origin));
   // ⋯ → Watch → "Share the game window": Rosin's page asks to see one window, and Sheamus picks which in a big,
   // touch-friendly list (picker.html). Nothing is shared until he taps one; only tavernworks.dev can ask.
-  // A clip saved from ⋯ → Video → Clips goes straight to Videos\Rosin Clips (no Save As box); anything else downloads as usual.
+  // A clip saved from ⋯ → Clips goes straight to Videos\Rosin Clips (no Save As box); anything else downloads as usual.
   ses.on("will-download", (_e, item, wc) => {
     const name = item.getFilename();
     if (!CLIP_FILE_RX.test(name) || !isRosinUrl(wc?.getURL?.() || "")) return;

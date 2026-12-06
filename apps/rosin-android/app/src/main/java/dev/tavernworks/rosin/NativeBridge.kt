@@ -201,7 +201,7 @@ class NativeBridge(private val app: android.content.Context, private val web: We
         main.post { RosinService.start(app) }   // refreshes floating Rosin and the notification's button
     }
 
-    /** Whether floating Rosin is minimized to the small orb (the page's switch under ⋯ → Settings → Screen). */
+    /** Whether floating Rosin is minimized to the small orb (the page's switch under ⋯ → Settings → General). */
     @JavascriptInterface
     fun minimized(): Boolean = RosinOverlay.minimized(app)
 
@@ -261,7 +261,7 @@ class NativeBridge(private val app: android.content.Context, private val web: We
         }.start()
     }
 
-    // ⋯ → Video → Clips → Open clips folder: Movies/Rosin (where Save puts clips) in the phone's Files app. Phones differ,
+    // ⋯ → Clips → Open clips folder: Movies/Rosin (where Save puts clips) in the phone's Files app. Phones differ,
     // so it tries the folder itself, then the Files app, then the Gallery's videos; the answer goes back the same way.
     @JavascriptInterface
     fun openClipsFolder(id: Int) {

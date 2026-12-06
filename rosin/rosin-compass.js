@@ -8,7 +8,7 @@
  * - Suggestions: now and then, when you've been around and it's gone quiet, Rosin suggests what to do with the time
  *   (focused work, something creative, a break) from your energy and your next event, in its own voice.
  * - Heads-ups: a short reminder about 10 minutes before a calendar event.
- * Each part has its own switch under ⋯ → Compass. Nothing private is said in OBS or while Rosin answers Twitch chat.
+ * Each part has its own switch under ⋯ → Mind → Compass. Nothing private is said in OBS or while Rosin answers Twitch chat.
  */
 (() => {
   const B = window.RosinBrain, H = B && B._hooks, R = window.Rosin;
@@ -332,7 +332,7 @@
   fetchLink(false); refreshEvents();
   window.addEventListener("rosin-calendar", () => { refreshEvents(); draw(); });
 
-  // ---------- the Compass panel (⋯ → Compass) ----------
+  // ---------- the Compass panel (⋯ → Mind → Compass) ----------
   const panel = document.createElement("div"); panel.id = "compass"; panel.className = "tray"; panel.hidden = true;
   panel.setAttribute("aria-label", "Mood compass");
   document.getElementById("controls").insertBefore(panel, document.getElementById("say"));

@@ -12,7 +12,7 @@
  *     The first sign after a quiet spell (or a few minutes on) is a new race.
  *   - Then, a few seconds later like a viewer, the device that answers Twitch chat types !play once from Rosin's account
  *     (through the laptop's gate, which only lets that exact word through for this). One join per race.
- * Off with "Join Marbles races" in ⋯ → Stream → Races, or "Rosin, stop joining races". Rosin can't steer its marble
+ * Off with "Join Marbles races" in ⋯ → Watch → Races, or "Rosin, stop joining races". Rosin can't steer its marble
  * (no viewer can), and it never types !play in its own answers.
  */
 (() => {
@@ -162,7 +162,7 @@
   });
   H.instantTest?.push((text) => { const t = clean(text); return JOIN_NOW.test(t) || STOP.test(t) || START.test(t); });
 
-  // ---------- ⋯ → Stream → Races ----------
+  // ---------- ⋯ → Watch → Races ----------
   const controls = document.getElementById("controls");
   const panel = el("div", "tray"); panel.id = "marbles"; panel.hidden = true; panel.setAttribute("aria-label", "Marbles races");
   controls.insertBefore(panel, document.getElementById("say"));

@@ -321,7 +321,7 @@
     recorder.start(500);
     clipBtn.textContent = "⏹ Stop clip"; clipBtn.setAttribute("aria-pressed", "true");
     R.status(opts.note || ("Recording a clip of Rosin. Ask it something: it stops after Rosin answers, or tap ⏹."
-      + (r0.voiceNote ? " Only a laptop voice is recorded, so pick one under ⋯ → Settings → Voice for sound." : "")));
+      + (r0.voiceNote ? " Only a laptop voice is recorded, so pick one under ⋯ → Settings → Voice & mic for sound." : "")));
     return true;
   }
   function stopClip() {
