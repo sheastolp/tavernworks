@@ -30,6 +30,10 @@ jobs:
       - name: Discord voice packages
         working-directory: local-ai/gate/discord-voice
         run: npm ci --omit=dev --no-audit --no-fund
+      - name: Rosin's Minecraft player, and a stand-in Minecraft server for it
+        run: |
+          (cd local-ai/gate/minecraft && npm ci --omit=dev --no-audit --no-fund)
+          (cd .github/rosin-tests && npm install --no-audit --no-fund --no-save flying-squid@1.12.0)
       - name: Start the gate and the site
         run: |
           mkdir -p "$RUNNER_TEMP/gstate" "$RUNNER_TEMP/shots"
@@ -246,6 +250,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_think_page.js
+      - name: Rosin plays Minecraft on the laptop
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_mcplay_gate.js
+      - name: Rosin plays Minecraft in the page and the OBS overlay
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_mcplay_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

@@ -405,6 +405,19 @@ sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart local-ai-gate</pr
 <pre>systemctl restart local-ai-gate</pre>
         <p class="note">Then <b>⋯ → Discord → Voice</b> lists your voice channels. Pick one and tap <b>Join voice</b>, or say "Rosin, join voice" in any channel while you're in one. Out loud, "Rosin, stop" cuts it off and "Rosin, leave" sends it off; it also leaves after 2 minutes alone. It hears with the laptop's Whisper server and talks in its laptop voice (<a href="#voices" style="color:var(--gold2)">natural voices</a>), so both need to be set up.</p>
       </li>
+      <li id="minecraft-play">
+        <h4>Optional: Rosin plays Minecraft</h4>
+        <p>Rosin can join a Minecraft <b>Java</b> server as its own player, play by itself and talk about what happens. It plays over the network like anyone else, so nothing on your PC or in your game is touched. It needs a server to join: your own on another PC on the tailnet (Paper with Geyser and Floodgate lets you join from Bedrock on the Legion Go 2), or one where you're allowed to bring a bot. A private server with <code>online-mode=false</code> needs no account for Rosin; any other needs Rosin's own Microsoft account with Minecraft Java, which is yours to make.</p>
+        <p>The laptop needs the player's packages, once, one at a time as root:</p>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/server.mjs -o /opt/local-ai-gate/server.mjs</pre>
+<pre>mkdir -p /opt/local-ai-gate/minecraft</pre>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/package.json -o /opt/local-ai-gate/minecraft/package.json</pre>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/package-lock.json -o /opt/local-ai-gate/minecraft/package-lock.json</pre>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/player.mjs -o /opt/local-ai-gate/minecraft/player.mjs</pre>
+<pre>npm ci --omit=dev --prefix /opt/local-ai-gate/minecraft</pre>
+<pre>systemctl restart local-ai-gate</pre>
+        <p class="note">Then in Rosin, <b>⋯ → Stream → Rosin's Minecraft</b>: add the server's address, tap <b>Save</b> and tick <b>Rosin plays</b>, or say "Rosin, play Minecraft". <b>Copy the Minecraft link</b> gives an OBS Browser Source (1280 x 720) with Rosin's view of its world and its hearts.</p>
+      </li>
       <li>
         <h4>Optional: Claude Code, for me only</h4>
         <p>The Claude Code bridge adds Claude Code to the chat's model list. It runs Claude Code on my Claude account as its own <code>claude-bridge</code> user, in a work folder on the laptop, and only answers requests carrying its token. It can run commands, so it stays on the tailnet and never goes through the gate. Setup in its <a href="https://github.com/sheastolp/tavernworks/tree/main/local-ai/claude-bridge" target="_blank" rel="noopener" style="color:var(--gold2)">README</a>; then paste the token into the chat's <b>⚙ Settings</b> on a device that's on the tailnet:</p>

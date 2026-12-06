@@ -42,6 +42,7 @@
 //   POST /api/youtube/…   Rosin's YouTube list: clips from Twitch, Shorts, comment replies, posts, each waiting for Sheamus's tap (see "YouTube" below)
 //   POST /api/clips/…     Rosin's automatic stream clips, tall and wide, to save or share (see "Auto clips" below)
 //   POST /api/discord/link, /unlink, /settings, /voice   Rosin's own Discord bot, which the gate keeps connected (see "Discord" below)
+//   GET/POST /api/mcplay/…   Rosin playing Minecraft as its own player (see "Rosin plays Minecraft")
 //   POST /api/mind/…      Rosin's notebook: memory, follow-ups, reminders, to-dos and background jobs (see "Rosin's mind")
 //   GET  /api/reply?id=…&from=N   the rest of a reply the browser lost hold of
 //   POST /api/stop?id=…           stop that reply
@@ -55,7 +56,7 @@
 //   node server.mjs google-setup   sign in to Google once and keep the refresh token on the laptop
 //
 // No dependencies, Node 18 or newer (Rosin talking in Discord voice channels needs the few in discord-voice/, and Node
-// 22.12). See README.md for the full setup.
+// 22.12; Rosin playing Minecraft needs the ones in minecraft/). See README.md for the full setup.
 
 import http from "node:http";
 import { createHash, timingSafeEqual, randomUUID, randomBytes } from "node:crypto";
@@ -68,6 +69,7 @@ import { lookup } from "node:dns/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { connect as netConnect } from "node:net";
 
 const PORT = Number(process.env.GATE_PORT || 8793);
 const HOST = process.env.GATE_HOST || "127.0.0.1";
@@ -153,11 +155,13 @@ const GOOGLE_TOOL_NAMES = new Set(["gmail_search", "gmail_read", "email_write", 
 const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_control", "spotify_search", "spotify_status", "spotify_my_call", "spotify_device",
   "stage_pages", "stage_control", "stage_my_call", "obs_scenes", "obs_control",
   "twitch_channel", "twitch_poll", "twitch_prediction", "twitch_raid", "twitch_ad", "twitch_mod",
-  "youtube_overview", "youtube_highlights", "youtube_make_clip", "youtube_short_script", "youtube_draft_replies", "youtube_draft_post"]);
+  "youtube_overview", "youtube_highlights", "youtube_make_clip", "youtube_short_script", "youtube_draft_replies", "youtube_draft_post",
+  "minecraft_play"]);
 // Rosin's YouTube tools (rosin/rosin-youtube.js) run in the page through /api/youtube: they only fill the approval list.
 // Rosin's OBS tools (rosin/rosin-obs.js): scenes and sources through OBS WebSocket, run by the page on the PC with OBS.
 // Rosin's host powers (rosin/rosin-host.js): its Twitch tools, which the laptop carries out with his channel's link.
-const PAGE_TOOLS = ["spotify", "stage", "obs", "twitch", "youtube"];   // told to the pages in /health, so they know these reach the model
+// Rosin's Minecraft tool (rosin/rosin-mc-play.js): what Rosin does next in its own game, through /api/mcplay/do.
+const PAGE_TOOLS = ["spotify", "stage", "obs", "twitch", "youtube", "minecraft"];   // told to the pages in /health, so they know these reach the model
 function pickTools(asked) {
   const names = asked.map((t) => String(t?.function?.name || ""));
   const out = WEB_TOOLS.filter((t) => names.includes(t.function.name));
@@ -1981,7 +1985,7 @@ setTimeout(() => { checkStreamLive().catch(() => {}); setInterval(() => checkStr
 function syncSnapshot() {
   return { rev: sync.rev, persist: persists(), values: sync.values, site: sync.site, twitch: twitchShared(),
     spotify: links.spotify ? { linked: true, clientId: links.spotify.clientId, by: links.spotify.by || "", at: links.spotify.at || 0 } : { linked: false },
-    discord: discordShared(), stage: stageShared(), chests: chestShared(), minecraft: mcShared(), playing: gameShared(), remote: remoteShared() };
+    discord: discordShared(), stage: stageShared(), chests: chestShared(), minecraft: mcShared(), mcplay: mcPlayShared(), playing: gameShared(), remote: remoteShared() };
 }
 const cleanKey = (k) => String(k || "").slice(0, 40);
 function syncValue(v) {
@@ -5678,12 +5682,202 @@ async function mindRoute(kind, b) {
   throw fail(404, "Not here");
 }
 
+// ── Rosin plays Minecraft: its own player on a Minecraft Java server, with its own commentary ──
+// Sheamus, Dec 6: "I want rosin to be able to play minecraft on stream. With its own commentary". The player is a child
+// process (minecraft/player.mjs, installed beside this file with npm ci) that joins the server he names, as its own
+// player, over the network like anyone else. Nothing on his PC or in his game is touched. The gate starts it while
+// "Rosin plays" is on, restarts it if it drops (waiting longer each time), passes on what it reports, and hands it
+// orders from the Rosin page. The Rosin page speaks the commentary (Rosin's own voice, persona and fixes); the gate
+// never speaks for it. The 3D view of Rosin's world is shown to OBS through /mc/view/<stage pass>/ (the player serves
+// it on 127.0.0.1 only), with Rosin's health and what it's doing beside it on overlays/minecraft.html.
+//   GET  /api/mcplay                     settings, what it's doing now and the last things that happened
+//   POST /api/mcplay/settings            { on, host, port, name, auth, version, view, auto, chatty }
+//   POST /api/mcplay/do                  { what, target, text, by }   an order: wood, tools, mine, hunt, fight, explore,
+//                                        follow, come, sleep, stay, stop, auto { on }, chat { text }
+//   POST /api/mcplay/claim               { upto, from }   one device speaks each batch of happenings
+//   GET  /api/mcplay/hud (stage pass)    the little that the OBS overlay shows
+//   /mc/view/<stage pass>/…              the 3D view, passed on to the player (also its websocket)
+const MC_DIR = process.env.GATE_MC_DIR || join(dirname(fileURLToPath(import.meta.url)), "minecraft");
+const MCPLAY_FILE = STATE_DIR && join(STATE_DIR, "mcplay.json");
+const MC_VIEW_PORT = Math.max(1024, Number(process.env.GATE_MC_VIEW_PORT) || 8794);
+const MC_PROFILES = STATE_DIR ? join(STATE_DIR, "minecraft-signin") : join(tmpdir(), "rosin-minecraft-signin");
+const MC_ACTS = new Set(["wood", "tools", "mine", "hunt", "fight", "explore", "follow", "come", "sleep", "stay", "stop", "auto", "chat"]);
+const MC_PER_IP = { n: 600, ms: 10 * 60 * 1000 };
+const MC_DO = { n: 120, ms: 10 * 60 * 1000 };
+const MC_VIEW_PER_IP = { n: 6000, ms: 10 * 60 * 1000 };   // the view loads its textures and keeps a socket open
+const MC_DEFAULTS = { on: false, host: "", port: 25565, name: "Rosin", auth: "offline", version: "", view: "first", auto: true, chatty: "normal" };
+const mcPlay = { cfg: { ...MC_DEFAULTS }, child: null, up: false, state: null, stateAt: 0, events: [], seq: 0, code: null, why: "",
+  tries: 0, timer: null, startedAt: 0, view: false, claim: { upto: 0, by: "", at: 0 }, version: "" };
+try { if (MCPLAY_FILE) Object.assign(mcPlay.cfg, JSON.parse(readFileSync(MCPLAY_FILE, "utf8")) || {}); } catch {}
+const mcInstalled = () => existsSync(join(MC_DIR, "node_modules", "mineflayer")) && existsSync(join(MC_DIR, "player.mjs"));
+function mcPlayShared() {
+  const s = mcPlay.state;
+  return {
+    on: !!mcPlay.cfg.on, up: mcPlay.up, installed: mcInstalled(), why: mcPlay.why, code: mcPlay.code, view: mcPlay.view,
+    server: mcPlay.cfg.host ? `${mcPlay.cfg.host}${Number(mcPlay.cfg.port) !== 25565 ? ":" + mcPlay.cfg.port : ""}` : "",
+    name: mcPlay.cfg.name, auto: !!mcPlay.cfg.auto, chatty: mcPlay.cfg.chatty, version: mcPlay.version,
+    doing: s?.doing || null, health: s?.health ?? null, food: s?.food ?? null,
+    last: mcPlay.seq, events: mcPlay.events.slice(-12), claim: { upto: mcPlay.claim.upto, by: mcPlay.claim.by },
+  };
+}
+const mcSave = () => saveFile(MCPLAY_FILE, mcPlay.cfg);
+function mcEvent(e) {
+  const ev = { ...e, n: ++mcPlay.seq, at: Date.now(), text: String(e.text || "").slice(0, 200) };
+  mcPlay.events.push(ev);
+  if (mcPlay.events.length > 60) mcPlay.events.splice(0, mcPlay.events.length - 60);
+  bump();
+}
+function mcStart() {
+  clearTimeout(mcPlay.timer); mcPlay.timer = null;
+  if (mcPlay.child || !mcPlay.cfg.on) return;
+  if (!mcPlay.cfg.host) { mcPlay.why = "No server yet: add the server's address in ⋯ → Stream → Minecraft."; bump(); return; }
+  if (!mcInstalled()) { mcPlay.why = "The Minecraft player isn't installed on the laptop yet (see the gate's README, \"Rosin plays Minecraft\")."; bump(); return; }
+  try { mkdirSync(MC_PROFILES, { recursive: true, mode: 0o700 }); } catch {}
+  const c = mcPlay.cfg;
+  const env = { PATH: process.env.PATH || "/usr/bin:/bin", HOME: MC_PROFILES, NODE_ENV: "production",
+    MC_PLAYER: JSON.stringify({ host: c.host, port: c.port, name: c.name, auth: c.auth, version: c.version, view: c.view, auto: c.auto,
+      viewPort: MC_VIEW_PORT, viewPrefix: "/mc/view", profiles: MC_PROFILES }) };   // only what it needs: none of the gate's keys or tokens
+  const child = spawn(process.execPath, [join(MC_DIR, "player.mjs")], { cwd: MC_DIR, env, stdio: ["ignore", "inherit", "inherit", "ipc"] });
+  mcPlay.child = child; mcPlay.startedAt = Date.now(); mcPlay.why = "Joining " + c.host + "…"; bump();
+  child.on("message", (m) => {
+    if (!m || typeof m !== "object") return;
+    if (m.t === "up") { mcPlay.up = true; mcPlay.code = null; mcPlay.why = ""; mcPlay.version = String(m.version || ""); bump(); }
+    else if (m.t === "state") { mcPlay.state = m.s; mcPlay.stateAt = Date.now(); if (mcPlay.state?.doing?.what !== mcPlay.lastDoing) { mcPlay.lastDoing = mcPlay.state?.doing?.what; bump(); } }
+    else if (m.t === "event" && m.e) mcEvent(m.e);
+    else if (m.t === "code") { mcPlay.code = { code: String(m.code || "").slice(0, 20), url: /^https:\/\/(www\.)?microsoft\.com\/link$/i.test(String(m.url || "")) ? m.url : "https://www.microsoft.com/link", until: Date.now() + (Number(m.expires) || 900) * 1000 }; mcPlay.why = "Waiting for the Microsoft sign-in."; bump(); }
+    else if (m.t === "view") { mcPlay.view = !!m.on; bump(); }
+    else if (m.t === "kicked" || m.t === "error" || m.t === "end") { if (m.why) mcPlay.why = String(m.why).slice(0, 200); bump(); }
+  });
+  child.on("exit", (code) => {
+    if (mcPlay.child !== child) return;
+    const ran = Date.now() - mcPlay.startedAt;
+    Object.assign(mcPlay, { child: null, up: false, view: false, state: null });
+    if (ran > 5 * 60000) mcPlay.tries = 0;
+    console.log(new Date().toISOString(), `minecraft: the player stopped (${code ?? "signal"})`);
+    if (mcPlay.cfg.on) {
+      const wait = Math.min(5 * 60000, 10000 * 2 ** Math.min(mcPlay.tries++, 5));
+      if (!mcPlay.why || mcPlay.why.startsWith("Joining")) mcPlay.why = "Rosin dropped out of the server.";
+      mcPlay.why += ` Trying again in ${Math.round(wait / 1000)} s.`;
+      mcPlay.timer = setTimeout(mcStart, wait);
+    }
+    bump();
+  });
+}
+function mcStop(why = "") {
+  clearTimeout(mcPlay.timer); mcPlay.timer = null;
+  const ch = mcPlay.child;
+  Object.assign(mcPlay, { child: null, up: false, view: false, state: null, code: null, why, tries: 0 });
+  if (ch) { try { ch.send({ t: "quit" }); } catch {} setTimeout(() => { try { ch.kill(); } catch {} }, 4000); }
+  bump();
+}
+const mcHostOk = (h) => /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(h) || /^\[?[0-9a-f:]+\]?$/i.test(h);
+function mcSettings(b) {
+  const c = { ...mcPlay.cfg };
+  if ("host" in b) { const h = String(b.host || "").trim().replace(/^[a-z]+:\/\//i, "").replace(/\/.*$/, ""); const m = /^(.*?)(?::(\d+))?$/.exec(h); if (m[1] && !mcHostOk(m[1])) throw fail(400, "That server address doesn't look right. Use its name or IP, like mc.example.com or 100.64.0.5."); c.host = m[1]; if (m[2]) c.port = Number(m[2]); }
+  if ("port" in b && b.port !== "" && b.port != null) { const p = Math.floor(Number(b.port)); if (!(p >= 1 && p <= 65535)) throw fail(400, "The port is a number from 1 to 65535 (Minecraft's is usually 25565)."); c.port = p; }
+  if ("name" in b) { const n = String(b.name || "").trim(); if (!/^\w{3,16}$/.test(n)) throw fail(400, "A Minecraft name is 3 to 16 letters, numbers or _."); c.name = n; }
+  if ("auth" in b) c.auth = b.auth === "microsoft" ? "microsoft" : "offline";
+  if ("version" in b) { const v = String(b.version || "").trim(); if (v && !/^1\.\d{1,2}(\.\d{1,2})?$/.test(v)) throw fail(400, "Leave the version empty, or use one like 1.21.4."); c.version = v; }
+  if ("view" in b) c.view = b.view === "third" ? "third" : "first";
+  if ("auto" in b) c.auto = b.auto !== false;
+  if ("chatty" in b) c.chatty = ["quiet", "normal", "chatty"].includes(b.chatty) ? b.chatty : "normal";
+  if ("on" in b) c.on = b.on === true;
+  const restart = mcPlay.child && ["host", "port", "name", "auth", "version", "view"].some((k) => c[k] !== mcPlay.cfg[k]);
+  const was = mcPlay.cfg.on;
+  mcPlay.cfg = c; mcSave();
+  if (!c.on && was) mcStop("Switched off.");
+  else if (c.on && restart) { mcStop("Rejoining with the new settings…"); mcPlay.cfg.on = true; setTimeout(mcStart, 1500); }
+  else if (c.on && !mcPlay.child) { mcPlay.tries = 0; mcStart(); }
+  else if (mcPlay.child && "auto" in b) mcPlay.child.send({ t: "do", what: "auto", on: c.auto });
+  bump();
+  return { ok: true, settings: mcPlay.cfg, now: mcPlayShared() };
+}
+function mcDo(b) {
+  const what = String(b.what || "").toLowerCase();
+  if (!MC_ACTS.has(what)) throw fail(400, "Rosin doesn't know that one in Minecraft.");
+  if (!mcPlay.child || !mcPlay.up) throw fail(409, "Rosin isn't in the Minecraft world right now.");
+  const o = { t: "do", what, by: String(b.by || "rosin").slice(0, 30) };
+  if (b.target != null) o.target = String(b.target).slice(0, 40);
+  if (what === "auto") { o.on = b.on !== false; mcPlay.cfg.auto = o.on; mcSave(); }
+  if (what === "chat") {
+    const text = noEmoji(String(b.text || "")).replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!text) throw fail(400, "Nothing to say.");
+    if (/^[\/!.]/.test(text)) throw fail(400, "Rosin doesn't type commands in Minecraft chat.");   // no /op, /give, no server commands
+    o.text = text;
+  }
+  mcPlay.child.send(o);
+  return { ok: true };
+}
+function mcClaim(b) {
+  const upto = Math.floor(Number(b.upto) || 0), from = String(b.from || "").slice(0, 40);
+  if (upto <= mcPlay.claim.upto || upto > mcPlay.seq) return { ok: false, upto: mcPlay.claim.upto, by: mcPlay.claim.by };
+  mcPlay.claim = { upto, by: from, at: Date.now() };
+  return { ok: true, upto };
+}
+function mcHud() {
+  const s = mcPlay.state, last = mcPlay.events.filter((e) => e.kind !== "hurt" && e.kind !== "said").slice(-1)[0];
+  return { on: !!mcPlay.cfg.on, up: mcPlay.up, view: mcPlay.view, name: mcPlay.cfg.name, health: s?.health ?? null, food: s?.food ?? null,
+    doing: s?.doing?.label || "", time: s?.time || "", dim: s?.dim || "", kills: s?.kills || 0, deaths: s?.deaths || 0,
+    last: last && Date.now() - last.at < 20000 ? last.text : "" };
+}
+// The stage pass at the start of a /mc/view/ path: compared without timing hints, like the header.
+function mcViewPass(path) {
+  const m = /^\/mc\/view\/([\w-]{8,64})(\/.*)?$/.exec(path);
+  if (!m) return null;
+  const have = links.stage?.pass;
+  if (!have) return false;
+  const ok = timingSafeEqual(createHash("sha256").update(m[1]).digest(), createHash("sha256").update(have).digest());
+  return ok ? "/mc/view" + (m[2] || "/") : false;
+}
+function mcViewProxy(req, res, path) {
+  const headers = { ...req.headers, host: "127.0.0.1:" + MC_VIEW_PORT }; delete headers["x-forwarded-for"]; delete headers.cookie;
+  const up = http.request({ host: "127.0.0.1", port: MC_VIEW_PORT, method: req.method, path, headers }, (r) => {
+    const h = { ...r.headers }; delete h["set-cookie"]; delete h["x-frame-options"];
+    if (!h["cache-control"]) h["cache-control"] = "no-store";
+    res.writeHead(r.statusCode || 502, h);
+    r.pipe(res);
+  });
+  up.on("error", () => { if (!res.headersSent) { res.writeHead(503, { "content-type": "text/plain; charset=utf-8" }); res.end("Rosin isn't in the Minecraft world right now."); } else res.end(); });
+  req.pipe(up);
+}
+// The view's websocket: passed straight through to the player on 127.0.0.1, with the pass taken off the path.
+function mcViewUpgrade(req, sock, head) {
+  const url = new URL(req.url, "http://x");
+  if (!allowed("mcview:" + clientIp(req), MC_VIEW_PER_IP)) return sock.destroy();
+  const path = mcViewPass(url.pathname);
+  if (!path) { if (path === false) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP); return sock.end("HTTP/1.1 401 Unauthorized\r\n\r\n"); }
+  if (!mcPlay.view) return sock.end("HTTP/1.1 503 Service Unavailable\r\n\r\n");
+  const up = netConnect(MC_VIEW_PORT, "127.0.0.1", () => {
+    const lines = [`${req.method} ${path}${url.search} HTTP/1.1`];
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const k = req.rawHeaders[i];
+      if (/^(host|x-forwarded-for)$/i.test(k)) continue;
+      lines.push(`${k}: ${req.rawHeaders[i + 1]}`);
+    }
+    lines.push(`Host: 127.0.0.1:${MC_VIEW_PORT}`);
+    up.write(lines.join("\r\n") + "\r\n\r\n");
+    if (head?.length) up.write(head);
+    up.pipe(sock); sock.pipe(up);
+  });
+  const end = () => { up.destroy(); sock.destroy(); };
+  up.on("error", end); sock.on("error", end); up.on("close", end); sock.on("close", end);
+}
+setTimeout(() => { if (mcPlay.cfg.on) mcStart(); }, 3000);
+
 // ── Server ──
 const server = http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : null;
   const url = new URL(req.url, "http://x");
   try {
     if (req.method === "OPTIONS") return send(res, origin ? 204 : 403, {}, origin);
+    // Rosin's Minecraft view for OBS: the gate's own page and websocket (so its Origin is the gate's), behind the stage
+    // pass in its path (see "Rosin plays Minecraft").
+    if (url.pathname.startsWith("/mc/view/") && (req.method === "GET" || req.method === "POST")) {
+      if (!allowed("mcview:" + clientIp(req), MC_VIEW_PER_IP)) return send(res, 429, { error: "Too many view requests. Wait a few minutes." }, null);
+      const path = mcViewPass(url.pathname);
+      if (!path) { if (path === false) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP); return send(res, 401, { error: "That stage pass is wrong or old. Copy the Minecraft link again from Rosin's ⋯ → Stream → Minecraft." }, null); }
+      return mcViewProxy(req, res, path + url.search);
+    }
     // Browsers on other sites are turned away; scripts without an Origin header still hit the rate limits.
     if (req.headers.origin && !origin) return send(res, 403, { error: "This site isn't allowed to use the Local AI gate" }, null);
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/health")) {
@@ -5694,7 +5888,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, fixes: true, ads: true, redeem: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, fixes: true, ads: true, redeem: true, mcplay: true, mcplayInstalled: mcInstalled(), pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
@@ -5713,6 +5907,15 @@ const server = http.createServer(async (req, res) => {
         return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → Pages.", locked: true }, origin);
       }
       return await chestGet(url, req, res, origin);
+    }
+    // The Minecraft overlay in OBS: its stage pass is enough to read Rosin's health and what it's doing.
+    if (req.method === "GET" && url.pathname === "/api/mcplay/hud") {
+      if (!allowed("mchud:" + clientIp(req), MC_PER_IP)) return send(res, 429, { error: "Too many checks. Wait a few minutes." }, origin);
+      if (!stagePassOk(req) && !(KEY_HASH && keyOk(req))) {
+        if (req.headers["x-stage-pass"]) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
+        return send(res, 401, { error: "That stage pass is wrong or old. Copy the Minecraft link again from Rosin's ⋯ → Stream → Minecraft.", locked: true }, origin);
+      }
+      return send(res, 200, mcHud(), origin);
     }
     // A clip on Rosin's YouTube list, played before it goes up: its own peek code is enough.
     if (req.method === "GET" && url.pathname === "/api/youtube/file") {
@@ -5868,6 +6071,16 @@ const server = http.createServer(async (req, res) => {
       if (spKind !== "token" && !allowed("sync:" + clientIp(req), SYNC_PER_IP)) return send(res, 429, { error: "Too many Spotify requests. Wait a few minutes." }, origin);
       return send(res, 200, await spotifyRoute(spKind, req), origin);
     }
+    if (req.method === "GET" && url.pathname === "/api/mcplay") {
+      if (!allowed("mc:" + clientIp(req), MC_PER_IP)) return send(res, 429, { error: "Too many Minecraft checks. Wait a few minutes." }, origin);
+      return send(res, 200, { settings: mcPlay.cfg, now: mcPlayShared(), state: mcPlay.state, stateAge: mcPlay.stateAt ? Date.now() - mcPlay.stateAt : null }, origin);
+    }
+    const mcKind = /^\/api\/mcplay\/(settings|do|claim)$/.exec(url.pathname)?.[1];
+    if (mcKind && req.method === "POST") {
+      if (!allowed((mcKind === "claim" ? "mc:" : "mcdo:") + clientIp(req), mcKind === "claim" ? MC_PER_IP : MC_DO)) return send(res, 429, { error: "That's a lot of Minecraft orders. Wait a few minutes." }, origin);
+      const b = await readJson(req);
+      return send(res, 200, mcKind === "settings" ? mcSettings(b) : mcKind === "do" ? mcDo(b) : mcClaim(b), origin);
+    }
     const mindKind = /^\/api\/mind\/(get|note|forget|edit|follow|remind|fire|todo|digest|job|fix)$/.exec(url.pathname)?.[1];
     if (mindKind && req.method === "POST") {
       if (!allowed("mind:" + clientIp(req), MIND_PER_IP)) return send(res, 429, { error: "Too many notebook requests. Wait a few minutes." }, origin);
@@ -5886,6 +6099,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 0;   // long replies stream for minutes
+server.on("upgrade", (req, sock, head) => { if (req.url.startsWith("/mc/view/")) mcViewUpgrade(req, sock, head); else sock.destroy(); });
 
 if (process.argv[2] === "google-setup") { await googleSetup(); process.exit(0); }
 else server.listen(PORT, HOST, () => console.log(`Local AI gate on http://${HOST}:${PORT} (Ollama ${OLLAMA}, search ${SEARCH}, Whisper ${WHISPER}, allowing ${ORIGINS.join(", ")}, AI Pool ${poolUrl() || "off"}, ${KEY_HASH ? "locked with a key" : "NO KEY SET UP: every chat is turned away"})`));

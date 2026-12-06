@@ -25,7 +25,7 @@
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
   const GROUPS = [
-    { key: "stream", label: "Stream", ids: ["btn-twitch", "btn-obsws", "btn-stage", "btn-wos", "btn-marbles", "btn-stream", "btn-discord"] },
+    { key: "stream", label: "Stream", ids: ["btn-twitch", "btn-obsws", "btn-stage", "btn-wos", "btn-marbles", "btn-mcplay", "btn-stream", "btn-discord"] },
     { key: "video", label: "Video", ids: ["btn-clip", "btn-clips", "btn-yt"] },
     { key: "rosin", label: "Rosin", ids: ["btn-faces", "btn-compass", "btn-mind", "btn-initiative", "btn-changes", "btn-lore", "btn-mail"] },
   ];
