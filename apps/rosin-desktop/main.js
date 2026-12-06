@@ -9,6 +9,11 @@
 // the app can stay open with its menus while the stream shows only Rosin. Background: the dark grove, or green for
 // OBS's Chroma Key. It opens tall, 9:16, and stays that shape when resized. It keeps drawing while other windows cover it; minimising it would stop OBS seeing it.
 //
+// Rosin for an OBS browser source (see-through): OBS's Window Capture can't see through a window, so for a
+// see-through Rosin, OBS loads https://tavernworks.dev/rosin/?view=stream&from=app&bg=clear as a Browser Source on this
+// PC. This app passes what Rosin is doing (the same messages the stream window copies) to that page from
+// http://127.0.0.1:8796, which only this PC can reach, and only tavernworks.dev pages may read. Nothing else is served.
+//
 // Minimized (tray, right-click Rosin, Ctrl+Alt+M, or ⋯ → Settings → Screen): just-Rosin shrinks to a small orb with a
 // mic mark, out of the way of a game, in its own spot. Click the orb to talk (click again to send), as does
 // Ctrl+Alt+T, and Rosin answers out loud from the app window as always; the orb's ring shows it listening, thinking
@@ -465,6 +470,48 @@ ipcMain.on("rosin-state", (e, s) => {
   if (buddy && !buddy.isDestroyed()) buddy.webContents.send("rosin-state", lastState);
 });
 
+// ---------- Rosin for an OBS browser source (rosin/rosin-mirror.js ?from=app) ----------
+// Server-sent events on 127.0.0.1 only: each message is one of the page's stream-window messages ({ m, a }). A browser
+// source that connects (or asks with POST /hello) gets a fresh picture of Rosin straight away.
+const OBS_PORT = 8796;
+const OBS_ORIGINS = new Set([`https://${HOST}`, ...(process.env.ROSIN_OBS_ORIGIN ? [process.env.ROSIN_OBS_ORIGIN] : [])]);
+const obsClients = new Set();
+const askSnap = () => { if (win && !win.isDestroyed()) win.webContents.send("rosin-mirror-hello"); };
+ipcMain.on("rosin-mirror", (e, d) => {
+  if (!win || e.sender !== win.webContents || !obsClients.size || !d || typeof d.m !== "string" || !Array.isArray(d.a)) return;
+  let line; try { line = JSON.stringify({ m: d.m.slice(0, 30), a: d.a.slice(0, 4) }); } catch { return; }
+  if (line.length > 20000) return;
+  for (const res of obsClients) { try { res.write(`data: ${line}\n\n`); } catch {} }
+});
+function startObsServer() {
+  const http = require("http");
+  const srv = http.createServer((req, res) => {
+    const origin = req.headers.origin || "";
+    // Only this PC's own address (a web page that renames itself to 127.0.0.1 still sends its own name as Host).
+    const host = String(req.headers.host || "");
+    const ok = (host === `127.0.0.1:${OBS_PORT}` || host === `localhost:${OBS_PORT}`) && (!origin || OBS_ORIGINS.has(origin));
+    if (ok && origin) { res.setHeader("Access-Control-Allow-Origin", origin); res.setHeader("Vary", "Origin"); }
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST"); res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    const url = (req.url || "").split("?")[0];
+    if (!ok) { res.writeHead(403); return res.end(); }
+    if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
+    if (req.method === "GET" && url === "/mirror") {
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+      res.write("retry: 3000\n\n");
+      obsClients.add(res);
+      const ping = setInterval(() => { try { res.write(": ping\n\n"); } catch {} }, 15000);
+      req.on("close", () => { clearInterval(ping); obsClients.delete(res); });
+      askSnap();
+      return;
+    }
+    if (req.method === "POST" && url === "/hello") { req.resume(); askSnap(); res.writeHead(204); return res.end(); }
+    res.writeHead(404); res.end();
+  });
+  srv.on("error", (err) => console.log("Rosin OBS source: can't use port", OBS_PORT, String(err && err.code || err)));
+  srv.listen(OBS_PORT, "127.0.0.1");
+}
+
 // Fortnite's chest count (rosin/rosin-fortnite.js), shown in a small badge beside just-Rosin and the small orb.
 function cleanChests(c) {
   if (!c || typeof c !== "object") return null;
@@ -756,6 +803,7 @@ ipcMain.handle("rosin-clips-dir", (e) => (win && e.sender === win.webContents ? 
 app.on("second-instance", (_e, argv) => { if (!finishSpotify(argv)) openApp(); });   // opening Rosin again opens the app
 
 app.whenReady().then(() => {
+  startObsServer();
   app.setAppUserModelId("dev.tavernworks.rosin");
   loadSettings();
 

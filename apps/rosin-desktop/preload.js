@@ -68,6 +68,22 @@ contextBridge.exposeInMainWorld("RosinDesk", {
 ipcRenderer.invoke("rosin-desktop-state").then((s) => { if (s && !!s.mini !== mini) { mini = !!s.mini; miniChanged(); } }).catch(() => {});
 ipcRenderer.on("rosin-mini", (_e, on) => { mini = !!on; miniChanged(); });
 
+// OBS's see-through Rosin (main.js, "Rosin for an OBS browser source"): what the page tells a stream window over its
+// "rosin-mirror" channel (rosin/rosin-mirror.js) goes to main.js too, which passes it to an OBS browser source on this
+// PC. A browser source can't hear the channel itself (it's another browser), but it can show a see-through page.
+webFrame.executeJavaScript(`try { (() => {
+  if (typeof BroadcastChannel !== "function") return;
+  const ch = new BroadcastChannel("rosin-mirror");
+  ch.onmessage = (e) => { const d = e.data; if (d && typeof d.m === "string" && d.m !== "hello") window.postMessage({ __rosinMirror: true, d }, location.origin); };
+  window.addEventListener("message", (e) => { if (e.source === window && e.data && e.data.__rosinMirrorHello === true) ch.postMessage({ m: "hello" }); });
+})(); } catch (e) {}`);
+window.addEventListener("message", (e) => {
+  if (e.source !== window || !e.data || e.data.__rosinMirror !== true) return;
+  const d = e.data.d;
+  if (d && typeof d.m === "string" && Array.isArray(d.a)) ipcRenderer.send("rosin-mirror", d);
+});
+ipcRenderer.on("rosin-mirror-hello", () => window.postMessage({ __rosinMirrorHello: true }, location.origin));
+
 // What Rosin is doing, posted by the page (below) and passed on to just-Rosin on the desktop.
 window.addEventListener("message", (e) => {
   if (e.source !== window || !e.data || e.data.__rosinState !== true) return;

@@ -6,12 +6,20 @@
  * as they happen (BroadcastChannel, same browser and same site, nothing leaves the device).
  *
  * URL (stream view only): ?bg=grove (the usual dark grove, default) or ?bg=green (pure green for OBS's Chroma Key),
- * ?subs=0 hides the subtitles.
+ * ?bg=clear (see-through, for an OBS Browser Source), ?subs=0 hides the subtitles.
+ *
+ * ?from=app: an OBS Browser Source on the PC running Rosin for Windows (another browser, so the channel can't reach it)
+ * gets the same messages from the app instead, at http://127.0.0.1:8796 (apps/rosin-desktop/main.js; ?port= to change).
+ * With ?bg=clear that's a see-through Rosin, sized and placed like any browser source. Sheamus, Dec 6: "the background
+ * needs to be transparent".
  */
 (() => {
   const R = window.Rosin;
   if (!R || typeof BroadcastChannel !== "function" || window.ROSIN_REMOTE) return;   // the phone remote (rosin-remote.js) shows the Windows Rosin itself
-  const ch = new BroadcastChannel("rosin-mirror");
+  const q0 = new URLSearchParams(location.search);
+  const FROM_APP = !!window.ROSIN_MIRROR && q0.get("from") === "app";
+  const APP = `http://127.0.0.1:${/^\d{2,5}$/.test(q0.get("port") || "") ? q0.get("port") : "8796"}`;
+  const ch = FROM_APP ? { postMessage() {}, set onmessage(f) {} } : new BroadcastChannel("rosin-mirror");
   const root = document.documentElement, body = document.body;
 
   if (!window.ROSIN_MIRROR) {
@@ -67,6 +75,7 @@
   body.classList.add("mirror");
   root.classList.add("mirror");
   if (q.get("bg") === "green") body.classList.add("mirror-green");
+  else if (q.get("bg") === "clear") { body.classList.add("mirror-clear"); root.classList.add("mirror-clear"); }
   if (q.get("subs") === "0") body.classList.remove("subs"); else body.classList.add("subs");
   document.title = "Rosin – Stream";
   document.getElementById("wake")?.remove();
@@ -79,7 +88,7 @@
     root.classList.toggle("song-playing", !!s.playing); root.classList.toggle("song-liked", !!s.liked);
   };
   let heard = 0;
-  ch.onmessage = (e) => {
+  const onMsg = (e) => {
     const { m, a } = e.data || {};
     heard = Date.now(); body.classList.remove("mirror-alone");
     if (m === "snap") {
@@ -91,8 +100,18 @@
     else if (m === "pulse") R.pulse(a[0]);
     else if (["setExpression", "blink", "talking", "setMood", "thinking", "loading", "subs"].includes(m) && typeof R[m] === "function") R[m](...(a || []));
   };
-  const hello = () => { try { ch.postMessage({ m: "hello" }); } catch {} };
-  hello();
+  let hello;
+  if (FROM_APP) {
+    // From the Windows app: it answers a new connection (and each POST /hello) with a fresh picture. EventSource
+    // reconnects by itself if the app restarts.
+    const es = new EventSource(`${APP}/mirror`);
+    es.onmessage = (e) => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d && typeof d.m === "string") onMsg({ data: { m: d.m, a: Array.isArray(d.a) ? d.a : [] } }); };
+    hello = () => { fetch(`${APP}/hello`, { method: "POST", mode: "cors" }).catch(() => {}); };
+  } else {
+    ch.onmessage = onMsg;
+    hello = () => { try { ch.postMessage({ m: "hello" }); } catch {} };
+    hello();
+  }
   // The main window may open after this one, or reload: say hello again until it answers.
   setInterval(() => { if (Date.now() - heard > 8000) { hello(); if (Date.now() - heard > 20000) body.classList.add("mirror-alone"); } }, 4000);
 
