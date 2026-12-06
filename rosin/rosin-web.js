@@ -29,6 +29,11 @@
   // what they already read. Past CTX_MAX the oldest part is dropped in one go, down to CTX_KEEP, not a message per turn.
   const CTX_MAX = 650, CTX_KEEP = 250;
   const MAX_TOOL_ROUNDS = 3;
+  // Time limits so the "..." never sits forever (Sheamus, Dec 6: "Rosin needs to say what it is thinking instead of
+  // getting stuck thinking"). If the laptop sends no words for this long, Rosin stops waiting; if it goes quiet partway
+  // through a reply, Rosin says what it has written so far.
+  const LIM = window.ROSIN_TEST_LIMITS || {};   // tests shorten these
+  const FIRST_WORD_MS = LIM.first || 60000, FIRST_WORD_IDLE_MS = LIM.idle || 40000, STALL_MS = LIM.stall || 20000;
   // Other parts of the page (rosin-google.js) can give Rosin more tools: { def, run(args, signal, ctx), on() }.
   // prompt() lines go in the system prompt while their tools are on.
   const extraTools = [], extraPrompt = [];
@@ -830,6 +835,16 @@
       R.status(`${thinkingShown ? "Rosin is thinking it over…" : "Rosin is still thinking…"} ${timerOf(s)} · ${stopwatchName()}`);
       if (S.model === "pool" && s % 5 === 0 && models.find((m) => m.name === "pool")?.pool?.state !== "up") refreshModels();   // pick up "loading" turning into "up"
     });
+    // The time limits: lifeAt is the last sign of life from the laptop (a word, or a tool finishing). Thinking doesn't
+    // count, so a model stuck thinking is let go too. Only while waiting on the model, never while a tool runs.
+    let cut = "", lifeAt = Date.now(), wordAt = 0, onModel = false;
+    const watch = tick(1000, () => {
+      if (!onModel || cut || ctl.signal.aborted) return;
+      const now = Date.now();
+      if (visible().trim() ? now - wordAt > STALL_MS : now - lifeAt > (idle ? FIRST_WORD_IDLE_MS : FIRST_WORD_MS)) {
+        cut = visible().trim() ? "stall" : "slow"; ctl.abort();
+      }
+    });
     const onThink = () => { if (!thinkingShown) { thinkingShown = true; R.status(`Rosin is thinking it over… ${timerOf(Math.floor((Date.now() - started) / 1000))} · ${stopwatchName()}`); } };
     const visible = () => {
       let t = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
@@ -867,14 +882,18 @@
       for (let round = 0; ; round++) {
         if (round >= MAX_TOOL_ROUNDS) tools = null;
         let r;
+        lifeAt = Date.now(); onModel = true;
         try { r = last = await streamChat(messages, tools, ctl.signal, (piece) => {
           if (tookMs < 0 && piece.trim()) { firstAt = Date.now(); tookMs = firstAt - started; replyStamp = stampOf(tookMs, firstAt); }
-          raw += piece; feed(false);
+          raw += piece; lifeAt = wordAt = Date.now(); feed(false);
         }, onThink); }
         catch (e) {
+          // Past a time limit: stop waiting, and say whatever Rosin had written (below). Never a stop he asked for.
+          if (cut) { last = { content: "", calls: [], thought: 0, done: false, reason: "", cut }; break; }
           if (tools && /does not support tools/i.test(e.message)) { tools = null; if (S.web) { S.web = false; save("web"); syncSettings(); } noTools = true; round--; continue; }
           throw e;
-        }
+        } finally { onModel = false; }
+        if (cut) break;   // the limit hit just as the reply ended: it's all in
         // A quiet-moment line may only run the tools made for it (idleOk), in one round, and then has to say its line.
         // (The tools stay in the request so the laptop's cached start still matches.)
         const calls = idle ? (round ? [] : r.calls.filter((c) => extraTools.some((t) => t.idleOk && t.def.function.name === c.function?.name))) : r.calls;
@@ -919,6 +938,7 @@
       }
       if (!answer) {
         const other = " Try again, or pick another model under ⋯ → Settings.";
+        if (last?.cut) { const e = new Error("The laptop took too long to answer, so Rosin let that one go. Try again in a moment."); e.cut = true; throw e; }
         throw new Error(last?.thought ? "The model spent its whole turn thinking and never answered." + other
           : last && !last.done ? "The reply stopped before Rosin said anything." + other
           : last?.reason === "length" ? "The model ran out of room before answering." + other
@@ -934,7 +954,7 @@
       const meta = { at: firstAt || Date.now(), took: tookMs, ...(video ? { video } : {}) };
       history.push(idle ? { role: "assistant", content: answer, ...meta, idle: true } : { role: "assistant", content: answer, ...meta });
       saveHistory(); drawLog();
-      R.status(lastNote || `Ready · ${modelName()}`);
+      R.status(cut === "stall" ? "The laptop went quiet partway through, so Rosin said what it had." : lastNote || `Ready · ${modelName()}`);
       if (vidTag && !video && hooks.videoSpec && !idle) R.status("Rosin named a video it didn't actually find, so there's nothing to play. Ask it to search for one.", true);
     } catch (e) {
       R.thinking(false);
@@ -949,7 +969,7 @@
         history.push({ role: "assistant", content: visible().trim() + " …", at: Date.now() }); saveHistory(); drawLog();
       }
     } finally {
-      slow(); replyStamp = "";
+      slow(); watch(); replyStamp = "";
       if (busy === ctl) busy = null;
       say.streamDone = true;
       if (!say.playing && say.onIdle) { const f = say.onIdle; say.onIdle = null; f(); }

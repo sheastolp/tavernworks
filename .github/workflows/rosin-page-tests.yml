@@ -68,6 +68,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_chatpick_page.js
+      - name: Rosin never sits on the thinking dots forever
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_say_it_page.js
       - name: Viewers Rosin leaves alone
         if: always()
         working-directory: .github/rosin-tests
