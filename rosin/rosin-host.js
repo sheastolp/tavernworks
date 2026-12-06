@@ -30,7 +30,7 @@
     on: store.get("host.on", true) !== false, // host powers on at all
     powers: powersFrom(store.get("host.powers", null)),
   };
-  const link = { linked: false, login: "", pending: false, log: [], known: false, adsNeed: "" };
+  const link = { linked: false, login: "", pending: false, log: [], known: false, adsNeed: "", redeemNeed: "" };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const clean = (x, n = 120) => String(x || "").replace(/[\r\n]+/g, " ").replace(/[\[\]{}<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -252,6 +252,8 @@
   const ruleP = el("p", "h-dim", "Always: viewers can't make Rosin use these. Rosin never moderates you, your bots, mods or VIPs, and only you pick a prediction's winner or lift a ban. The laptop spaces out ads, raids, polls and title changes.");
   // Ad breaks (rosin-ads.js fills this in): what's coming, and whether Rosin gives viewers a heads-up.
   const adsBox = el("div", "h-ads");
+  // The Talk to Rosin channel points redeem (rosin-redeem.js fills this in).
+  const redeemBox = el("div", "h-ads h-redeem");
   const unlinkBtn = el("button", "", "Unlink"); unlinkBtn.type = "button";
   const logH = el("p", "h-h", "What Rosin did");
   const logBox = el("div", "h-log");
@@ -260,7 +262,7 @@
   const whoH = el("p", "h-h", "Who's hosting");
   const who = B.solo?.section || el("div");
   (B.solo?.slot || who).append(leadField, leadP);
-  panel.append(whoH, who, powH, linkP, idField, linkBtn, codeBox, onChk, powBox, ruleP, adsBox, unlinkBtn, logH, logBox, noteP, closeBtn);
+  panel.append(whoH, who, powH, linkP, idField, linkBtn, codeBox, onChk, powBox, ruleP, adsBox, redeemBox, unlinkBtn, logH, logBox, noteP, closeBtn);
 
   function drawLog() {
     const rows = link.log.slice(-12).reverse();
@@ -304,10 +306,10 @@
       : linked ? `Linked to your channel @${link.login}. The laptop keeps the sign-in.`
       : link.pending ? "Waiting for you at twitch.tv/activate…"
       : "Not linked yet. Rosin needs your own channel account (not Rosin's chat account), signed in at twitch.tv/activate. The laptop keeps the sign-in; it never shows here.";
-    // A link from before Dec 6 can't read the ad schedule: Link again asks Twitch for that too (same Client ID).
-    const relink = linked && link.adsNeed === "relink";
+    // A link from before Dec 6 can't read the ad schedule or make the redeem: Link again asks Twitch for those too (same Client ID).
+    const relink = linked && (link.adsNeed === "relink" || link.redeemNeed === "relink");
     idField.hidden = linked; linkBtn.hidden = linked && !relink; unlinkBtn.hidden = !linked;
-    linkBtn.textContent = relink ? "Link again so Rosin sees ad breaks" : "Link my channel";
+    linkBtn.textContent = !relink ? "Link my channel" : link.adsNeed === "relink" ? "Link again so Rosin sees ad breaks" : "Link again so Rosin can make the redeem";
     if (linked && !relink) codeBox.hidden = true;
     unlinkBtn.textContent = linked ? `Unlink @${link.login}` : "Unlink";
     onChk.hidden = powBox.hidden = !linked;
@@ -358,6 +360,7 @@
     link.known = true;
     if (h) { link.linked = !!h.linked; link.login = h.login || ""; link.pending = !!h.pending; link.log = Array.isArray(h.log) ? h.log : []; }
     link.adsNeed = e.detail?.twitch?.ads?.need || "";
+    link.redeemNeed = e.detail?.twitch?.redeem?.need || "";
     draw();
   });
   window.addEventListener("rosin-synced", (e) => {
@@ -373,6 +376,6 @@
   H.later(4 * SEC, () => { if (!link.known) { link.known = true; draw(); } });
   draw();
 
-  B.host = { settings: S, link: () => ({ ...link }), adsSlot: adsBox, autoMod, modLive, modPlan, powerLive, powerOwn, lead, openShow, draw, act: (p, w) => act(p, w, {}) };
+  B.host = { settings: S, link: () => ({ ...link }), adsSlot: adsBox, redeemSlot: redeemBox, autoMod, modLive, modPlan, powerLive, powerOwn, lead, openShow, draw, act: (p, w) => act(p, w, {}) };
   try { B.solo?.draw?.(); } catch {}
 })();

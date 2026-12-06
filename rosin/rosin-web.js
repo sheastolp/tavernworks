@@ -46,6 +46,9 @@
   // A few words each for the turn note (rosin-fortnite.js: the chest count). They change from turn to turn, so they go in
   // the note and not the system prompt, which keeps the prompt's start the same for the cache.
   const turnBits = [];
+  // Chat that goes first (rosin-redeem.js: a viewer who spent channel points to talk to Rosin). Each returns a job (an
+  // async function that has Rosin answer) or null; the device that answers chat runs one ahead of the usual chat waits.
+  const chatFirst = [];
   // Initiative (rosin-initiative.js): holds stop Rosin speaking up on its own (quiet times, hush); chatterHolds stop only
   // its small talk; chatterTopics add ideas for that small talk.
   const holds = [], chatterHolds = [], chatterTopics = [];
@@ -1486,6 +1489,9 @@
   const chatGap = () => Math.min(leading() ? 10 : 600, Math.max(5, Number(store.get("chat.gap", 20)) || 20)) * 1000;
   const twEvent = () => window.dispatchEvent(new CustomEvent("rosin-twitch-state"));
   function twState(s, error = "") { if (tw.state === s && tw.error === error) return; tw.state = s; tw.error = error; twEvent(); }
+  // A viewer's words as Rosin gets them: no emoji or channel emotes (they break the voice), no tags, no long repeats.
+  const cleanChat = (msg, n = 200) => dropEmoteWords(String(msg || "").replace(EMOJI_RE, " ")).replace(/^!rosin\b\s*/i, "").replace(/@rosin\b/gi, "Rosin").replace(/\[[^\]]*\]|<[^>]*>/g, " ")
+    .replace(/[\[\]<>{}]/g, "").replace(/(.)\1{5,}/g, "$1$1$1").replace(/\s+/g, " ").trim().slice(0, n);
   function twitchSkip(login, msg, tags) {
     if (isBot(login) || extraBots.has(login)) return true;
     if (msg.startsWith("!") && !MENTION.test(msg)) return true;
@@ -1556,6 +1562,8 @@
           tw.seen++; tw.lastMsg = { user: seen.user, text: msg.slice(0, 200), at: Date.now() }; twEvent();
           // Someone other than Sheamus, his bots or Rosin talking in his chat: if nothing else can tell, he's likely live.
           if (!seen.bot && !extraBots.has(login) && !badges.includes("broadcaster") && login !== String(S.channel || "").toLowerCase()) { live.viewerAt = Date.now(); liveCheck(); }
+          // A Talk to Rosin redeem (rosin-redeem.js took it, and answers or refunds it itself): not ordinary chat.
+          if (seen.redeem) continue;
           if (listCmd || quiet) continue;
           // Sheamus's own line (Twitch marks the broadcaster) that's a music command ("rosin next song", "skip this song",
           // "play Song by Artist") is done at once, as if he'd said it to Rosin here. Never a viewer's, never Rosin's own posts.
@@ -1585,8 +1593,7 @@
           // A Twitch reply starts with "@whoever": that's in the reply tags, so it comes off the text.
           const replyTo = (tags["reply-parent-user-login"] || "").toLowerCase();
           if (replyTo) msg = msg.replace(new RegExp("^@" + replyTo + "\\s*", "i"), "") || msg;
-          const clean = dropEmoteWords(msg.replace(EMOJI_RE, " ")).replace(/^!rosin\b\s*/i, "").replace(/@rosin\b/gi, "Rosin").replace(/\[[^\]]*\]|<[^>]*>/g, " ")
-            .replace(/[\[\]<>{}]/g, "").replace(/(.)\1{5,}/g, "$1$1$1").replace(/\s+/g, " ").trim().slice(0, 200);
+          const clean = cleanChat(msg);
           if (clean.length < (chatMode() === "all" ? 1 : 2)) continue;
           const cl = { id: tags.id, login, user: tags["display-name"] || login, text: clean, t: Date.now(), at: Date.now(), badges, owner,
             bits: tags.bits, firstMsg: tags["first-msg"] === "1", replyTo,
@@ -1634,6 +1641,16 @@
     if (!S.twitchOn || busy || say.playing || ear.on || hooks.holdChat?.()) return;
     // Only one of Sheamus's devices answers chat (rosin-sync.js decides which); the others just watch.
     if (hooks.answerHere && !hooks.answerHere()) { tw.pending = []; return; }
+    // Paid chat first (a Talk to Rosin redeem): it doesn't wait out the gap between answers.
+    for (const f of chatFirst) {
+      let job = null; try { job = f(); } catch {}
+      if (!job) continue;
+      tw.lastSent = Date.now();
+      try { await job(); } catch {}
+      await whenQuiet();
+      tw.lastSent = Date.now();
+      return;
+    }
     const now = Date.now();
     if (now - tw.lastSent < chatGap()) return;
     // Answering everyone keeps lines waiting up to five minutes; the other modes let a line go after a minute.
@@ -2039,7 +2056,7 @@
     quiet: { has: isQuiet, list: quietList, change: quietChange, login: quietLogin, shownAs: (l) => shownAs.get(l) || l },
     device: () => deviceNow(),
     videoSpec: null, tap: null,
-    extraTools, extraPrompt, extraContext, instant, instantTest, turnBits, answerGuards, noTools: () => noTools, history: () => history,
+    extraTools, extraPrompt, extraContext, instant, instantTest, turnBits, answerGuards, chatFirst, cleanChat, noTools: () => noTools, history: () => history,
     // How Sheamus's own questions start right now (system prompt, chat, tools, context size): a side job that starts the
     // same way (a lore write-up, rosin-lore.js) costs the laptop only its own new part, since it already read the rest.
     // from: the time of the oldest message in that chat.
