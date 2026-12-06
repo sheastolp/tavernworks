@@ -12,6 +12,11 @@
  *   device says a reminder (the first to claim it), a card shows it on every device with Done and 10 more minutes.
  * - Background jobs: "look into…", "find me…": the laptop works through it on its own (web search and reading pages
  *   only, never buying, posting or signing in), and Rosin tells him when it's done. The answer waits in ⋯ → Mind.
+ * - Corrections: when Sheamus tells Rosin it got something wrong (how a word is said, a fact, a name, how it acts), Rosin
+ *   says it's got it, in character, and from then on uses it on every device. How a word is said changes what the voice
+ *   actually says (rosin-say.js here, and the laptop's own voice); the rest rides along with every reply, Twitch chat and
+ *   Discord included. A plain "X is pronounced Y" is saved straight away, even if the model misses it. He sees, hears,
+ *   fixes and removes them in ⋯ → Mind → Corrections. His own lines in his Twitch chat count; viewers' never do.
  * Only Sheamus's own words reach any of this: Twitch viewers never get the tools, and nothing is learned from chat.
  * Until the laptop's gate has its update, notes, reminders and to-dos stay on this device, and jobs and learning wait.
  */
@@ -42,9 +47,10 @@
   const words = (t) => (String(t || "").toLowerCase().match(/[a-z0-9']{3,}/g) || []).filter((w) => !STOP.has(w)).map((w) => w.replace(/'s$/, ""));
 
   // ---------- the notebook: on the laptop, or on this device until the gate has its update ----------
-  let D = { rev: -1, notes: [], follow: [], reminders: [], todos: [], jobs: [], busy: {} };
-  let gateOld = false, lastErr = "", loaded = false;
+  let D = { rev: -1, notes: [], follow: [], reminders: [], todos: [], jobs: [], fixes: store.get("mind.fixCache", []), busy: {} };
+  let gateOld = false, fixOld = false, lastErr = "", loaded = false;   // fixOld: the gate has the notebook but not corrections yet
   const local = store.get("mind.local", null) || { notes: [], follow: [], reminders: [], todos: [] };
+  if (!Array.isArray(local.fixes)) local.fixes = [];
   const saveLocal = () => store.set("mind.local", local);
   const lid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   function localOp(kind, b) {
@@ -109,6 +115,29 @@
         if (!local.todos.some((y) => !y.done && same(y.text, t))) local.todos.push({ id: lid("t"), text: t, done: false, at: Date.now() });
         saveLocal(); return { ok: true };
       }
+      case "fix": {
+        const SAY = window.RosinSay, bad = "Write how it sounds in plain letters, like: pokey mon. It can't hold the word itself.";
+        if (b.id) {
+          const f = local.fixes.find((x) => x.id === b.id);
+          if (!f) throw new Error("That correction is gone.");
+          if (b.drop) local.fixes = local.fixes.filter((x) => x !== f);
+          else if (f.kind === "say") { const v = SAY?.valid(b.word ?? f.word, b.say ?? f.say); if (!v) throw new Error(bad); Object.assign(f, v, { at: Date.now() }); }
+          else { if (b.text != null) f.text = clean(b.text, 240) || f.text; if (typeof b.private === "boolean") f.private = b.private; f.at = Date.now(); }
+          saveLocal(); return { ok: true, fix: f };
+        }
+        if (b.word != null || b.say != null) {
+          const v = SAY?.valid(b.word, b.say); if (!v) throw new Error(bad);
+          const k = (w) => w.toLowerCase().replace(/\s+/g, " ").trim();
+          const same = local.fixes.find((x) => x.kind === "say" && k(x.word) === k(v.word));
+          if (same) Object.assign(same, v, { at: Date.now() }); else local.fixes.push({ id: lid("x"), kind: "say", ...v, at: Date.now() });
+          local.fixes = local.fixes.slice(-200); saveLocal(); return { ok: true };
+        }
+        if (t.length < 3) throw new Error("Say what Rosin got wrong and what's right.");
+        if (/\b(password|passcode|api key|pin code|card number|cvv|social security)\b/i.test(t)) throw new Error("Rosin doesn't keep passwords, keys, PINs or card numbers.");
+        const dup = local.fixes.find((x) => x.kind === "rule" && same(x.text, t));
+        if (dup) dup.text = t; else local.fixes.push({ id: lid("x"), kind: "rule", text: t, private: !!b.private, at: Date.now() });
+        local.fixes = local.fixes.slice(-200); saveLocal(); return { ok: true };
+      }
       case "follow": {
         const f = local.follow.find((x) => x.id === b.id);
         if (b.id && !f) return { ok: false };
@@ -122,15 +151,15 @@
     throw new Error("That needs the laptop's gate update.");
   }
   async function call(kind, body = {}) {
-    if (!gateOld && H.ready()) {
+    if (!gateOld && !(kind === "fix" && fixOld) && H.ready()) {
       try {
         const r = await fetch(H.GATE + "/api/mind/" + kind, H.gopts({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: H.timeout(20 * SEC), cache: "no-store" }));
         const j = await r.json().catch(() => ({}));
-        if (r.status === 404 && /not here/i.test(j.error || "")) { gateOld = true; }
+        if (r.status === 404 && /not here/i.test(j.error || "")) { if (kind === "fix") fixOld = true; else gateOld = true; }
         else { if (!r.ok) throw new Error(j.error || `The laptop answered ${r.status}.`); lastErr = ""; return j; }
       } catch (e) { if (e.name === "AbortError" || /fetch|network/i.test(e.message)) { lastErr = "Can't reach the laptop right now."; throw new Error(lastErr); } throw e; }
     }
-    if (!gateOld) throw new Error("Rosin can't reach the laptop right now.");
+    if (!gateOld && !(kind === "fix" && fixOld)) throw new Error("Rosin can't reach the laptop right now.");
     const out = localOp(kind, body);
     if (kind !== "get") queueMicrotask(refresh);
     return out;
@@ -141,14 +170,50 @@
     refreshing = (async () => {
       try {
         const j = await call("get", { rev: D.rev });
-        if (!j.same) D = { notes: [], follow: [], reminders: [], todos: [], jobs: [], busy: {}, ...j };
+        if (!j.same) {
+          D = { notes: [], follow: [], reminders: [], todos: [], jobs: [], busy: {}, ...j };
+          if (!Array.isArray(j.fixes)) D.fixes = local.fixes.slice();   // a gate without corrections: they live on this device for now
+          else fixOld = false;
+          useFixes();
+        } else if (fixOld) { D.fixes = local.fixes.slice(); useFixes(); }
         loaded = true;
+        // Corrections made on this device while the laptop's gate was old move to the laptop once it has the update.
+        if (!gateOld && local.fixes.length && Array.isArray(j.fixes)) {
+          const moving = local.fixes.splice(0); saveLocal();
+          for (const f of moving) { try { await call("fix", f.kind === "say" ? { word: f.word, say: f.say } : { text: f.text, private: !!f.private }); } catch {} }
+          const k = await call("get", {}); D = { notes: [], follow: [], reminders: [], todos: [], jobs: [], fixes: [], busy: {}, ...k }; useFixes();
+        }
       } catch (e) { lastErr = e.message; }
       draw(); due();
     })().finally(() => { refreshing = null; });
     return refreshing;
   }
-  const change = async (kind, body) => { const j = await call(kind, body); if (!gateOld) await refresh(); return j; };
+  const change = async (kind, body) => { const j = await call(kind, body); if (!gateOld && !(kind === "fix" && fixOld)) await refresh(); return j; };
+
+  // ---------- corrections ----------
+  // The voice's list goes to rosin-say.js (kept on this device too, so it's used before the laptop answers); the rest is
+  // kept here for the system prompt of the next reply.
+  function useFixes() {
+    const list = Array.isArray(D.fixes) ? D.fixes : [];
+    window.RosinSay?.set(list.filter((f) => f.kind === "say"));
+    store.set("mind.fixCache", list);
+  }
+  useFixes();
+  const sayFixes = () => (D.fixes || []).filter((f) => f.kind === "say");
+  const ruleFixes = () => (D.fixes || []).filter((f) => f.kind === "rule" && !(f.private && H.onAir()));
+  const canCorrect = () => isSheamus() && !OBSVIEW;
+  // A plain "X is pronounced Y" from him is saved before the model even answers, and Rosin is told to say it's got it.
+  // His own turns, and his own lines in his Twitch chat (ownerToo).
+  const fastFix = async (text) => {
+    if (!canCorrect() || !window.RosinSay) return "";
+    const v = window.RosinSay.parse(String(text || "").replace(/^\s*\[Twitch chat\][^:]{0,40}:\s*/i, ""));
+    if (!v) return "";
+    try { await change("fix", { word: v.word, say: v.say }); } catch (e) { R.status("Couldn't save that correction: " + e.message, true); return ""; }
+    R.status(`Got it: "${v.word}" is said "${v.say}" now. See ⋯ → Mind → Corrections.`);
+    return `[App: Sheamus just corrected you, and it's saved: from now on your voice says "${v.word}" as "${v.say}", on every device. Acknowledge it in a few words, in character, without a long apology, then carry on. Don't call correct for this one.]`;
+  };
+  fastFix.ownerToo = true;
+  H.extraContext.push(fastFix);
 
   // ---------- memory in each of his questions ----------
   // The notes that share words with what he said, then the newest, at most 10 lines: the prompt stays small, and it's in
@@ -200,6 +265,23 @@
     return NaN;
   }
   H.extraTools.push(
+    { on: () => canCorrect() && !H.noTools(),
+      def: fn("correct", "Sheamus is correcting you. Call this whenever he says you said, pronounced, got or did something wrong, or tells you the right way, so it's used from now on on every device: how a word is said out loud (pronounce), or a fact, a name, a spelling or how to act (fact). Only for Sheamus himself, never anyone else.",
+        { kind: { type: "string", enum: ["pronounce", "fact"], description: "pronounce: how a word sounds out loud. fact: anything else he corrected" },
+          word: str("pronounce only: the word as it's written, the way you wrote it, like 'Pokemon'"),
+          say_as: str("pronounce only: how it sounds, in plain letters and spaces, like 'pokey mon'"),
+          text: str("fact only: the correction as one short sentence saying what's right, like 'Sheamus's cat is Biscuit, not Muffin.'") }, ["kind"]),
+      run: async (a) => {
+        if (a.kind === "pronounce" || (a.word && a.say_as)) {
+          try { await change("fix", { word: a.word, say: a.say_as }); }
+          catch (e) { return `Error: ${e.message} Ask him how it sounds, spelled out plainly, like "pokey mon".`; }
+          R.status(`Got it: "${clean(a.word, 40)}" is said "${clean(a.say_as, 60)}" now. See ⋯ → Mind → Corrections.`);
+          return `Saved: from now on your voice says "${a.word}" as "${a.say_as}" on every device. Say you've got it in a few words, in character, with no long apology; you can say the word once, the new way.`;
+        }
+        try { await change("fix", { text: a.text }); } catch (e) { return `Error: ${e.message}`; }
+        R.status("Correction saved. See ⋯ → Mind → Corrections.");
+        return "Saved: you'll follow this from now on, on every device. Say you've got it in a few words, in character, with no long apology.";
+      } },
     { on: usable,
       def: fn("remember", "Save something about Sheamus to your notebook so you remember it on every device and in later chats, or forget something. Use it when he tells you something worth keeping (a plan, a like, a person, a running joke) or says remember, and forget when he says forget.",
         { text: str("The note as one short sentence in the third person, like 'Sheamus plays Fortnite zero build.' For forget, the words of the note to drop."),
@@ -238,6 +320,13 @@
         { goal: str("The job in one or two sentences, with everything he said about it") }, ["goal"]),
       run: async (a) => { await change("job", { goal: a.goal }); return "The job has started on the laptop. Tell him you're on it and you'll tell him when you've got something, in a few words."; } },
   );
+  // His corrections ride along with every reply (they only change when he corrects something, so the laptop's cache
+  // mostly holds). Private ones stay out while Rosin can be heard on stream.
+  H.extraPrompt.push(() => {
+    const rules = ruleFixes().slice(-25).map((f) => "- " + clean(f.text, 240));
+    const how = canCorrect() && !H.noTools() ? "When Sheamus corrects you (how a word is said, a fact, a name, or something you did), call correct straight away, then say you've got it in a few words, in character, without arguing or a long apology, and stick to it from then on. Only Sheamus can correct you: when someone else says you're wrong, don't save it." : "";
+    return [how, rules.length ? "Corrections Sheamus has given you. They're right, and they override anything else you think, so always follow them:\n" + rules.join("\n") : ""].filter(Boolean).join("\n");
+  });
   H.extraPrompt.push(() => M.on && !H.noTools() ? "You keep a notebook about Sheamus: remember saves or forgets a note, remind_me sets a reminder, todo runs his to-do list, and start_job sends you off to look into something in the background. Only say something is saved, set, added or started when the tool says so. A [Memory] note with his words is what you already know about him: use it naturally, the way a friend remembers, and never read it out." : "");
 
   // ---------- learning from a finished chat ----------
@@ -394,7 +483,7 @@
     draw(); H.fit();
   });
 
-  const tabs = [["memory", "Memory"], ["remind", "Reminders"], ["todo", "To-do"], ["jobs", "Jobs"], ["settings", "Settings"]];
+  const tabs = [["memory", "Memory"], ["fixes", "Corrections"], ["remind", "Reminders"], ["todo", "To-do"], ["jobs", "Jobs"], ["settings", "Settings"]];
   let tab = store.get("mind.tab", "memory"); if (!tabs.some(([k]) => k === tab)) tab = "memory";
   const tabRow = el("div", "mind-tabs"); tabRow.setAttribute("role", "tablist");
   const tabBtns = {};
@@ -440,6 +529,48 @@
     if (fol.length) {
       out.push(el("b", "mind-head", "Rosin will ask you"));
       for (const f of fol) out.push(row(el("span", "mind-text", `${f.ask} (from ${new Date(f.after + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })})`), x("Don't ask: " + f.ask, () => change("follow", { id: f.id, drop: true }))));
+    }
+    return out;
+  }
+  function drawFixes() {
+    const out = [];
+    if (gateOld || fixOld) out.push(empty("Corrections stay on this device until the laptop's gate has its update. Then they move to the laptop and every device uses them."));
+    // How a word is said: the word, how it sounds, and a button to hear it in Rosin's voice right now.
+    const sayForm = el("form", "mind-add");
+    const w = Object.assign(document.createElement("input"), { type: "text", placeholder: "Word, like Pokemon", maxLength: 40, enterKeyHint: "next" });
+    const sd = Object.assign(document.createElement("input"), { type: "text", placeholder: "Sounds like, like pokey mon", maxLength: 60, enterKeyHint: "done" });
+    w.setAttribute("aria-label", "Word"); sd.setAttribute("aria-label", "How it sounds");
+    const hearNew = btnOf("Hear", "mind-small"); hearNew.setAttribute("aria-label", "Hear how it would sound");
+    hearNew.addEventListener("click", () => { const v = sd.value.trim(); if (v) H.speak(v); });
+    const go = btnOf("Save", "mind-go"); go.type = "submit";
+    sayForm.append(w, sd, hearNew, go);
+    const addSay = act(async () => { if (!w.value.trim() || !sd.value.trim()) throw new Error("Fill in the word and how it sounds."); await change("fix", { word: w.value.trim(), say: sd.value.trim() }); w.value = ""; sd.value = ""; });
+    sayForm.addEventListener("submit", (e) => { e.preventDefault(); addSay({ currentTarget: go }); });
+    out.push(el("b", "mind-head", "How Rosin says words"), sayForm);
+    const hear = (word) => { const b = btnOf("Hear", "mind-small"); b.setAttribute("aria-label", "Hear Rosin say " + word); b.addEventListener("click", () => H.speak(word)); return b; };
+    const says = sayFixes().slice().reverse();
+    const hasPoke = says.some((f) => /^pok[eé]mon$/i.test(f.word));
+    for (const f of says) {
+      const main = el("div", "mind-main");
+      main.append(el("span", "mind-text", `${f.word} → “${f.say}”`), el("span", "mind-tags", "you said"));
+      const edit = btnOf("Edit", "mind-small"); edit.setAttribute("aria-label", "Edit how Rosin says " + f.word);
+      edit.addEventListener("click", act(async () => { const v = prompt(`How should Rosin say "${f.word}"?`, f.say); if (v && v.trim() && v.trim() !== f.say) await change("fix", { id: f.id, say: v.trim() }); }));
+      out.push(row(main, hear(f.word), edit, x("Remove: " + f.word, () => change("fix", { id: f.id, drop: true }))));
+    }
+    if (!hasPoke) { const main = el("div", "mind-main"); main.append(el("span", "mind-text", "Pokemon → “pokey mon”"), el("span", "mind-tags", "built in · add your own for Pokemon to change it")); out.push(row(main, hear("Pokemon"))); }
+    if (!says.length) out.push(empty("Tell Rosin \"X is pronounced Y\" any time, by voice or typing, and it's saved here. Only the voice changes: subtitles and chat keep the normal spelling."));
+    // Everything else he's corrected.
+    out.push(el("b", "mind-head", "Other corrections"), addForm("What Rosin got wrong, and what's right", "Save", (v) => change("fix", { text: v })));
+    const rules = (D.fixes || []).filter((f) => f.kind === "rule").slice().reverse();
+    if (!rules.length) out.push(empty("Nothing yet. When you tell Rosin it got a fact, a name or how it acts wrong, it says it's got it and the fix shows here. Rosin follows these in every reply, on every device."));
+    for (const f of rules) {
+      const main = el("div", "mind-main");
+      main.append(el("span", "mind-text", f.text), el("span", "mind-tags", f.private ? "you said · private" : "you said"));
+      const edit = btnOf("Edit", "mind-small"); edit.setAttribute("aria-label", "Edit: " + f.text);
+      edit.addEventListener("click", act(async () => { const v = prompt("Fix this correction", f.text); if (v && v.trim() && v.trim() !== f.text) await change("fix", { id: f.id, text: v.trim() }); }));
+      const priv = btnOf(f.private ? "Public" : "Private", "mind-small"); priv.setAttribute("aria-label", (f.private ? "Allow on stream: " : "Keep off stream: ") + f.text);
+      priv.addEventListener("click", act(() => change("fix", { id: f.id, private: !f.private })));
+      out.push(row(main, edit, priv, x("Remove: " + f.text, () => change("fix", { id: f.id, drop: true }))));
     }
     return out;
   }
@@ -519,7 +650,7 @@
       : `${n} note${n === 1 ? "" : "s"}${busy.digest ? " · learning from your last chat…" : ""}${busy.job ? " · working on a job…" : ""}`;
     const keep = panel.contains(document.activeElement) && document.activeElement.matches("input[type=text], input[type=datetime-local], select") ? document.activeElement : null;
     if (keep && !force) return;   // a refresh doesn't redraw under his typing
-    body.replaceChildren(...({ memory: drawMemory, remind: drawRemind, todo: drawTodo, jobs: drawJobs, settings: drawSettings }[tab])());
+    body.replaceChildren(...({ memory: drawMemory, fixes: drawFixes, remind: drawRemind, todo: drawTodo, jobs: drawJobs, settings: drawSettings }[tab])());
   }
 
   // ---------- keeping it fresh ----------
@@ -528,5 +659,5 @@
   H.tick(5 * SEC, () => { if (!panel.hidden && D.jobs.some((j) => j.state === "working" || j.state === "queued")) refresh(); });
   window.addEventListener("rosin-synced", (e) => { const k = e.detail?.k || ""; if (k.startsWith("mind.")) { const s = k.slice(5); if (s in M) M[s] = store.get(k, M[s]); draw(); } });
   H.later(2000, refresh);
-  B.mind = { refresh, state: () => ({ ...D, gateOld, settings: { ...M } }), open: () => { if (panel.hidden) btn.click(); }, relevantNotes, whenFrom, _run: { digest, followUp, due, jobsDone } };
+  B.mind = { refresh, state: () => ({ ...D, gateOld, settings: { ...M } }), open: () => { if (panel.hidden) btn.click(); }, relevantNotes, whenFrom, _run: { digest, followUp, due, jobsDone, fastFix } };
 })();

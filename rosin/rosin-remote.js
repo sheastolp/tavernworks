@@ -419,7 +419,7 @@
       if (lastA && lastA.at > lastSaid) {
         const first = !lastSaid; lastSaid = lastA.at; local.set("remote.heardAt", lastSaid);
         if (hear && !first && window.speechSynthesis && window.SpeechSynthesisUtterance) {
-          try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(plain(lastA.t))); } catch {}
+          try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(window.RosinSay ? window.RosinSay.apply(plain(lastA.t)) : plain(lastA.t))); } catch {}
         }
       }
       draw();

@@ -619,9 +619,24 @@ function noEmoji(t) {
 }
 
 // How the voice says words it gets wrong. Only the spoken copy changes: the subtitles and chat show what Rosin wrote.
-// Pokemon is "pokey mon" (Sheamus's call), in any spelling and inside names like PokemonCommunityGame.
+// Every pronunciation Sheamus has corrected (the mind's "say" fixes, ⋯ → Rosin → Mind → Corrections) comes first, then
+// the built-in rule: Pokemon is "pokey mon" (Sheamus's call), in any spelling and inside names like PokemonCommunityGame.
+// The same rules as rosin/rosin-say.js, which each device's own voice uses.
+const sayKey = (w) => String(w || "").normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+let sayRules = null;
+function sayCompile() {
+  sayRules = (mind.fixes || []).filter((f) => f.kind === "say" && f.word && f.say)
+    .slice().sort((a, b) => b.word.length - a.word.length)
+    .map((f) => ({ say: f.say, k: sayKey(f.word), re: new RegExp(`(?<![\\p{L}\\p{N}])${reEsc(sayKey(f.word)).replace(/ /g, "\\s+")}((?:'s|’s|s)?)(?![\\p{L}\\p{N}])`, "giu") }));
+}
+const keepCase = (orig, say) => (/^\p{Lu}/u.test(orig) && /^\p{Ll}/u.test(say) ? say[0].toUpperCase() + say.slice(1) : say);
 function sayAs(t) {
-  return String(t).normalize("NFC").replace(/pok[e\u00e9]mon/gi, (m, at, all) => {
+  let s = String(t).normalize("NFC");
+  if (!sayRules) sayCompile();
+  for (const r of sayRules) s = s.replace(r.re, (m, tail) => keepCase(m, r.say) + (tail ? (tail.length > 1 ? "'s" : "s") : ""));
+  if (sayRules.some((r) => /^pok[e\u00e9]mon$/.test(r.k))) return s;
+  return s.replace(/pok[e\u00e9]mon/gi, (m, at, all) => {
     const before = at > 0 && /[A-Za-z0-9]/.test(all[at - 1]) ? " " : "";
     const next = all[at + m.length] || "";
     const after = /[A-Za-z0-9]/.test(next) && next !== "s" ? " " : "";
@@ -3098,6 +3113,18 @@ function personaLines() {
 }
 const DC_FACES = "[neutral] [stoned] [happy] [laugh] [surprise] [anger] [confused]";
 // Fixed, so the laptop can keep it cached between messages. The same voice as the app, written for Discord.
+// Sheamus correcting how Rosin says a word, in Discord (text or voice): saved to the mind like anywhere else, and Rosin
+// is told so it can say it's got it. Only his own lines (owner), never anyone else's.
+function dcFixNote(lines) {
+  const got = [];
+  for (const l of lines) {
+    if (!l.q.owner) continue;
+    const v = parseSayFix(l.text);
+    if (!v) continue;
+    try { mindFix(v); got.push(v); } catch {}
+  }
+  return got.length ? "\n\n" + got.map((v) => `[App: Sheamus just corrected you, and it's saved: from now on your voice says "${v.word}" as "${v.say}", everywhere. Acknowledge it in a few words, in character, then carry on.]`).join("\n") : "";
+}
 function discordSystem(voice = false) {
   const owner = links.discord?.ownerName ? ` (on Discord he's ${links.discord.ownerName})` : "";
   return [
@@ -3106,6 +3133,7 @@ function discordSystem(voice = false) {
     "The stream's sudoku is a numbers puzzle, never a jigsaw: a 9x9 grid where every row, column and 3x3 box holds the numbers 1 to 9 once each, and viewers play by typing a cell and a number in chat, like B7 4. There are no pieces and no picture, so never call it a jigsaw.",
     ...personaLines(),
     "If you don't know something, say so.",
+    ...fixLines(false),
     `Right now you're in Discord, as a member of Sheamus's servers${owner}. People here are his friends, viewers and community. ` + (voice
       ? "You're in a voice channel, talking out loud: what people said was heard through their mics and written down, so it may be a bit off (your name may come out as Rosen). Your words are spoken aloud in your voice, so keep every reply to one or two short sentences, with no lists, links, emoji, emoticons or symbols."
       : "Your words are read, not spoken."),
@@ -3193,7 +3221,7 @@ async function dcWork() {
     for (const q of batch) { const prev = lines[lines.length - 1]; if (prev && prev.q.userId === q.userId) prev.text += " " + q.text; else lines.push({ q, text: q.text }); }
     const said = lines.map((l) => `${l.q.name}${l.q.owner ? " (Sheamus)" : ""}: ${l.text}${l.q.pics.length ? " (sent a picture)" : ""}`).join("\n");
     const images = (await Promise.all(batch.filter((b) => b.pics.length).map((b) => dcPics(b.pics)))).flat().slice(0, 2);
-    const user = { role: "user", content: `${note}\n\n${said}`, ...(images.length ? { images } : {}) };
+    const user = { role: "user", content: `${note}\n\n${said}${dcFixNote(lines)}`, ...(images.length ? { images } : {}) };
     const messages = [{ role: "system", content: discordSystem() }, ...c.turns.map(({ role, content }) => ({ role, content })), user];
     const { face, text } = dcClean(await askModel(messages));
     if (!text) throw fail(502, "The model's answer was empty.");
@@ -3636,7 +3664,7 @@ async function vcWork() {
     const lines = [];
     for (const q of batch) { const prev = lines[lines.length - 1]; if (prev && prev.q.userId === q.userId) prev.text += " " + q.text; else lines.push({ q, text: q.text }); }
     const said = lines.map((l) => `${l.q.name}${l.q.owner ? " (Sheamus)" : ""}: ${l.text}`).join("\n");
-    const user = { role: "user", content: `${note}\n\n${said}` };
+    const user = { role: "user", content: `${note}\n\n${said}${dcFixNote(lines)}` };
     const messages = [{ role: "system", content: discordSystem(true) }, ...c.turns.map(({ role, content }) => ({ role, content })), user];
     const { face, text } = dcClean(await askModel(messages));
     const spoken = text.replace(/https?:\/\/\S+/g, "").replace(/[*_`#>~|]/g, "").replace(/\s+/g, " ").trim();
@@ -4833,24 +4861,27 @@ function clipFile(req, url, res, origin) {
 //   POST /api/mind/todo     { text } | { id, done } | { words, done } | { id, drop: true }
 //   POST /api/mind/digest   { turns: [{ who, text }], today (YYYY-MM-DD) }   learn from a finished conversation (in the background)
 //   POST /api/mind/job      { goal } | { id, stop: true } | { id, seen: true } | { id, drop: true }
+//   POST /api/mind/fix      { word, say } | { text, private? } | { id, word?, say?, text?, private? } | { id, drop: true }
+//                           Sheamus's corrections: how to say a word (the voice uses it everywhere), or a fact or rule
+//                           Rosin must follow from then on (it rides along with every reply, Discord included).
 // Jobs run here, one at a time, with web search and page reading, and wait while a chat reply is being written.
 // Nothing in the mind ever leaves the laptop except to Sheamus's own devices (the laptop key) and the laptop's own model.
 const MIND_FILE = STATE_DIR && join(STATE_DIR, "mind.json");
 const MIND_PER_IP = { n: 900, ms: 10 * 60 * 1000 };
-const MIND_MAX = { notes: 300, follow: 60, reminders: 100, todos: 150, jobs: 30 };
+const MIND_MAX = { notes: 300, follow: 60, reminders: 100, todos: 150, jobs: 30, fixes: 200 };
 const JOB_STEPS = 8;
-const mind = { rev: 1, notes: [], follow: [], reminders: [], todos: [], jobs: [] };
+const mind = { rev: 1, notes: [], follow: [], reminders: [], todos: [], jobs: [], fixes: [] };
 try {
   if (MIND_FILE && existsSync(MIND_FILE)) {
     const j = JSON.parse(readFileSync(MIND_FILE, "utf8"));
-    for (const k of ["notes", "follow", "reminders", "todos", "jobs"]) if (Array.isArray(j[k])) mind[k] = j[k];
+    for (const k of ["notes", "follow", "reminders", "todos", "jobs", "fixes"]) if (Array.isArray(j[k])) mind[k] = j[k];
     mind.rev = (Number(j.rev) || 1) + 1;
     for (const jb of mind.jobs) if (jb.state === "working") { jb.state = "queued"; jb.step = "Starting again after the laptop restarted."; }
   }
 } catch (e) { console.error("couldn't read the mind file:", e.message); }
 let mindSaveTimer = null;
 function mindChanged() {
-  mind.rev++;
+  mind.rev++; sayRules = null;
   clearTimeout(mindSaveTimer);
   mindSaveTimer = setTimeout(() => saveFile(MIND_FILE, mind), 400);
 }
@@ -4977,6 +5008,78 @@ function mindTodo(b) {
   const t = { id: mindId("t"), text, done: false, at: Date.now() };
   mind.todos.push(t); trimList("todos"); mindChanged();
   return { ok: true, todo: t };
+}
+
+// ---- corrections ----
+// What a "sounds like" may hold: letters, spaces, hyphens and apostrophes, a few words; the word: a name or a few words.
+// The new way can't hold the word itself, or the voice would say it twice over.
+function fixSay(word, say) {
+  const w = String(word || "").normalize("NFC").replace(/[“”"]/g, "").replace(/^the word\s+/i, "").replace(/\s+/g, " ").trim();
+  const s2 = String(say || "").normalize("NFC").replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
+  if (!w || w.length > 40 || w.split(" ").length > 4 || !/^[\p{L}\p{N}][\p{L}\p{N}\p{M}' ’._-]*$/u.test(w)) throw fail(400, "The word should be a name or a few words.");
+  if (!s2 || s2.length > 60 || s2.split(" ").length > 8 || !/^[\p{L}][\p{L}\p{M}' ’-]*$/u.test(s2)) throw fail(400, "Write how it sounds in plain letters, like: pokey mon.");
+  if (sayKey(w) === sayKey(s2) || new RegExp(`(?<![\\p{L}\\p{N}])${reEsc(sayKey(w))}(?![\\p{L}\\p{N}])`, "iu").test(sayKey(s2))) throw fail(400, "The new way to say it can't hold the word itself.");
+  return { word: w, say: s2 };
+}
+function mindFix(b) {
+  if (b.id) {
+    const f = mind.fixes.find((x) => x.id === b.id);
+    if (!f) throw fail(404, "That correction is gone.");
+    if (b.drop) mind.fixes = mind.fixes.filter((x) => x !== f);
+    else if (f.kind === "say") { const v = fixSay(b.word ?? f.word, b.say ?? f.say); f.word = v.word; f.say = v.say; f.at = Date.now(); }
+    else {
+      if (b.text != null) { const t = mindText(b.text, 240); if (t.length < 3) throw fail(400, "Too short."); f.text = t; }
+      if (typeof b.private === "boolean") f.private = b.private;
+      f.at = Date.now();
+    }
+    mindChanged(); return { ok: true, fix: f };
+  }
+  if (b.word != null || b.say != null) {
+    const v = fixSay(b.word, b.say);
+    const same = mind.fixes.find((x) => x.kind === "say" && sayKey(x.word) === sayKey(v.word));
+    if (same) { same.word = v.word; same.say = v.say; same.at = Date.now(); mindChanged(); return { ok: true, fix: same, updated: true }; }
+    const f = { id: mindId("x"), kind: "say", word: v.word, say: v.say, at: Date.now() };
+    mind.fixes.push(f); trimList("fixes"); mindChanged();
+    return { ok: true, fix: f };
+  }
+  const text = mindText(b.text, 240);
+  if (text.length < 3) throw fail(400, "Say what Rosin got wrong and what's right.");
+  if (/\b(password|passcode|api key|pin code|card number|cvv|social security)\b/i.test(text)) throw fail(400, "Rosin doesn't keep passwords, keys, PINs or card numbers.");
+  const same = mind.fixes.find((x) => x.kind === "rule" && mindSame(x.text, text));
+  if (same) { same.text = text; same.at = Date.now(); if (typeof b.private === "boolean") same.private = b.private; mindChanged(); return { ok: true, fix: same, updated: true }; }
+  const f = { id: mindId("x"), kind: "rule", text, private: b.private === true, at: Date.now() };
+  mind.fixes.push(f); trimList("fixes"); mindChanged();
+  return { ok: true, fix: f };
+}
+// A plain pronunciation correction in what Sheamus said ("X is pronounced Y", "pronounce X as Y", "say 'X' like Y"),
+// the same reading as rosin/rosin-say.js. For Discord, where Rosin has no tools; the app uses its own copy.
+function parseSayFix(text) {
+  const t = String(text || "").replace(/^\s*(?:hey\s+)?rosin\b[,:!]?\s*/i, "");
+  const sayPart = (x) => String(x).replace(/^["“'‘]/, "").split(/["”,.!?;:]/)[0].replace(/\s+(?:not|instead|okay|ok|please)\b.*$/i, "");
+  const tryIt = (w, x) => { try { return fixSay(w, sayPart(x)); } catch { return null; } };
+  const m = /\s+is\s+(?:actually\s+|really\s+)?pronounced\s+(?:like\s+|as\s+)?/i.exec(t);
+  if (m) {
+    const left = t.slice(0, m.index).replace(/\s+$/, "");
+    let w = (/["“‘']([^"”’']{1,40})["”’']$/.exec(left) || [])[1];
+    if (!w) {
+      const toks = left.split(/[\s,;:!?(]+/).filter(Boolean);
+      const out = toks.length ? [toks.pop().replace(/[.]+$/, "")] : [];
+      while (toks.length && out.length < 3 && /^[\p{Lu}\p{N}]/u.test(toks[toks.length - 1]) && !/^(?:I|No|So|And|But|Actually|Also|Okay|Ok|Rosin|Hey)$/.test(toks[toks.length - 1])) out.unshift(toks.pop());
+      w = out.join(" ");
+    }
+    const v = tryIt(w, t.slice(m.index + m[0].length)); if (v) return v;
+  }
+  for (const re of [/\bpronounce\s+["“'‘]?([\p{L}\p{N}][\p{L}\p{N}' ’._-]{0,38}?)["”'’]?\s+(?:as|like)\s+(.{1,62})/iu, /\bsay\s+["“‘']([^"”’']{1,40})["”’']\s+(?:as|like)\s+(.{1,62})/iu]) {
+    const o = re.exec(t); if (!o) continue;
+    const v = tryIt(o[1], o[2]); if (v) return v;
+  }
+  return null;
+}
+// His corrections for a system prompt: what he's told Rosin is right, to follow every time. Private ones stay out
+// where others can hear (Discord).
+function fixLines(withPrivate = false) {
+  const rules = mind.fixes.filter((f) => f.kind === "rule" && (withPrivate || !f.private)).slice(-25).map((f) => "- " + f.text);
+  return rules.length ? ["Corrections Sheamus has given you. They're right, and they override anything else you think, so always follow them:", ...rules] : [];
 }
 
 // ---- learning from a conversation ----
@@ -5133,7 +5236,7 @@ function mindView() {
   const keep = mind.reminders.filter((r) => !(r.said && r.said < stale));
   if (keep.length !== mind.reminders.length) { mind.reminders = keep; tidy = true; }
   if (tidy) mindChanged();
-  return { rev: mind.rev, notes: mind.notes, follow: mind.follow, reminders: mind.reminders, todos: mind.todos,
+  return { rev: mind.rev, notes: mind.notes, follow: mind.follow, reminders: mind.reminders, todos: mind.todos, fixes: mind.fixes,
     jobs: mind.jobs.map((j) => ({ ...j, steps: j.steps.slice(-8) })), busy: { digest: digesting || DIGESTS.length > 0, job: jobRunning?.id || "" }, persist: !!MIND_FILE };
 }
 async function mindRoute(kind, b) {
@@ -5154,6 +5257,7 @@ async function mindRoute(kind, b) {
     case "todo": return { ...mindTodo(b), rev: mind.rev };
     case "digest": return mindDigestQueue(b);
     case "job": return { ...mindJob(b), rev: mind.rev };
+    case "fix": return { ...mindFix(b), rev: mind.rev };
   }
   throw fail(404, "Not here");
 }
@@ -5174,7 +5278,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, fixes: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
@@ -5343,7 +5447,7 @@ const server = http.createServer(async (req, res) => {
       if (spKind !== "token" && !allowed("sync:" + clientIp(req), SYNC_PER_IP)) return send(res, 429, { error: "Too many Spotify requests. Wait a few minutes." }, origin);
       return send(res, 200, await spotifyRoute(spKind, req), origin);
     }
-    const mindKind = /^\/api\/mind\/(get|note|forget|edit|follow|remind|fire|todo|digest|job)$/.exec(url.pathname)?.[1];
+    const mindKind = /^\/api\/mind\/(get|note|forget|edit|follow|remind|fire|todo|digest|job|fix)$/.exec(url.pathname)?.[1];
     if (mindKind && req.method === "POST") {
       if (!allowed("mind:" + clientIp(req), MIND_PER_IP)) return send(res, 429, { error: "Too many notebook requests. Wait a few minutes." }, origin);
       return send(res, 200, await mindRoute(mindKind, await readJson(req)), origin);
