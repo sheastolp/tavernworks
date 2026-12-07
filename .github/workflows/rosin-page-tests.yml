@@ -127,7 +127,7 @@ jobs:
       - name: Rosin picks its own small talk, can stay quiet and backs off
         if: always()
         working-directory: .github/rosin-tests
-        run: SHOTS="$RUNNER_TEMP/shots" node test_quiet_page.js
+        run: SHOTS="$RUNNER_TEMP/shots" node test_own_mind_page.js
       - name: The laptop knows when Sheamus is live
         if: always()
         working-directory: .github/rosin-tests
