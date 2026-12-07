@@ -1,6 +1,6 @@
 /* rosin-initiative.js: initiative mode, Rosin speaking up on its own (load after rosin-web.js and rosin-google.js).
  *
- * ⋯ → Initiative holds every switch, kept on this device only:
+ * ⋯ → Mind → Initiative holds every switch, kept on this device only:
  * - How chatty: Off, Rarely, Sometimes, Often or Chatty. It sets how often Rosin makes small talk in a quiet room and
  *   which of the things below it bothers to bring up.
  * - Quiet times (say 11 PM to 8 AM) and "Hush for an hour": Rosin says nothing on its own then (answers still work).
@@ -448,7 +448,7 @@
   H.tick(5 * MIN, () => checkGoogle(false));
   H.later(45 * SEC, () => checkGoogle(false));
 
-  // ---------- ⋯ → Initiative ----------
+  // ---------- ⋯ → Mind → Initiative ----------
   const panel = el("div", "tray"); panel.id = "initiative"; panel.hidden = true; panel.setAttribute("aria-label", "Initiative");
   document.getElementById("controls").insertBefore(panel, document.getElementById("say"));
   const openBtn = el("button", "", "Initiative"); openBtn.type = "button"; openBtn.id = "btn-initiative";

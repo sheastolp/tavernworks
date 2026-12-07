@@ -84,7 +84,7 @@
   }
   const sameLetters = (a, b) => [...a].sort().join("") === [...b].sort().join("");
   // Who reads: this PC, when OBS is here, the scene is the game's and someone wants it (play along is on somewhere,
-  // ⋯ → Words is open, or Sheamus just asked about the game).
+  // ⋯ → Watch → Words is open, or Sheamus just asked about the game).
   const readsHere = () => B.obs.connected() && onScene() && !!gameSource() && H.eyes() && (S.play || !panel.hidden || RD.want);
   async function readTick() {
     if (RD.busy) return;
@@ -259,7 +259,7 @@
   });
   H.instantTest?.push((text) => /\b(?:play(?:ing)?|stop|quit) (?:playing )?(?:words on stream|wos|the word game)\b/i.test(String(text || "")));
 
-  // ---------- ⋯ → Words ----------
+  // ---------- ⋯ → Watch → Words ----------
   const controls = document.getElementById("controls");
   const panel = el("div", "tray"); panel.id = "wos"; panel.hidden = true; panel.setAttribute("aria-label", "Words on Stream");
   controls.insertBefore(panel, document.getElementById("say"));

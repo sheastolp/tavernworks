@@ -8,6 +8,7 @@
 //    PC and Windows app sizes, and the I'm back chip on the main screen hands back in one tap.
 // Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_solo_page.js
 require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
+require("./folds_open.js");   // the options it reads start open (they sit in folds in ⋯)
 const { chromium } = require("playwright");
 const fs = require("fs"), os = require("os"), path = require("path");
 const SHOTS = process.env.SHOTS;

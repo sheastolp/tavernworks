@@ -1907,8 +1907,8 @@ async function googleSetup() {
 //   POST /api/twitch/host/link { clientId } / check / unlink   link Sheamus's own channel account for Rosin's host powers
 //   POST /api/twitch/host/do { power, do, …, by, why }  one host action (title, poll, prediction, raid, ad, moderation)
 //   (twitch.ads in /api/sync: the channel's ad schedule while he's live, read with the host link; see "Twitch ad breaks")
-//   POST /api/twitch/redeem/make / set / done / remove / said   the Talk to Rosin and Give Rosin a job channel points
-//                                         redeems ({ which: "talk" | "job" }; see "Talk to Rosin and Give Rosin a job")
+//   POST /api/twitch/redeem/make / set / done / remove / said   the Talk to Rosin, Give Rosin a job and Rosin plays DJ
+//                                         redeems ({ which: "talk" | "job" | "music" }; see "Talk to Rosin, Give Rosin a job and Rosin plays DJ")
 //   GET  /api/spotify/token   a fresh Spotify access token from the sign-in the laptop keeps (it refreshes it)
 //   POST /api/spotify/link { clientId, refresh, scope } / unlink   hand a device's Spotify sign-in to the laptop, or drop it
 //
@@ -2186,7 +2186,7 @@ setInterval(() => { if (remote.desk && !deskLive()) { remote.desk = null; bump()
 // It waits here for Rosin's commands (POST /api/stage/pull, a long poll that also says the page is open and what it
 // shows), and Rosin, on any of his devices, sends them (POST /api/stage/do). No OBS WebSocket: the pages listen for
 // themselves. OBS holds a "stage pass", not the laptop key: the pass only lets a page hear its commands and say how it's
-// doing, nothing else. Rosin's ⋯ → Pages shows it masked, to copy into the OBS links, and can make a new one.
+// doing, nothing else. Rosin's ⋯ → OBS → Pages shows it masked, to copy into the OBS links, and can make a new one.
 //
 //   POST /api/stage/pull { page, since, first, wait, status }   (stage pass or key) commands for that page, at once or as they come
 //   GET  /api/stage                                       (key) which pages are open in OBS, and what they show
@@ -2898,7 +2898,7 @@ async function adsTick(force = false) {
 }
 setTimeout(() => { adsTick().catch(() => {}); setInterval(() => adsTick().catch(() => {}), ADS_EVERY_MS); }, Math.min(6000, ADS_EVERY_MS + 1000));
 
-// ---------- Talk to Rosin and Give Rosin a job: channel points redeems ----------
+// ---------- Talk to Rosin, Give Rosin a job and Rosin plays DJ: channel points redeems ----------
 // Sheamus, Dec 6: "Make a twitch redeem that allows the viewer to talk to rosin", then "Make a redeem that allows 1 job
 // to be created in rosin". The laptop makes both rewards on his channel (Twitch's Create Custom Rewards, with the host
 // link and its channel:manage:redemptions scope), so it's the one app allowed to mark redemptions done or refund them.
@@ -2912,11 +2912,15 @@ setTimeout(() => { adsTick().catch(() => {}); setInterval(() => adsTick().catch(
 //         The redemption stays waiting while the job runs; it's marked done when the job finishes and refunded when it
 //         doesn't (turned down, stopped, failed, the viewer is on the leave-alone list, or two viewer jobs are already
 //         going). The device that answers chat then tells the viewer what Rosin found, out loud.
+//   music: a viewer redeems it with skip, pause, play or a song to queue. Like talk, the line shows up in chat and the
+//         device answering chat does it with Rosin's own Spotify control (rosin/rosin-redeem.js), says so by name, then
+//         tells the laptop: done, or refunded when it couldn't (Spotify isn't connected, no song matched, the viewer
+//         is on the leave-alone list, Auto-Mod held it).
 // The laptop also keeps the promise when no device is there: a talk redemption still waiting after REDEEM_STALE_MS is
 // refunded, and with "pause when Rosin isn't open" on, a reward is paused while no device answers chat.
 // Settings (the name, cost, prompt, cooldown, per-viewer limit) are Twitch's own, kept on the reward; the laptop keeps
 // only the rewards' ids, the auto-pause switches and what it has handled (redeem.json), and shares it all as
-// twitch.redeem in /api/sync (the talk reward at the top, the job reward under .job).
+// twitch.redeem in /api/sync (the talk reward at the top, the job reward under .job, the music reward under .music).
 //   need: "" (made, or ready to make), "link" (no host link), "relink" (the link is older than redeems).
 const REDEEM_SCOPE = "channel:manage:redemptions";
 const REDEEM_FILE = STATE_DIR && join(STATE_DIR, "redeem.json");
@@ -2928,25 +2932,26 @@ const REDEEM_JOBS_MAX = 2;                                                      
 const REDEEM_KINDS = {
   talk: { name: "Talk to Rosin", color: "#E0884A", defaults: { title: "Talk to Rosin", cost: 500, prompt: "Say something to Rosin and it answers you out loud on stream.", cooldown: 60, perStream: 0 } },
   job: { name: "Give Rosin a job", color: "#5E8C4A", defaults: { title: "Give Rosin a job", cost: 2000, prompt: "Ask Rosin to look something up on the web. It reads up on it, then tells you what it found on stream.", cooldown: 300, perStream: 1 } },
+  music: { name: "Rosin plays DJ", color: "#4A7AB8", defaults: { title: "Rosin plays DJ", cost: 300, prompt: "Tell Rosin: skip, pause, play, or a song to add to the queue (like Blinding Lights by The Weeknd).", cooldown: 60, perStream: 0 } },
 };
 const REDEEM_DEFAULTS = REDEEM_KINDS.talk.defaults;
 const redeemOne = () => ({ id: "", autoPause: true, pausedByRosin: false, reward: null, lookedAt: 0, making: false });
-const redeem = { talk: redeemOne(), job: redeemOne(), need: "link", err: "", scopeAt: 0, awayAt: 0, recent: [], taken: [], loose: [] };
+const redeem = { talk: redeemOne(), job: redeemOne(), music: redeemOne(), need: "link", err: "", scopeAt: 0, awayAt: 0, recent: [], taken: [], loose: [] };
 try {
   if (REDEEM_FILE) {
     const j = JSON.parse(readFileSync(REDEEM_FILE, "utf8"));
     const take = (o, s) => { if (!s) return; o.id = String(s.id || ""); o.autoPause = s.autoPause !== false; o.pausedByRosin = !!s.pausedByRosin; };
-    take(redeem.talk, j); take(redeem.job, j.job);
+    take(redeem.talk, j); take(redeem.job, j.job); take(redeem.music, j.music);
     redeem.recent = Array.isArray(j.recent) ? j.recent.slice(-30) : [];
     redeem.taken = Array.isArray(j.taken) ? j.taken.map(String).slice(-200) : [];
   }
 } catch {}
 const saveRedeem = () => {
   const o = (x) => ({ id: x.id, autoPause: x.autoPause, pausedByRosin: x.pausedByRosin });
-  saveFile(REDEEM_FILE, { ...o(redeem.talk), job: o(redeem.job), recent: redeem.recent.slice(-30), taken: redeem.taken.slice(-200) });
+  saveFile(REDEEM_FILE, { ...o(redeem.talk), job: o(redeem.job), music: o(redeem.music), recent: redeem.recent.slice(-30), taken: redeem.taken.slice(-200) });
 };
-const redeemWhich = (v) => (v === "job" ? "job" : "talk");
-function redeemRelinked() { redeem.need = links.host ? "" : "link"; redeem.err = ""; redeem.scopeAt = 0; redeem.talk.lookedAt = redeem.job.lookedAt = 0; }
+const redeemWhich = (v) => (v === "job" || v === "music" ? v : "talk");
+function redeemRelinked() { redeem.need = links.host ? "" : "link"; redeem.err = ""; redeem.scopeAt = 0; redeem.talk.lookedAt = redeem.job.lookedAt = redeem.music.lookedAt = 0; }
 redeemRelinked();
 const viewerJobs = () => mind.jobs.filter((j) => j.viewer);
 const viewerJobsGoing = () => viewerJobs().filter((j) => j.state === "queued" || j.state === "working").length;
@@ -2955,12 +2960,13 @@ function redeemShared() {
     const r = o.reward;
     return r ? { title: r.title, cost: r.cost, prompt: r.prompt, on: r.on, paused: r.paused, cooldown: r.cooldown, perStream: r.perStream, cooldownLeft: r.cooldownUntil ? Math.max(0, r.cooldownUntil - Date.now()) : 0 } : null;
   };
-  const t = redeem.talk, j = redeem.job, recent = (k) => redeem.recent.filter((x) => (x.for || "talk") === k).slice(-10);
+  const t = redeem.talk, j = redeem.job, m = redeem.music, recent = (k) => redeem.recent.filter((x) => (x.for || "talk") === k).slice(-10);
   return { need: redeem.need, err: redeem.err, made: !!t.id, id: t.id, autoPause: t.autoPause, reward: view(t), defaults: REDEEM_KINDS.talk.defaults, recent: recent("talk"),
     job: { made: !!j.id, id: j.id, autoPause: j.autoPause, reward: view(j), defaults: REDEEM_KINDS.job.defaults, max: REDEEM_JOBS_MAX, recent: recent("job"),
       // The viewer jobs of the last day, so the device answering chat can tell each viewer what Rosin found.
       jobs: viewerJobs().filter((x) => !x.end || Date.now() - x.end < 24 * 3600000).slice(-6).map((x) => ({ id: x.id, login: x.viewer.login, user: x.viewer.user, goal: x.goal,
-        state: x.state, step: x.step, result: x.result || "", why: x.why || "", at: x.at, end: x.end || 0, said: !!x.viewer.said })) } };
+        state: x.state, step: x.step, result: x.result || "", why: x.why || "", at: x.at, end: x.end || 0, said: !!x.viewer.said })) },
+    music: { made: !!m.id, id: m.id, autoPause: m.autoPause, reward: view(m), defaults: REDEEM_KINDS.music.defaults, recent: recent("music") } };
 }
 // Twitch's reward, in the few fields Rosin shows.
 const rewardOf = (d) => ({ title: String(d.title || ""), cost: Number(d.cost) || 0, prompt: String(d.prompt || ""), on: d.is_enabled !== false, paused: !!d.is_paused,
@@ -3084,21 +3090,21 @@ async function redeemRoute(kind, b) {
       redeemNote({ for: k, kind: "removed", what: "Removed the redeem from your channel." });
       return { ok: true, said: k === "job" ? "The redeem is off your channel. Jobs viewers already gave Rosin still finish." : "The redeem is off your channel. Waiting redemptions go back to Twitch's queue." };
     }
-    if (kind === "done" && k === "talk") {
+    if (kind === "done" && (k === "talk" || k === "music")) {
       // One the page answered (status "done") or couldn't (status "refund", with why), named by who and what they said.
       const login = loginOf(b.login), text = redeemText(b.text, 600), refund = b.status === "refund";
       if (!/^\w{2,25}$/.test(login)) throw fail(400, "Whose redemption?");
       let hit = null;
       for (let i = 0; i < 3 && !hit; i++) {
         if (i) await new Promise((d) => setTimeout(d, 1500));   // chat can be a moment ahead of Twitch's list
-        const list = (await redeemWaiting("talk")).filter((r) => loginOf(r.user_login) === login);
+        const list = (await redeemWaiting(k)).filter((r) => loginOf(r.user_login) === login);
         hit = list.find((r) => sameWords(r.user_input, text)) || (text ? null : list[0]) || (i === 2 ? list[0] : null);
       }
       const user = redeemText(b.user || login, 40), why = redeemText(b.why, 120);
       if (!hit) return { ok: true, found: false };
       await redeemMark(o.id, [hit.id], refund ? "CANCELED" : "FULFILLED");
       console.log(new Date().toISOString(), `twitch: ${refund ? "refunded" : "answered"} ${login}'s redeem`);
-      redeemNote({ for: "talk", kind: refund ? "refund" : "done", user, text: redeemText(hit.user_input || text, 160), why });
+      redeemNote({ for: k, kind: refund ? "refund" : "done", user, text: redeemText(hit.user_input || text, 160), why, what: k === "music" && !refund ? redeemText(b.what, 120) : undefined });
       return { ok: true, found: true };
     }
   } catch (e) { throw redeemErr(e); }
@@ -3153,17 +3159,17 @@ async function redeemJobsSettle() {
 // The loop: keep the rewards' settings fresh, pause them while no device answers chat, refund what waited too long,
 // and pick up job redemptions.
 async function redeemTick(force = false) {
-  const was = JSON.stringify([redeem.need, redeem.talk.reward, redeem.job.reward]);
+  const was = JSON.stringify([redeem.need, redeem.talk.reward, redeem.job.reward, redeem.music.reward]);
   try {
     if (!links.host) { if (redeem.need !== "link") { redeem.need = "link"; bump(); } return; }
     const now = Date.now(), h = twitchHere.holder, answering = !!(h && now - h.at < HOLD_MS);
-    if (!redeem.talk.id && !redeem.job.id) {
+    if (!redeem.talk.id && !redeem.job.id && !redeem.music.id) {
       if (force || now - redeem.talk.lookedAt > REDEEM_LOOK_MS) { redeem.talk.lookedAt = now; try { await redeemReady(); redeem.err = ""; } catch {} }
       if (redeem.loose.length) await redeemJobsSettle();
       return;
     }
     if (answering) redeem.awayAt = 0; else if (!redeem.awayAt) redeem.awayAt = now;
-    for (const k of ["talk", "job"]) {
+    for (const k of ["talk", "job", "music"]) {
       const o = redeem[k];
       if (!o.id) continue;
       if (force || now - o.lookedAt > REDEEM_LOOK_MS) {
@@ -3191,7 +3197,7 @@ async function redeemTick(force = false) {
   } catch (e) {
     redeem.err = String(e.message || e).slice(0, 160);
     if (e.twitchStatus === 401 || e.twitchStatus === 403) { redeem.need = "relink"; if (links.host) links.host.scopes = (links.host.scopes || []).filter((x) => x !== REDEEM_SCOPE); }
-  } finally { if (JSON.stringify([redeem.need, redeem.talk.reward, redeem.job.reward]) !== was) bump(); }
+  } finally { if (JSON.stringify([redeem.need, redeem.talk.reward, redeem.job.reward, redeem.music.reward]) !== was) bump(); }
 }
 setTimeout(() => { redeemTick(true).catch(() => {}); setInterval(() => redeemTick().catch(() => {}), REDEEM_EVERY_MS); }, Math.min(7000, REDEEM_EVERY_MS + 1500));
 
@@ -4851,7 +4857,7 @@ function clipGameLater(it) {
 }
 
 // Is the stream on right now? Asked at most once a minute (false: Twitch says offline; null: couldn't tell).
-const CLIP_OFFLINE = "You're not live on Twitch right now, so there's nothing for Rosin to clip. Off stream, Rosin clips from the Rosin Windows app's own recording while a game runs there (1.4.0 or newer, with Record my games off stream on in ⋯ → Video → Clips → Settings).";
+const CLIP_OFFLINE = "You're not live on Twitch right now, so there's nothing for Rosin to clip. Off stream, Rosin clips from the Rosin Windows app's own recording while a game runs there (1.4.0 or newer, with Record my games off stream on in ⋯ → Clips → Settings).";
 async function clipLive() {
   if (ac.live && Date.now() - ac.live.at < 60000) return ac.live.on;
   let on = null;
@@ -5916,7 +5922,7 @@ const server = http.createServer(async (req, res) => {
       if (!allowed("stage:" + clientIp(req), STAGE_PER_IP)) return send(res, 429, { error: "Too many page checks. Wait a few minutes." }, origin);
       if (!stagePassOk(req) && !(KEY_HASH && keyOk(req))) {
         if (req.headers["x-stage-pass"]) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
-        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → Pages.", locked: true }, origin);
+        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → OBS → Pages.", locked: true }, origin);
       }
       return await stagePull(req, res, origin, !!(KEY_HASH && keyOk(req)));
     }
@@ -5925,7 +5931,7 @@ const server = http.createServer(async (req, res) => {
       if (!allowed("chestget:" + clientIp(req), CHEST_GET)) return send(res, 429, { error: "Too many chest checks. Wait a few minutes." }, origin);
       if (!stagePassOk(req) && !(KEY_HASH && keyOk(req))) {
         if (req.headers["x-stage-pass"]) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
-        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → Pages.", locked: true }, origin);
+        return send(res, 401, { error: "That stage pass is wrong or old. Copy the OBS link again from Rosin's ⋯ → OBS → Pages.", locked: true }, origin);
       }
       return await chestGet(url, req, res, origin);
     }

@@ -1,4 +1,4 @@
-// ⋯ → Settings → Screen → "Minimize Rosin" in the real Rosin page: it shows in the Android and Windows apps (not in a
+// ⋯ → Settings → General → "Minimize Rosin" in the real Rosin page: it shows in the Android and Windows apps (not in a
 // plain browser, which has no overlay), fits at phone, Legion Go 2, PC and Windows app sizes, switches the app's
 // small orb on and off, and follows when the app changes it (the orb's hold, the notification, the tray, Ctrl+Alt+M).
 require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
@@ -36,10 +36,10 @@ const sizes = [
     await page.goto("http://127.0.0.1:8099/rosin/" + (s.q || ""));
     await page.evaluate(() => document.getElementById("wake")?.click());
     await page.waitForTimeout(1800);
-    await page.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.getElementById("btn-more").click(); RosinBrain.menu.open("settings"); RosinBrain.menu.tab("screen"); });
+    await page.evaluate(() => { const m = document.getElementById("more"); if (m.hidden) document.getElementById("btn-more").click(); RosinBrain.menu.open("settings"); RosinBrain.menu.tab("you"); });
     await page.waitForTimeout(250);
     const row = await page.evaluate(() => {
-      const pane = document.querySelector(".menu-pane[data-tab=screen]");
+      const pane = document.querySelector(".menu-pane[data-tab=you]");
       const l = [...document.querySelectorAll("#more label.chk")].find((n) => /^Minimize Rosin/.test(n.textContent.trim()));
       if (!l) return null;
       l.scrollIntoView({ block: "nearest" });
@@ -48,7 +48,7 @@ const sizes = [
         hscroll: document.documentElement.scrollWidth > innerWidth, checked: box.checked, text: l.textContent.trim() };
     });
     if (!s.app) { ok(!row, `${s.name}: no Minimize Rosin switch in a plain browser`, row); await ctx.close(); continue; }
-    ok(row && row.inScreen && row.shown, `${s.name}: Minimize Rosin is in Settings → Screen`, row);
+    ok(row && row.inScreen && row.shown, `${s.name}: Minimize Rosin is in Settings → General`, row);
     ok(row && row.fits && !row.hscroll && row.h >= (s.h <= 500 ? 36 : 40), `${s.name}: the switch fits and is big enough to tap (${row && row.h}px)`, row);
     ok(row && !row.checked, `${s.name}: off to start`, row);
     if (OUT) await page.screenshot({ path: `${OUT}/mini-${s.name}-settings.png` });

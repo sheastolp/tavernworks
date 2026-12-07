@@ -10,6 +10,7 @@
 //  - both boxes fit, with tap-sized controls, at phone, Legion Go 2 (both ways), PC and phone-sideways sizes.
 // Run with the repo root served on 127.0.0.1:8099: node test_redeem_page.js
 require("./phones_standalone.js");
+require("./folds_open.js");   // the options it reads start open (they sit in folds in ⋯)
 const { chromium } = require("playwright");
 const http = require("http");
 const { spawn } = require("child_process");

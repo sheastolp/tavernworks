@@ -6,7 +6,7 @@
 //   - Nothing is typed with Marbles not up, with joining off, or while another device answers chat.
 //   - "Rosin, join the race" joins at once (once), "stop joining races" and "join races" switch it.
 //   - An older gate (no races in /health) never gets !play: the page says the gate needs its update.
-//   - ⋯ → Stream → Races fits at phone, phone landscape, Legion Go 2, PC and Windows app sizes.
+//   - ⋯ → Watch → Races fits at phone, phone landscape, Legion Go 2, PC and Windows app sizes.
 // Run like test_stage.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_marbles.js
 require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
@@ -101,7 +101,7 @@ const later = (pg, secs) => pg.evaluate((s) => { window.__shift += s * 1000; }, 
   // 2. The Legion answers chat, with Marbles not up yet.
   const said = [];
   const leg = await rosin(browser, { name: "legion-go-2", w: 1280, h: 800, ua: LEGION }, { said, marbles: false });
-  ok(await leg.pg.evaluate(() => !!document.getElementById("btn-marbles") && !!document.getElementById("btn-marbles").closest("#menu-stream")), "Races sits in ⋯ → Stream");
+  ok(await leg.pg.evaluate(() => !!document.getElementById("btn-marbles") && !!document.getElementById("btn-marbles").closest("#links-watch")), "Races sits above ⋯ → Watch");
   ok((await st(leg.pg)).on === true, "joining races is on to start with");
   await leg.pg.evaluate(() => window.__chat("viewer_one", "!play"));
   await wait(2500);
@@ -159,7 +159,7 @@ const later = (pg, secs) => pg.evaluate((s) => { window.__shift += s * 1000; }, 
   await openTray(leg.pg, "marbles", "btn-marbles");
   await leg.pg.waitForTimeout(400);
   const fl = await fits(leg.pg, "marbles");
-  ok(fl.open && !fl.bad.length && !fl.hscroll, "legion-go-2: ⋯ → Races fits", fl);
+  ok(fl.open && !fl.bad.length && !fl.hscroll, "legion-go-2: ⋯ → Watch → Races fits", fl);
   ok(await leg.pg.evaluate(() => document.querySelectorAll("#marbles .mb-log p").length >= 3), "the panel lists the races and joins");
   if (SHOTS) await leg.pg.screenshot({ path: `${SHOTS}/marbles-legion-go-2.png` });
   ok(!leg.errs.length, "legion: no page errors", leg.errs.join(" | "));
@@ -193,7 +193,7 @@ const later = (pg, secs) => pg.evaluate((s) => { window.__shift += s * 1000; }, 
     await openTray(d.pg, "marbles", "btn-marbles");
     await d.pg.waitForTimeout(400);
     const f = await fits(d.pg, "marbles");
-    ok(f.open && !f.bad.length && !f.hscroll, `${s.name}: ⋯ → Races fits`, f);
+    ok(f.open && !f.bad.length && !f.hscroll, `${s.name}: ⋯ → Watch → Races fits`, f);
     if (SHOTS) await d.pg.screenshot({ path: `${SHOTS}/marbles-${s.name}.png` });
     ok(!d.errs.length, `${s.name}: no page errors`, d.errs.join(" | "));
     await d.ctx.close();

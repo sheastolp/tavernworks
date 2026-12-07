@@ -1,11 +1,11 @@
 /* rosin-web.js: Rosin's brain on tavernworks.dev/rosin/ (no Open-LLM-VTuber needed).
  *
  * - Thinks with Ollama on the FX705 through the Local AI gate (the same one tavernworks.dev/local-ai/chat/ uses).
- * - Talks with the browser's own voices (speechSynthesis). Listens with its speech recognition, or the laptop's Whisper (tap to talk).
+ * - Talks only in the voice server's voice (Kokoro on the laptop, through the gate), never the device's own voice. Listens with its speech recognition, or the laptop's Whisper (tap to talk).
  * - Picks Rosin's face from the [tags] in each reply, pulses the eye while talking, shows subtitles and a chat history.
  * - Optional: reads a Twitch channel's chat (anonymous, read-only) and answers it with rate limits and spam filters.
  * - Chats stay in this browser (localStorage). Settings and links are shared between Sheamus's devices through the
- *   laptop (rosin-sync.js); each device keeps its own chat history, microphone and device-only voices.
+ *   laptop (rosin-sync.js); each device keeps its own chat history and microphone.
  * - The laptop's gate only answers devices with its key (/gate-key.js, shared with the Local AI chat).
  * - Keeps going with the tab in the background (/keep-awake.js): unthrottled timers, Twitch reconnects and
  *   heartbeats, a re-check of the laptop as soon as the tab comes back, and the screen kept on while it shows.
@@ -29,6 +29,11 @@
   // what they already read. Past CTX_MAX the oldest part is dropped in one go, down to CTX_KEEP, not a message per turn.
   const CTX_MAX = 650, CTX_KEEP = 250;
   const MAX_TOOL_ROUNDS = 3;
+  // Time limits so the "..." never sits forever (Sheamus, Dec 6: "Rosin needs to say what it is thinking instead of
+  // getting stuck thinking"). If the laptop sends no words for this long, Rosin stops waiting; if it goes quiet partway
+  // through a reply, Rosin says what it has written so far.
+  const LIM = window.ROSIN_TEST_LIMITS || {};   // tests shorten these
+  const FIRST_WORD_MS = LIM.first || 60000, FIRST_WORD_IDLE_MS = LIM.idle || 40000, STALL_MS = LIM.stall || 20000;
   // Other parts of the page (rosin-google.js) can give Rosin more tools: { def, run(args, signal, ctx), on() }.
   // prompt() lines go in the system prompt while their tools are on.
   const extraTools = [], extraPrompt = [];
@@ -116,9 +121,9 @@
     // Picks saved before Nov 27 (Ollama's Qwen3 4B) give way once to the AI Pool, Sheamus's llama.cpp Qwen2.5 14B.
     model: store.get("modelv", 0) >= 2 ? store.get("model", "") : "",
     voiceOn: q.get("voice") === "0" ? false : store.get("voiceOn", !R.MUTE),
-    voice: store.get("voice", ""),           // "" automatic, a device voice's name, or "laptop:<kokoro voice>"
+    voice: store.get("voice", ""),           // "" the voice server's default, or "laptop:<kokoro voice>" (the voice server's voices only)
     rate: store.get("rate", 1.02),            // speaking speed, 0.6 to 1.6
-    pitch: store.get("pitch", 0.9),            // device voices only (the laptop's voices keep their own pitch)
+    pitch: store.get("pitch", 0.9),            // unused now: the voice server's voices keep their own pitch
     // Mood, 0 calm to 1 fired up (0.5 easy, the old behaviour): the eye's glow, the voice's tempo and a little the replies.
     // Kept per device (this browser); ?mood=0..100 sets it for OBS, which has no menu.
     mood: q.get("mood") ? Math.min(1, Math.max(0, Number(q.get("mood")) / 100 || 0)) : store.get("mood", 0.5),
@@ -564,61 +569,79 @@
   }
 
   // ---------- speaking: one sentence at a time, face from its [tag] ----------
-  const SYN = "speechSynthesis" in window ? window.speechSynthesis : null;
-  let voices = [];
-  function loadVoices() {
-    if (!SYN) return;
-    // Every voice this device offers, English ones first (the others still work, with an accent).
-    const all = SYN.getVoices().slice(), en = (v) => /^en/i.test(v.lang);
-    voices = [...all.filter(en), ...all.filter((v) => !en(v))];
-    if (menuReady) fillVoices();
-  }
+  // Sheamus, Dec 6: "Fix this so it always and only uses the voices server voice". Rosin only ever talks in the voice
+  // server's voice (Kokoro on the laptop, through the gate's /api/speak), on every device. The browser's and the phone's
+  // own voices (speechSynthesis, Android's TextToSpeech) are never used. If the voice server doesn't answer, each line
+  // is tried again a few times; if it still can't be said, Rosin shows that line as text only and carries on, and talks
+  // again as soon as the voice server answers.
   let menuReady = false;
-  function chosenVoice() {
-    if (!voices.length) return null;
-    const byName = voices.find((v) => v.name === S.voice);
-    if (byName) return byName;
-    const en = voices.filter((v) => /^en/i.test(v.lang)), pool = en.length ? en : voices;
-    const prefs = [/Guy|Ryan|Brian|Andrew|Christopher/i, /UK English Male/i, /Daniel|Arthur|Aaron|Alex|Fred/i, /Google US English/i];
-    for (const re of prefs) { const v = pool.find((x) => re.test(x.name)); if (v) return v; }
-    return pool[0];
-  }
-
-  // The laptop's natural voices: Kokoro, through the gate (/api/speak), if it's set up there. Much nicer than most
-  // device voices. Each sentence is fetched as soon as it's written, so the next one is ready when the last one ends.
   let laptopVoices = { ready: false, voices: [] };
   const KOKORO_KIND = { am: "US, male", af: "US, female", bm: "UK, male", bf: "UK, female" };
   const kokoroLabel = (v) => `${v.slice(3, 4).toUpperCase()}${v.slice(4)} (${KOKORO_KIND[v.slice(0, 2)] || "laptop"})`;
-  let clipDownUntil = 0;   // after a failed line, use this device's voice for a minute instead of waiting on the laptop each time
-  const laptopVoice = () => S.voice.startsWith("laptop:") && laptopVoices.ready && Date.now() > clipDownUntil ? S.voice.slice(7) : "";
+  const KOKORO_NAME = /^[ab][fm]_[a-z]+$/;
+  // The voice server's voice for this line: his pick (synced across his devices), or "" for the server's own default
+  // (the same default Discord voice uses). An old pick of a device voice counts as the default.
+  const serverVoice = () => { const v = S.voice.startsWith("laptop:") ? S.voice.slice(7) : ""; return KOKORO_NAME.test(v) ? v : ""; };
   async function loadLaptopVoices() {
     try {
       const r = await fetch(GATE + "/api/voices", gopts({ signal: timeout(8000), cache: "no-store" }));
       const j = r.ok ? await r.json() : {};
-      laptopVoices = { ready: !!j.ready, voices: Array.isArray(j.voices) ? j.voices.filter((v) => /^[ab][fm]_[a-z]+$/.test(v)) : [] };
-    } catch { laptopVoices = { ready: false, voices: [] }; }
+      laptopVoices = { ready: !!j.ready, voices: Array.isArray(j.voices) ? j.voices.filter((v) => KOKORO_NAME.test(v)) : [] };
+    } catch { laptopVoices = { ready: false, voices: laptopVoices.voices }; }
     if (menuReady) fillVoices();
   }
-  let clipWarnedAt = 0;
-  async function fetchClip(text, voice) {
-    try {
-      const r = await fetch(GATE + "/api/speak", gopts({ method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice, speed: voiceRate() }), signal: timeout(25000) }));
-      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || "HTTP " + r.status); }
-      return await R.audio().decodeAudioData(await r.arrayBuffer());
-    } catch (e) {
-      clipDownUntil = Date.now() + 60000;
-      if (Date.now() - clipWarnedAt > 60000) { clipWarnedAt = Date.now(); R.status("The laptop's voice didn't answer, so Rosin used this device's voice for now."); }
-      return null;
+  // The voice server runs on the same laptop as the AI, so it's asked for one line at a time (the next line waits for
+  // the one before), never a pile at once, and a stopped reply cancels what it asked for. A failed line gets one more
+  // try only when Rosin isn't still writing (so the AI keeps the laptop); while the voice server is down, one quick try.
+  let voiceDown = false, clipWarnedAt = 0, clipChain = Promise.resolve(), clipCtl = new AbortController();
+  const CLIP_WAITS = [2000];   // between tries of one line
+  function queueClip(text, voice, gen) {
+    const p = clipChain.then(() => fetchClip(text, voice, gen));
+    clipChain = p.catch(() => {});
+    return p;
+  }
+  async function fetchClip(text, voice, gen) {
+    const tries = voiceDown || busy ? 1 : CLIP_WAITS.length + 1;
+    let why = "";
+    for (let i = 0; i < tries; i++) {
+      if (gen !== say.gen) return null;   // hushed meanwhile: don't ask the laptop for it
+      try {
+        const sig = AbortSignal.any ? AbortSignal.any([timeout(20000), clipCtl.signal]) : timeout(20000);
+        const r = await fetch(GATE + "/api/speak", gopts({ method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, voice, speed: voiceRate() }), signal: sig }));
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || "HTTP " + r.status); }
+        const buf = await R.audio().decodeAudioData(await r.arrayBuffer());
+        if (voiceDown) { voiceDown = false; if (menuReady) fillVoices(); }
+        return buf;
+      } catch (e) {
+        why = e.message || String(e);
+        if (gen !== say.gen) return null;
+        if (i < tries - 1) await new Promise((done) => setTimeout(done, CLIP_WAITS[i]));
+      }
     }
+    if (!voiceDown) { voiceDown = true; if (menuReady) fillVoices(); }
+    if (Date.now() - clipWarnedAt > 60000) {
+      clipWarnedAt = Date.now();
+      const detail = why && !/abort|fetch|answering|timed? ?out/i.test(why) ? ` (${why.replace(/[.\s]+$/, "").slice(0, 120)})` : "";
+      R.status(`The voice server isn't answering, so Rosin's words show as text until it's back${detail}.`, true);
+    }
+    return null;
   }
-  let unlocked = false;
-  function unlock() {          // phones only let a page talk after a tap; a silent line on the first tap opens it up
-    R.audio();
-    if (unlocked || !SYN) return;
-    unlocked = true;
-    try { SYN.cancel(); const u = new SpeechSynthesisUtterance(" "); u.volume = 0; SYN.speak(u); } catch {}
+  // The voice server has a cap on one request: long lines go as a few pieces, split at a pause.
+  const CLIP_MAX = 400;
+  function pieces(text) {
+    const out = []; let rest = text;
+    while (rest.length > CLIP_MAX) {
+      const cut = rest.slice(0, CLIP_MAX);
+      let at = Math.max(cut.lastIndexOf(", "), cut.lastIndexOf("; "), cut.lastIndexOf(": "), cut.lastIndexOf(" - "));
+      if (at < CLIP_MAX / 3) at = cut.lastIndexOf(" ");
+      if (at < CLIP_MAX / 3) at = CLIP_MAX - 1;
+      out.push(rest.slice(0, at + 1).trim()); rest = rest.slice(at + 1).trim();
+    }
+    if (rest) out.push(rest);
+    return out;
   }
+  function unlock() { R.audio(); }   // phones only let a page play sound after a tap: the first tap opens it up
   document.addEventListener("pointerdown", unlock, { once: true, capture: true });
   document.addEventListener("keydown", unlock, { once: true, capture: true });
 
@@ -705,10 +728,12 @@
     const text = forSpeech(raw);
     if (!text && !face) return;
     if (face || text) nudgeMood(moodFromWords(text, face), face ? 0.35 : 0.15);
-    const item = { text, face, stamp: replyStamp };
-    const lv = text && S.voiceOn && !R.MUTE ? laptopVoice() : "";
-    if (lv) item.clip = fetchClip(text, lv);   // start fetching now, while earlier lines are still playing
-    say.queue.push(item);
+    const parts = text ? pieces(text) : [""];
+    parts.forEach((part, i) => {
+      const item = { text: part, face: i ? "" : face, stamp: replyStamp };
+      if (part && S.voiceOn && !R.MUTE) item.clip = queueClip(part, serverVoice(), say.gen);   // fetched now, while earlier lines play
+      say.queue.push(item);
+    });
     if (!say.playing) nextLine();
   }
   function nextLine() {
@@ -725,15 +750,15 @@
     if (!item.text) { nextLine(); return; }
     showSubs(item.text, item.stamp);
     R.talking(true);
-    const fallbackMs = (600 + item.text.length * 75) / voiceRate();
-    if (item.clip && S.voiceOn && !R.MUTE) { playClip(item, fallbackMs); return; }
-    speakDevice(item, fallbackMs);
+    const readMs = (600 + item.text.length * 75) / voiceRate();
+    if (item.clip && S.voiceOn && !R.MUTE) { playClip(item, readMs); return; }
+    textOnly(item, readMs);
   }
-  // A line in the laptop's voice; if that fails, this device's voice says it instead.
-  async function playClip(item, fallbackMs) {
+  // A line in the voice server's voice. If it couldn't be had, the line shows as text only: never another voice.
+  async function playClip(item, readMs) {
     const gen = say.gen, buf = await item.clip;
     if (gen !== say.gen) return;   // hushed while it was on its way
-    if (!buf) { speakDevice(item, fallbackMs); return; }
+    if (!buf) { textOnly(item, readMs); return; }
     const ctx = R.audio(), src = ctx.createBufferSource();
     src.buffer = buf; src.connect(ctx.destination); say.src = src;
     try { hooks.tap?.(src); } catch {}   // a clip being recorded (rosin-video.js) hears the laptop's voice too
@@ -744,23 +769,15 @@
     src.onended = done;
     try { src.start(); } catch { done(); }
   }
-  function speakDevice(item, fallbackMs) {
-    if (!S.voiceOn || !SYN || R.MUTE) { say.cancelTimer = later(Math.min(7000, fallbackMs), nextLine); return; }
-    const u = new SpeechSynthesisUtterance(item.text);
-    const v = chosenVoice(); if (v) { u.voice = v; u.lang = v.lang; }
-    u.rate = voiceRate(); u.pitch = S.pitch;
-    let finished = false;
-    const done = () => { if (finished) return; finished = true; cancelGuard(); nextLine(); };
-    const cancelGuard = later(fallbackMs * 2 + 4000, done);   // some browsers never fire onend
-    u.onend = done; u.onerror = done;
-    u.onboundary = () => R.pulse(1);
-    SYN.speak(u);
+  // Voice off, a muted page (OBS), or the voice server not answering: the words stay up for about as long as saying them takes.
+  function textOnly(item, readMs) {
+    say.cancelTimer = later(Math.min(S.voiceOn && !R.MUTE ? 12000 : 7000, readMs), nextLine);
   }
   function hush() {
     say.cancelTimer?.(); say.cancelTimer = null;
     say.gen++; const src = say.src; say.src = null; try { src?.stop(); } catch {}
+    clipCtl.abort(); clipCtl = new AbortController(); clipChain = Promise.resolve();   // lines it asked the laptop for, cancelled
     say.queue.length = 0; say.onIdle = null; say.streamDone = true;
-    if (SYN) SYN.cancel();
     say.playing = false; R.talking(false);
   }
 
@@ -830,6 +847,16 @@
       R.status(`${thinkingShown ? "Rosin is thinking it over…" : "Rosin is still thinking…"} ${timerOf(s)} · ${stopwatchName()}`);
       if (S.model === "pool" && s % 5 === 0 && models.find((m) => m.name === "pool")?.pool?.state !== "up") refreshModels();   // pick up "loading" turning into "up"
     });
+    // The time limits: lifeAt is the last sign of life from the laptop (a word, or a tool finishing). Thinking doesn't
+    // count, so a model stuck thinking is let go too. Only while waiting on the model, never while a tool runs.
+    let cut = "", lifeAt = Date.now(), wordAt = 0, onModel = false;
+    const watch = tick(1000, () => {
+      if (!onModel || cut || ctl.signal.aborted) return;
+      const now = Date.now();
+      if (visible().trim() ? now - wordAt > STALL_MS : now - lifeAt > (idle ? FIRST_WORD_IDLE_MS : FIRST_WORD_MS)) {
+        cut = visible().trim() ? "stall" : "slow"; ctl.abort();
+      }
+    });
     const onThink = () => { if (!thinkingShown) { thinkingShown = true; R.status(`Rosin is thinking it over… ${timerOf(Math.floor((Date.now() - started) / 1000))} · ${stopwatchName()}`); } };
     const visible = () => {
       let t = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
@@ -867,14 +894,18 @@
       for (let round = 0; ; round++) {
         if (round >= MAX_TOOL_ROUNDS) tools = null;
         let r;
+        lifeAt = Date.now(); onModel = true;
         try { r = last = await streamChat(messages, tools, ctl.signal, (piece) => {
           if (tookMs < 0 && piece.trim()) { firstAt = Date.now(); tookMs = firstAt - started; replyStamp = stampOf(tookMs, firstAt); }
-          raw += piece; feed(false);
+          raw += piece; lifeAt = wordAt = Date.now(); feed(false);
         }, onThink); }
         catch (e) {
+          // Past a time limit: stop waiting, and say whatever Rosin had written (below). Never a stop he asked for.
+          if (cut) { last = { content: "", calls: [], thought: 0, done: false, reason: "", cut }; break; }
           if (tools && /does not support tools/i.test(e.message)) { tools = null; if (S.web) { S.web = false; save("web"); syncSettings(); } noTools = true; round--; continue; }
           throw e;
-        }
+        } finally { onModel = false; }
+        if (cut) break;   // the limit hit just as the reply ended: it's all in
         // A quiet-moment line may only run the tools made for it (idleOk), in one round, and then has to say its line.
         // (The tools stay in the request so the laptop's cached start still matches.)
         const calls = idle ? (round ? [] : r.calls.filter((c) => extraTools.some((t) => t.idleOk && t.def.function.name === c.function?.name))) : r.calls;
@@ -919,6 +950,7 @@
       }
       if (!answer) {
         const other = " Try again, or pick another model under ⋯ → Settings.";
+        if (last?.cut) { const e = new Error("The laptop took too long to answer, so Rosin let that one go. Try again in a moment."); e.cut = true; throw e; }
         throw new Error(last?.thought ? "The model spent its whole turn thinking and never answered." + other
           : last && !last.done ? "The reply stopped before Rosin said anything." + other
           : last?.reason === "length" ? "The model ran out of room before answering." + other
@@ -934,7 +966,7 @@
       const meta = { at: firstAt || Date.now(), took: tookMs, ...(video ? { video } : {}) };
       history.push(idle ? { role: "assistant", content: answer, ...meta, idle: true } : { role: "assistant", content: answer, ...meta });
       saveHistory(); drawLog();
-      R.status(lastNote || `Ready · ${modelName()}`);
+      R.status(cut === "stall" ? "The laptop went quiet partway through, so Rosin said what it had." : lastNote || `Ready · ${modelName()}`);
       if (vidTag && !video && hooks.videoSpec && !idle) R.status("Rosin named a video it didn't actually find, so there's nothing to play. Ask it to search for one.", true);
     } catch (e) {
       R.thinking(false);
@@ -949,7 +981,7 @@
         history.push({ role: "assistant", content: visible().trim() + " …", at: Date.now() }); saveHistory(); drawLog();
       }
     } finally {
-      slow(); replyStamp = "";
+      slow(); watch(); replyStamp = "";
       if (busy === ctl) busy = null;
       say.streamDone = true;
       if (!say.playing && say.onIdle) { const f = say.onIdle; say.onIdle = null; f(); }
@@ -1013,7 +1045,7 @@
   const ANDROID = /Android/i.test(navigator.userAgent);
   const sayBox = () => $("say-text");
   const ear = { on: false, mode: "", pressedAt: 0, rec: null, heard: "", error: "", quiet: null, media: null, emptyRuns: 0 };
-  // The microphone picked under ⋯ → Microphone (this device only), e.g. the same mic OBS uses. A mic that's gone
+  // The microphone picked under ⋯ → Settings → Voice & mic → More options → Microphone (this device only), e.g. the same mic OBS uses. A mic that's gone
   // (unplugged) falls back to the default one.
   async function openMic(audio) {
     const id = store.get("mic.device", "");
@@ -1054,7 +1086,7 @@
   }
   async function earBegin() {
     const mode = earMode();
-    if (!mode) { R.status(S.stt === "laptop" ? "This browser can't record for the laptop. Type instead." : "This browser can't turn speech into text. Pick Laptop under ⋯ → Settings → Listening → Speech to text, or type instead."); return; }
+    if (!mode) { R.status(S.stt === "laptop" ? "This browser can't record for the laptop. Type instead." : "This browser can't turn speech into text. Pick Laptop under ⋯ → Settings → Voice & mic → Speech to text, or type instead."); return; }
     stop();
     ear.on = true; ear.mode = mode; ear.heard = ""; ear.error = ""; ear.finishing = false; ear.restarts = 0; ear.lastWord = 0;
     R.micLive(true);
@@ -1099,7 +1131,7 @@
   }
 
   // How long a pause ends your turn. Longer when the last words sound unfinished ("and…", "so um…", a trailing comma),
-  // so thinking mid-sentence doesn't send half a thought. The length is set under ⋯ → Pause before sending.
+  // so thinking mid-sentence doesn't send half a thought. The length is set under ⋯ → Settings → Voice & mic → More options → Pause before sending.
   const PAUSES = { short: 1300, normal: 2000, long: 3000 };
   const UNFINISHED = /(,|\b(and|but|or|so|because|cause|cuz|like|um+|uh+|er+|hmm+|the|a|an|to|of|with|for|if|when|then|my|your|i|i'm|we|which|from|into|than|gonna|wanna|kinda|sorta)\s*)$/i;
   const pauseFor = (text) => (PAUSES[S.pause] || PAUSES.normal) * (text && UNFINISHED.test(text.trim()) ? 1.6 : 1);
@@ -1223,7 +1255,7 @@
   }
   function startCall() {
     if (callMode.on) return;
-    if (!earMode()) { R.status("This browser can't hear you, so a call won't work here. Pick Laptop under ⋯ → Settings → Listening → Speech to text, or type instead."); return; }
+    if (!earMode()) { R.status("This browser can't hear you, so a call won't work here. Pick Laptop under ⋯ → Settings → Voice & mic → Speech to text, or type instead."); return; }
     unlock(); stop(); heardFrom();
     callMode.on = true; callMode.fastFails = 0; callMode.wait = 0;
     document.body.classList.add("in-call"); callPill.hidden = false;
@@ -1264,7 +1296,7 @@
       endCall(why); return;
     }
     callMode.fastFails = Date.now() - callMode.lastListen < 1500 ? callMode.fastFails + 1 : 0;
-    if (callMode.fastFails >= 4) { endCall("The mic keeps stopping straight away, so I hung up. Try 🎙 Talk, or pick Laptop under ⋯ → Settings → Listening → Speech to text."); return; }
+    if (callMode.fastFails >= 4) { endCall("The mic keeps stopping straight away, so I hung up. Try 🎙 Talk, or pick Laptop under ⋯ → Settings → Voice & mic → Speech to text."); return; }
     callMode.wait = Date.now() + (callMode.fastFails ? 800 * callMode.fastFails : 250);
   }
   // Watches the call: listens again once Rosin is done, and runs the talk-over meter while Rosin talks.
@@ -1880,33 +1912,22 @@
     rateIn.setAttribute("aria-valuetext", S.rate.toFixed(2) + " times"); pitchIn.setAttribute("aria-valuetext", S.pitch.toFixed(2));
   }
   function fillVoices() {
-    const group = (label, opts) => { const g = document.createElement("optgroup"); g.label = label; g.append(...opts); return g; };
-    const parts = [new Option("Automatic (best on this device)", "")];
-    if (laptopVoices.ready && laptopVoices.voices.length)
-      parts.push(group("Natural voices from the laptop", laptopVoices.voices.map((v) => new Option(kokoroLabel(v), "laptop:" + v))));
-    const en = voices.filter((v) => /^en/i.test(v.lang)), other = voices.filter((v) => !/^en/i.test(v.lang));
-    const opt = (v) => new Option(`${v.name} (${v.lang})${v.localService === false ? " · online" : ""}`, v.name);
-    if (en.length) parts.push(group("This device: English", en.map(opt)));
-    if (other.length) parts.push(group("This device: other languages", other.map(opt)));
-    voiceSel.replaceChildren(...parts);
-    const has = [...voiceSel.options].some((o) => o.value === S.voice);
-    voiceSel.value = has ? S.voice : "";
-    const any = voices.length || laptopVoices.ready;
-    voiceSel.closest(".field").hidden = !any;
-    rateIn.closest(".field").hidden = testBtn.hidden = !any;
-    const wantsLaptop = S.voice.startsWith("laptop:");
-    pitchIn.closest(".field").hidden = !any || !!laptopVoice();   // the laptop's voices keep their own pitch
+    // Only the voice server's voices: Rosin never talks in this device's own voice.
+    const list = laptopVoices.voices.length ? laptopVoices.voices : serverVoice() ? [serverVoice()] : [];
+    voiceSel.replaceChildren(new Option("Rosin's usual voice (server default)", ""), ...list.map((v) => new Option(kokoroLabel(v), "laptop:" + v)));
+    voiceSel.value = serverVoice() ? "laptop:" + serverVoice() : "";
+    voiceSel.closest(".field").hidden = false;
+    rateIn.closest(".field").hidden = testBtn.hidden = false;
+    pitchIn.closest(".field").hidden = true;   // the voice server's voices keep their own pitch
     showSliders();
-    voiceNote.textContent = wantsLaptop && !laptopVoices.ready
-      ? "The laptop's natural voices aren't answering, so this device's voice stands in."
-      : !laptopVoices.ready && online ? "Want a better voice? The laptop can add natural ones: steps at tavernworks.dev/local-ai/#voices" : "";
+    voiceNote.textContent = voiceDown || (online && !laptopVoices.ready)
+      ? "The voice server isn't answering right now. Rosin shows its words as text until it's back, and never switches to this device's voice. Setup and checks: tavernworks.dev/local-ai/#voices"
+      : "";
     voiceNote.hidden = !voiceNote.textContent;
   }
   function syncSettings() { voiceBox.checked = S.voiceOn; webBox.checked = S.web; twBox.checked = S.twitchOn; awakeBox.checked = S.awake; chatBox.checked = S.chatter; paceSel.value = S.chatterPace; paceSel.closest(".field").hidden = true; }   // the Initiative panel's dial sets these now
   menuReady = true;
-  if (SYN) { loadVoices(); SYN.addEventListener?.("voiceschanged", loadVoices); }
   fillModels(); fillVoices(); syncSettings();
-  if (!SYN) voiceChk.hidden = true;
   keyIn.addEventListener("change", () => { if (keyIn.value.trim()) saveKey(); });   // tapping away saves too, as before
   window.addEventListener("gatekeychange", () => { keyIn.value = ""; keyHint(); locked = false; R.status("Checking the key…"); lastCheck = Date.now(); checkLaptop(); });
   nameIn.addEventListener("change", () => { S.name = nameIn.value.trim(); save("name"); });
@@ -1960,7 +1981,7 @@
   quick.append($("btn-faces"), $("btn-blink"));
   more.prepend(quick);
   const hintEl = document.querySelector("#controls .hint");
-  if (hintEl) hintEl.innerHTML = "<b>🎙 Talk</b> sends one message, <b>📞 Call</b> keeps talking, <b>Chat</b> shows what you've said · Faces, Compass and settings are under <b>⋯</b> · Hold <b>Space</b> to talk";
+  if (hintEl) hintEl.innerHTML = "<b>🎙 Talk</b> sends one message, <b>📞 Call</b> keeps talking, <b>Chat</b> shows what you've said · Host, Music and settings are under <b>⋯</b> · Hold <b>Space</b> to talk";
   logBtn.addEventListener("click", () => {
     const open = log.hidden; log.hidden = !open; logBtn.setAttribute("aria-expanded", String(open));
     if (open) { drawLog(); log.scrollTop = log.scrollHeight; }

@@ -21,7 +21,7 @@ import androidx.core.view.WindowInsetsCompat
  * box around it, chats by itself now and then, and talks in speech bubbles. Tap the floating Rosin to come back
  * here. The notification switches Rosin off.
  *
- * The laptop key is entered once under ⋯ → Laptop key, the same as in a browser. It stays in this app's
+ * The laptop key is entered once under ⋯ → Settings → More options → Laptop key, the same as in a browser. It stays in this app's
  * own storage on this phone.
  */
 class MainActivity : Activity() {

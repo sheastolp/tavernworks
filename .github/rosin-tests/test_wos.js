@@ -6,7 +6,7 @@
 //     letters, and Rosin posts one fair guess in chat (faked /api/twitch/say) only while the live scene says words.
 //     Nothing is posted on another scene or while another device answers chat. A chat line that's a guess isn't answered.
 //   - The phone sees what the Legion read (through the gate) and plays from there when it's the one answering chat.
-//   - ⋯ → Words fits at phone, phone landscape, Legion Go 2, PC and Windows app sizes.
+//   - ⋯ → Watch → Words fits at phone, phone landscape, Legion Go 2, PC and Windows app sizes.
 // Run like test_stage.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_wos.js
 require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
 let PW; try { PW = require("playwright"); } catch { PW = require("/opt/node22/lib/node_modules/playwright"); }
@@ -220,9 +220,9 @@ const openTray = (pg, id, btn) => pg.evaluate(([id, btn]) => { if (document.getE
   ok(flagged[0] === true && flagged[1] === false, "a viewer's guess isn't answered, normal chat is", flagged);
   const prompt = await leg.pg.evaluate(() => RosinBrain._hooks.extraPrompt.map((f) => f()).join(" "));
   ok(/Never give out its words/.test(prompt), "Rosin is told never to give words away while the game is on");
-  ok(await leg.pg.evaluate(() => document.querySelectorAll("#wos .wo-tile").length === 7), "⋯ → Words shows the seven tiles");
+  ok(await leg.pg.evaluate(() => document.querySelectorAll("#wos .wo-tile").length === 7), "⋯ → Watch → Words shows the seven tiles");
   const fl = await fits(leg.pg, "wos");
-  ok(fl.open && !fl.bad.length && !fl.hscroll, "legion: ⋯ → Words fits", fl);
+  ok(fl.open && !fl.bad.length && !fl.hscroll, "legion: ⋯ → Watch → Words fits", fl);
   if (SHOTS) await leg.pg.screenshot({ path: `${SHOTS}/wos-legion.png` });
   // Back on another scene: no more guesses.
   obs.scene = "Just Chatting"; emit("CurrentProgramSceneChanged", { sceneName: "Just Chatting" });
@@ -236,7 +236,7 @@ const openTray = (pg, id, btn) => pg.evaluate(([id, btn]) => { if (document.getE
   obs.scene = "Words on Stream"; emit("CurrentProgramSceneChanged", { sceneName: "Words on Stream" });
   await until(() => leg.pg.evaluate(() => RosinBrain.wos.state().onScene || null), 5000);
 
-  // 5. Every size: ⋯ → Words sees what the Legion read; the phone plays when it answers chat.
+  // 5. Every size: ⋯ → Watch → Words sees what the Legion read; the phone plays when it answers chat.
   const sizes = [
     { name: "phone", w: 360, h: 740, mob: true, ua: PHONE },
     { name: "phone-landscape", w: 740, h: 360, mob: true, ua: PHONE },
@@ -251,7 +251,7 @@ const openTray = (pg, id, btn) => pg.evaluate(([id, btn]) => { if (document.getE
       await d.pg.evaluate(() => ({ now: document.querySelector("#wos .wo-now")?.textContent, st: RosinBrain.wos.state() })));
     await d.pg.waitForTimeout(300);
     const f = await fits(d.pg, "wos");
-    ok(f.open && !f.bad.length && !f.hscroll, `${s.name}: ⋯ → Words fits`, f);
+    ok(f.open && !f.bad.length && !f.hscroll, `${s.name}: ⋯ → Watch → Words fits`, f);
     if (SHOTS) await d.pg.screenshot({ path: `${SHOTS}/wos-${s.name}.png` });
     if (s.name === "phone") {
       ok(await d.pg.evaluate(() => /Another of your devices|Play along is off/.test(RosinBrain.wos.state().canPlay)), "phone: doesn't play while another device answers chat", await d.pg.evaluate(() => RosinBrain.wos.state().canPlay));

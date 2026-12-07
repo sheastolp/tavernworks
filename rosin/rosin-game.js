@@ -95,9 +95,9 @@
   const gameName = () => (pl?.on && pl.name) || (fnOn() ? "Fortnite" : "");
   async function clipNow(how) {
     const j = await mark("tap", "Sheamus", gameName() ? `${gameName()}, ${how}` : how);
-    note = j.ok ? (j.merged ? "Added to the clip Rosin was already making. It'll be in ⋯ → Video → Clips."
-      : j.item?.local ? `Clipped from ${j.item.recLabel || "your PC"}'s recording. It'll be in ⋯ → Video → Clips in a minute or so.`
-      : "Clipped. Rosin cuts it once Twitch has saved this part of the stream, then it's in ⋯ → Video → Clips.")
+    note = j.ok ? (j.merged ? "Added to the clip Rosin was already making. It'll be in ⋯ → Clips."
+      : j.item?.local ? `Clipped from ${j.item.recLabel || "your PC"}'s recording. It'll be in ⋯ → Clips in a minute or so.`
+      : "Clipped. Rosin cuts it once Twitch has saved this part of the stream, then it's in ⋯ → Clips.")
       : j.error || "Couldn't clip just now.";
     R.status(note, !j.ok);
     // The hotkey works inside a game, where he can't see the screen's words: Rosin says how it went.
@@ -261,7 +261,7 @@
     }
     return `Rosin can clip your ${gameName()} kills once you show it a few: tap Teach kills on the device sharing the game in ⋯ → Watch.`;
   }
-  // The buttons in ⋯ → Video → Clips.
+  // The buttons in ⋯ → Clips.
   function killBox() {
     if (!playing() || pl?.moments === false || !KE || !isSheamus()) return null;
     const box = el("div", "cl-btns gm-kills-row"), m = mine();

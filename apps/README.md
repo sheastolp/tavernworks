@@ -1,13 +1,13 @@
 # Rosin apps
 
 Rosin, the vine-orb AI co-host, outside the browser. Both apps open tavernworks.dev/rosin/, so anything
-changed on the site shows up in them too. The laptop key is entered once in each app under ⋯ → Laptop key.
+changed on the site shows up in them too. The laptop key is entered once in each app under ⋯ → Settings → More options → Laptop key.
 
 - `rosin-android/`: Android app (Kotlin, WebView). Rosin floats over the home screen and other apps with no
   box ("Display over other apps"), speaks up on its own and talks in speech bubbles; tap Rosin to open the app,
   drag to move. A foreground service keeps Rosin's page running with the app closed. Uses the phone's own
   speech-to-text and voice (`assets/rosin-bridge.js` plugs them into the page). `emulator-test.sh` is run by CI.
-  Minimized (⋯ → Settings → Screen, the notification's Minimize button, or drop Rosin on the shrink mark beside
+  Minimized (⋯ → Settings → General, the notification's Minimize button, or drop Rosin on the shrink mark beside
   the ✕): Rosin is a small orb with a mic mark. Tap it to talk (tap again to send); double-tap it, hold it, tap the
   maximize mark at its top corner or the notification's Maximize button for full size. Rosin
   answers out loud; its words show only with its voice off. The mic works with the app closed once the app has

@@ -451,8 +451,8 @@ html.buddy #g-card, html.buddy #btn-mail { display: none !important; }
    A column panel that centres its content pushes the overflow off its top, where it can't be scrolled to,
    and its rows shrink to fit instead of overflowing: start at the top and keep every row its full height.
    --tray-max leaves room above for the subtitles and a sliver of Rosin, and below for the input rows. */
-:root { --tray-max: min(56vh, calc(100vh - 300px)); }
-@supports (height: 100dvh) { :root { --tray-max: min(56dvh, calc(100dvh - 300px)); } }
+:root { --tray-max: min(56vh, calc(100vh - 300px - var(--strip-h, 0px))); }
+@supports (height: 100dvh) { :root { --tray-max: min(56dvh, calc(100dvh - 300px - var(--strip-h, 0px))); } }
 #faces, #more, #log, #compass, #changes, #music, #yt, #clips {
   max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box;
@@ -461,8 +461,8 @@ html.buddy #g-card, html.buddy #btn-mail { display: none !important; }
 #log > *, #compass > *, #changes > *, #music > *, #yt > *, #yt .yt-list > *, #clips > *, #clips .cl-list > *, #changes .chg-list > * { flex-shrink: 0; }
 #more, #faces { align-content: flex-start; }
 @media (max-height: 500px) {   /* phone sideways, Legion Go 2 with a short window */
-  :root { --tray-max: calc(100vh - 150px); }
-  @supports (height: 100dvh) { :root { --tray-max: calc(100dvh - 150px); } }
+  :root { --tray-max: calc(100vh - 150px - var(--strip-h, 0px)); }
+  @supports (height: 100dvh) { :root { --tray-max: calc(100dvh - 150px - var(--strip-h, 0px)); } }
   #faces, #more, #log, #compass, #changes, #music { width: 100%; }
 }
 
@@ -982,7 +982,7 @@ body.obs #marbles, html.buddy #marbles, html.buddy #btn-marbles { display: none 
 @media (max-height: 500px) { #mcplay { width: 100%; } #mcplay button, #mcplay .chk, #mcplay input, #mcplay select { min-height: 40px; } }
 body.obs #mcplay, html.buddy #mcplay, html.buddy #btn-mcplay { display: none !important; }
 
-/* ⋯ sorted into groups (rosin-menu.js): a top row of stream buttons, then Stream, Video, Rosin and Settings, one open at a
+/* ⋯ sorted into groups (rosin-menu.js): a top row of everyday buttons, then Stream, Rosin and Settings, one open at a
    time. Same button look as before; the open group's button is lit like any open tray's. */
 #more .menu-groups { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; }
 #more .menu-groups button { flex: 1 0 auto; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
@@ -1000,6 +1000,30 @@ body.obs #mcplay, html.buddy #mcplay, html.buddy #btn-mcplay { display: none !im
 #faces .faces-blink { border-style: dashed; }
 @media (max-height: 500px) {
   #more .menu-tabs .menu-tab { min-height: 36px; }
+}
+/* Buttons that sit with another feature (rosin-menu.js): a small row above its panel while it's open (OBS: Pages,
+   Stream window; Watch: Words, Races; Clips: Clip, YouTube; Mind: Initiative, Compass). */
+#controls .menu-links { display: flex; flex-wrap: wrap; gap: 8px; width: min(640px, 100%); justify-content: flex-start; box-sizing: border-box; }
+#controls .menu-links > button { flex: 1 0 auto; max-width: 100%; white-space: nowrap; min-height: 40px; padding: 6px 12px; font-size: 15px;
+  background: rgba(24, 14, 8, 0.85); border-style: dashed; }
+body.obs .menu-links { display: none !important; }
+/* Folds (rosin-menu.js): set-once and rarely changed choices under one line, closed until tapped. */
+#controls .menu-fold { flex: 1 1 100%; min-width: 0; flex-shrink: 0; box-sizing: border-box; border: 1px solid #3b2414; border-radius: 12px;
+  background: rgba(12, 10, 6, 0.45); }
+#controls .menu-fold > summary { list-style: none; cursor: pointer; min-height: 44px; box-sizing: border-box; padding: 10px 14px;
+  display: flex; align-items: center; gap: 8px; font-size: 15px; color: #e8c877; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+#controls .menu-fold > summary::-webkit-details-marker { display: none; }
+#controls .menu-fold > summary::before { content: "›"; font-size: 20px; line-height: 1; opacity: 0.8; transition: transform 0.15s; }
+#controls .menu-fold[open] > summary::before { transform: rotate(90deg); }
+#controls .menu-fold > summary:focus-visible { outline: 2px solid #ffb36b; outline-offset: 2px; border-radius: 12px; }
+#controls .menu-fold-body { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 8px; padding: 0 10px 10px; min-width: 0; }
+#controls .menu-fold-body > * { min-width: 0; flex-shrink: 0; }
+#more .menu-fold-body { justify-content: center; }
+#more .menu-fold-body > .field { flex: 1 1 200px; }
+#more .menu-fold-body > .key-row { flex: 1 1 100%; }
+@media (max-height: 500px) {
+  #controls .menu-fold > summary { min-height: 40px; padding: 6px 12px; }
+  #controls .menu-links > button { min-height: 40px; }
 }
 /* Fortnite kill clips (rosin-fortnite.js, rosin-game.js): a kills button on the Fortnite chip, and Teach / Pause / Forget in Watch */
 #controls .fn-chip .fn-kills { border-left: 1px solid #6b4a1f; flex-shrink: 0; font-size: 14px; min-width: 44px; }
@@ -1091,7 +1115,7 @@ body.remote #badge, body.remote .hint, body.remote #faces { display: none !impor
 }
 
 /* Rosin's mind (rosin-mind.js): ⋯ → Rosin → Mind, and the reminder card */
-#mind { flex-direction: column; flex-wrap: nowrap; align-items: stretch; max-height: 56vh; overflow-y: auto; overflow-x: hidden;
+#mind { flex-direction: column; flex-wrap: nowrap; align-items: stretch; max-height: min(56vh, max(140px, var(--tray-max))); overflow-y: auto; overflow-x: hidden;
         overscroll-behavior: contain; background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px; }
 #mind > * { min-width: 0; }
 #mind p { margin: 0; font-size: 15px; line-height: 1.4; }

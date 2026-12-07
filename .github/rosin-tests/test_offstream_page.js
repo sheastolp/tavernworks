@@ -4,7 +4,7 @@
 //    screen is a moving picture with a tone, made in the page: the real MediaRecorder, the real pieces)
 //  - "Clip that" off stream marks a clip from the PC's recording; once the moment is over the page sends just the pieces
 //    that cover it (with the PC's clock two minutes off, so the laptop's times are used), and the laptop cuts it
-//  - the clip is ready in ⋯ → Video → Clips, about 25 seconds long, with sound, saying where it was recorded
+//  - the clip is ready in ⋯ → Clips, about 25 seconds long, with sound, saying where it was recorded
 //  - on a phone, the Legion Go 2 and a PC: the panel says the PC is recording, the "Record my games when I'm not live"
 //    switch works, and everything fits and is easy to tap
 // Run with the repo root served on 127.0.0.1:8099: node test_offstream_page.js   (needs ffmpeg)
@@ -181,7 +181,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     const vol = fs.existsSync(wide) ? execFileSync("ffmpeg", ["-hide_banner", "-i", wide, "-af", "volumedetect", "-f", "null", "-"], { stdio: ["ignore", "pipe", "pipe"] }).toString() : "";
     ok(fs.existsSync(tall) && execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", tall]).toString().trim() === "1080,1920", "tall 1080x1920 too");
     ok(!fs.readdirSync(path.join(state, "clips")).some((f) => /-part-/.test(f)), "the pieces are gone from the laptop once it's cut");
-    ok(await until(async () => /Off the Record/.test(await text(d)), 10000), "Windows app: the clip is in ⋯ → Video → Clips", await text(d));
+    ok(await until(async () => /Off the Record/.test(await text(d)), 10000), "Windows app: the clip is in ⋯ → Clips", await text(d));
     await shot(d, "Windows-app");
     const f0 = await fits(d);
     ok(!f0.bad.length && !f0.hscroll, "Windows app: it fits and is easy to tap", JSON.stringify(f0));

@@ -111,7 +111,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await shot(p, "phone-off");
     // Bedrock comes first (Sheamus: "I want it to play bedrock"): a server, his Realm or his world as a friend.
     const fieldOf = (name) => p.locator("#mcplay label.field", { has: p.locator("span", { hasText: new RegExp("^" + name + "$") }) });
-    ok(await fieldOf("Game").locator("select").inputValue() === "bedrock" && await fieldOf("Join").isVisible() && await fieldOf("Server").isVisible() && !(await fieldOf("Realm").isVisible()) && !(await fieldOf("Stream view").isVisible()),
+    ok(await fieldOf("Game").locator("select").inputValue() === "bedrock" && await fieldOf("Join").isVisible() && await fieldOf("Server").isVisible() && !(await fieldOf("Realm").isVisible()) && await fieldOf("Stream view").evaluate((n) => n.hidden),
       "phone: Bedrock by default, joining a server");
     await fieldOf("Join").locator("select").selectOption("realm");
     ok(await fieldOf("Realm").isVisible() && !(await fieldOf("Server").isVisible()) && /its own Microsoft account/.test(await panelText(p)), "phone: a Realm asks for the Realm, and says Rosin needs its own account");
@@ -121,7 +121,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await fieldOf("Join").locator("select").selectOption("server");
     // This test's stand-in server is a Java one.
     await fieldOf("Game").locator("select").selectOption("java");
-    ok(!(await fieldOf("Join").isVisible()) && await fieldOf("Stream view").isVisible(), "phone: Java has no Join, and has the 3D view choice");
+    ok(!(await fieldOf("Join").isVisible()) && await fieldOf("Stream view").evaluate((n) => !n.hidden), "phone: Java has no Join, and has the 3D view choice (under More Minecraft options)");
     await fieldOf("Server").locator("input").fill("127.0.0.1:" + MC);
     await fieldOf("Rosin's name in the game").locator("input").fill("RosinPlays");
     await p.locator("#mcplay button", { hasText: "Save" }).click();
@@ -170,6 +170,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     // ---------- the overlay ----------
     const stage = (await gapi("/api/stage/pass", {})).pass;
     await p.evaluate(() => { window.__copied = ""; const B = window.RosinBrain._hooks; const was = B.copy; B.copy = async (t) => { window.__copied = t; return true; }; });
+    await p.evaluate(() => document.querySelectorAll("#mcplay details.menu-fold").forEach((d) => { d.open = true; }));
     await p.locator("#mcplay button", { hasText: "Copy the Minecraft link" }).click();
     const copied = await p.evaluate(async () => { for (let i = 0; i < 40 && !window.__copied; i++) await new Promise((r) => setTimeout(r, 100)); return window.__copied; });
     ok(copied === `${SITE}/overlays/minecraft.html#stage=${stage}`, "phone: Copy the Minecraft link gives the overlay with the stage pass", copied);

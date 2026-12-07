@@ -1,6 +1,6 @@
 /* rosin-ear.js: which microphone Rosin hears, and listening for its name (load after rosin-web.js).
  *
- *   - ⋯ → Microphone picks the mic on this device. On Windows, pick the same mic OBS uses: Windows lets OBS and Rosin
+ *   - ⋯ → Settings → Voice & mic → More options → Microphone picks the mic on this device. On Windows, pick the same mic OBS uses: Windows lets OBS and Rosin
  *     both use one mic at once, so Rosin hears exactly what the stream hears. No virtual cable, no OBS WebSocket.
  *     The pick stays on this device (a phone's mics aren't a PC's).
  *   - ⋯ → "Listen for “Rosin”": Rosin keeps the mic open and acts when you say its name, e.g. "Rosin, what's the
@@ -25,7 +25,7 @@
   if (!md?.getUserMedia || OBS) return;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-  // ---------- ⋯ → Microphone ----------
+  // ---------- ⋯ → Settings → Voice & mic → More options → Microphone ----------
   const micSel = document.createElement("select");
   const micField = H.field("Microphone", micSel);
   const namesBtn = el("button", "", "Show the microphones' names"); namesBtn.type = "button";
@@ -150,7 +150,7 @@
     try {
       const r = await fetch(H.GATE + "/api/transcribe", H.gopts({ method: "POST", headers: { "Content-Type": blob.type }, body: blob, signal: H.timeout(30 * SEC) }));
       const j = await r.json().catch(() => ({}));
-      if (r.status === 401) { wakeNote.textContent = "The laptop key is missing or wrong (⋯ → Settings → Laptop key)."; return; }
+      if (r.status === 401) { wakeNote.textContent = "The laptop key is missing or wrong (⋯ → Settings → More options → Laptop key)."; return; }
       text = r.ok ? String(j.text || "").trim() : "";
     } catch { return; } finally { wake.sending--; }
     if (!text || /^\W*$/.test(text) || H.busy()) return;
