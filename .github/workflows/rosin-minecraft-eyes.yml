@@ -1,0 +1,47 @@
+# Rosin's eyes: the 3D view of Rosin's Bedrock world (local-ai/gate/minecraft/bedrock-eyes.mjs and eyes.js), opened in
+# Chrome behind the stage pass while the real player plays the practice Bedrock world, at phone, Legion Go 2, OBS and PC
+# sizes. Its own job, so a change to the view is checked in minutes. Screenshots are attached to the run.
+name: Rosin's Minecraft eyes
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["local-ai/gate/minecraft/**", "local-ai/gate/server.mjs", ".github/rosin-tests/test_mc_eyes_page.js", ".github/rosin-tests/bedrock-world/**", ".github/workflows/rosin-minecraft-eyes.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eyes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .github/rosin-tests/bedrock-world/go.mod
+          cache-dependency-path: .github/rosin-tests/bedrock-world/go.sum
+      - name: Playwright, Rosin's player and the practice Bedrock world
+        run: |
+          (cd .github/rosin-tests && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium)
+          (cd local-ai/gate/minecraft && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+          (cd .github/rosin-tests/bedrock-world && go build -o "$RUNNER_TEMP/bedrock-world" .)
+      - name: The page script matches its source
+        working-directory: local-ai/gate/minecraft
+        run: |
+          npm install --no-save --no-audit --no-fund --ignore-scripts esbuild@0.24.2
+          node eyes/build-eyes.mjs
+          git diff --stat --exit-code -- eyes.js
+      - name: Rosin's eyes at every size
+        if: always()
+        working-directory: .github/rosin-tests
+        run: BEDROCK_WORLD="$RUNNER_TEMP/bedrock-world" SHOTS="$RUNNER_TEMP/shots" EYES_DEBUG=1 node test_mc_eyes_page.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rosin-eyes-shots
+          path: ${{ runner.temp }}/shots

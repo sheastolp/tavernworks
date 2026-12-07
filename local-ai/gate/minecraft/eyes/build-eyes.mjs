@@ -18,8 +18,9 @@ await esbuild.build({
   absWorkingDir: resolve(here, ".."), preserveSymlinks: true,
   bundle: true, minify: true, format: "iife", target: ["es2019"], platform: "browser",
   nodePaths: [mods],
-  define: { global: "window", "process.env.NODE_ENV": '"production"' },
-  inject: [],
+  // __dirname: prismarine-viewer's world renderer reads it before it checks for a browser (it then asks for worker.js)
+  define: { global: "window", __dirname: '"."', "process.env.NODE_ENV": '"production"' },
+  inject: [join(here, "process-shim.js")],
   legalComments: "none",
   plugins: [{
     name: "eyes",

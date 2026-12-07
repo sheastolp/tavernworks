@@ -59,11 +59,11 @@ async function open(url, w, h, mobile) {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); if (process.env.EYES_DEBUG) console.log("[page]", m.text()); });
   await page.goto(url, { waitUntil: "domcontentloaded" });
   return { ctx, page, errors };
 }
-const drawn = (page) => page.evaluate(() => { const v = window.rosinEyes?.viewer; return v ? Object.keys(v.world.sectionObjects || {}).length : 0; });
+const drawn = (page) => page.evaluate(() => { const v = window.rosinEyes?.viewer; return v ? Object.keys(v.world.sectionMeshs || {}).length : 0; });
 async function shot(page, name) {
   if (!SHOTS) return null;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -98,7 +98,9 @@ async function shot(page, name) {
     browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
     // OBS's Browser Source and the PC first, where most of the checks happen
     const pc = await open(url, 1920, 1080);
-    ok(await until(() => pc.page.evaluate(() => window.rosinEyes?.S.ready), 60000), "the view gets Rosin's world");
+    const ready = await until(() => pc.page.evaluate(() => window.rosinEyes?.S.ready), 60000);
+    ok(ready, "the view gets Rosin's world", { errors: pc.errors.slice(0, 5), body: await pc.page.evaluate(() => document.body.innerText.slice(0, 200)) });
+    if (!ready) { await shot(pc.page, "pc-not-ready"); throw new Error("the view never got going"); }
     ok(await until(async () => (await drawn(pc.page)) > 20, 60000), "the blocks around Rosin are drawn", await drawn(pc.page));
     const st = await pc.page.evaluate(() => {
       const q = (s) => document.querySelectorAll(s).length;

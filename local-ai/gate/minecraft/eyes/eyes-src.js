@@ -20,7 +20,9 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
 // ---------- renderer and world ----------
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" }); }
+catch (e) { document.body.innerHTML = '<p style="color:#fff;font:600 3vh system-ui;text-align:center;margin-top:40vh">This browser can\'t draw Rosin\'s 3D view. Pick the map in Rosin\'s Minecraft panel.</p>'; throw e; }
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.autoClear = false;
