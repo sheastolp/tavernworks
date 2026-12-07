@@ -114,9 +114,9 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     ok(await fieldOf("Game").locator("select").inputValue() === "bedrock" && await fieldOf("Join").isVisible() && await fieldOf("Server").isVisible() && !(await fieldOf("Realm").isVisible()),
       "phone: Bedrock by default, joining a server");
     // Rosin's eyes (Dec 7, "I want close to a real game view"): Bedrock has the 3D views too, and its map
-    ok(await fieldOf("Stream view").isVisible() && await fieldOf("Stream view").locator("select").inputValue() === "first"
+    ok(await fieldOf("Stream view").evaluate((n) => !n.hidden) && await fieldOf("Stream view").locator("select").inputValue() === "first"
       && await fieldOf("Stream view").locator('option[value="map"]').evaluate((o) => !o.hidden && !o.disabled),
-      "phone: Bedrock's stream view is Rosin's own eyes in 3D, with the map as a choice");
+      "phone: Bedrock's stream view is Rosin's own eyes in 3D, with the map as a choice (under More Minecraft options)");
     await fieldOf("Join").locator("select").selectOption("realm");
     ok(await fieldOf("Realm").isVisible() && !(await fieldOf("Server").isVisible()) && /its own Microsoft account/.test(await panelText(p)), "phone: a Realm asks for the Realm, and says Rosin needs its own account");
     f = await fits(p);
