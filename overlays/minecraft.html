@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rosin plays Minecraft · Tavernworks</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@800&family=Inter:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* OBS browser source (1280 x 720 or any 16:9): Rosin's own view of its Minecraft world, with its hearts and what it's
+     doing. Transparent when Rosin isn't in the world, so the source just disappears. */
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:transparent;overflow:hidden;height:100%}
+  body{font-family:Inter,system-ui,sans-serif;color:#f1e6d6}
+  [hidden]{display:none!important}
+  #view{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;transition:opacity .6s ease}
+  #view.off{opacity:0}
+  .hud{position:fixed;left:2.2vw;bottom:3vh;display:flex;flex-direction:column;gap:6px;padding:10px 16px 10px 12px;border-radius:14px;
+    background:linear-gradient(180deg,rgba(36,26,19,.9),rgba(21,16,12,.9));border:2px solid #e0a84a;box-shadow:0 8px 26px rgba(0,0,0,.5);
+    transform-origin:bottom left;transform:scale(var(--scale,1));transition:opacity .45s ease;max-width:46vw}
+  .hud.off{opacity:0}
+  .who{font-family:Cinzel,serif;font-weight:800;font-size:20px;color:#f5c873;letter-spacing:.04em}
+  .row{display:flex;gap:2px;align-items:center}
+  .row svg{width:18px;height:18px;flex:none}
+  .doing{font-size:15px;font-weight:600;color:#e9dcc6}
+  .last{position:fixed;left:50%;top:5vh;transform:translateX(-50%) scale(var(--scale,1));padding:8px 18px;border-radius:12px;
+    background:rgba(21,16,12,.88);border:2px solid #e0a84a;font-size:18px;font-weight:600;color:#f5c873;white-space:nowrap;max-width:80vw;
+    overflow:hidden;text-overflow:ellipsis;transition:opacity .45s ease}
+  .last.off{opacity:0}
+</style>
+</head>
+<body>
+<iframe id="view" class="off" title="Rosin's view of its Minecraft world" allow="autoplay"></iframe>
+<div class="hud off" id="hud" aria-live="polite">
+  <div class="who" id="who">Rosin</div>
+  <div class="row" id="hearts" aria-label="Health"></div>
+  <div class="row" id="food" aria-label="Food"></div>
+  <div class="doing" id="doing"></div>
+</div>
+<div class="last off" id="last"></div>
+<script src="../stage.js"></script>
+<script>
+// Rosin plays Minecraft as its own player (Rosin's ⋯ → Stream → Rosin's Minecraft, "Copy the Minecraft link"). This
+// page shows Rosin's view of its world, which comes from Sheamus's laptop behind the stage pass, plus Rosin's hearts,
+// food and what it's doing. Rosin's spoken commentary comes from Rosin itself, not from this page.
+//
+//   ?hud=0          leave out the hearts and what it's doing
+//   &scale=1        0.5-3, size of the hearts card
+//   #stage=…        the pass from Rosin's panel (the copied link has it)
+(function () {
+  const GATE = "https://sheamus-tuf-gaming-fx705dt-fx705dt.tail2c8da4.ts.net:10000";
+  const q = new URLSearchParams(location.search);
+  const showHud = q.get("hud") !== "0";
+  const scale = Math.max(0.5, Math.min(3, Number(q.get("scale")) || 1));
+  const $ = (id) => document.getElementById(id);
+  const view = $("view"), hud = $("hud"), last = $("last");
+  hud.style.setProperty("--scale", scale); last.style.setProperty("--scale", scale);
+  const ls = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+  const pass = () => ls("tavernworks.stagePass");
+  const NS = "http://www.w3.org/2000/svg";
+  // Little original icons: a heart and a drumstick, full, half or empty.
+  function icon(kind, fill) {
+    const s = document.createElementNS(NS, "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("aria-hidden", "true");
+    const d = kind === "heart" ? "M8 14 L2.2 8.2 A3.2 3.2 0 0 1 8 3.6 A3.2 3.2 0 0 1 13.8 8.2 Z" : "M10.5 2.5 a3.5 3.5 0 0 1 1.5 6.2 L7 13.5 L5.2 13.8 L2.4 11 L2.8 9.2 L7.4 4.2 a3.5 3.5 0 0 1 3.1 -1.7 Z";
+    const col = kind === "heart" ? "#e2443a" : "#c98a4a";
+    const id = "c" + Math.random().toString(36).slice(2, 8);
+    const defs = document.createElementNS(NS, "defs"), cp = document.createElementNS(NS, "clipPath"); cp.id = id;
+    const r = document.createElementNS(NS, "rect"); r.setAttribute("x", "0"); r.setAttribute("y", "0"); r.setAttribute("height", "16"); r.setAttribute("width", String(16 * fill));
+    cp.append(r); defs.append(cp); s.append(defs);
+    const back = document.createElementNS(NS, "path"); back.setAttribute("d", d); back.setAttribute("fill", "#3a2a20"); back.setAttribute("stroke", "#120c08"); back.setAttribute("stroke-width", "1");
+    const front = document.createElementNS(NS, "path"); front.setAttribute("d", d); front.setAttribute("fill", col); front.setAttribute("clip-path", `url(#${id})`);
+    s.append(back, front); return s;
+  }
+  function row(box, kind, n) {
+    if (box.dataset.n === String(n)) return;
+    box.dataset.n = String(n);
+    const out = [];
+    for (let i = 0; i < 10; i++) { const v = Math.max(0, Math.min(2, n - i * 2)); out.push(icon(kind, v / 2)); }
+    box.replaceChildren(...out);
+  }
+  let viewOn = false, lastText = "", lastTimer = 0, st = null;
+  function draw(h) {
+    st = h;
+    const up = !!(h && h.on && h.up);
+    if (up && h.view && !viewOn && pass()) { view.src = `${GATE}/mc/view/${encodeURIComponent(pass())}/`; viewOn = true; }
+    if ((!up || !h.view) && viewOn) { view.removeAttribute("src"); viewOn = false; }
+    view.classList.toggle("off", !(up && h.view));
+    hud.classList.toggle("off", !(up && showHud));
+    if (!up) { last.classList.add("off"); return; }
+    $("who").textContent = h.name || "Rosin";
+    row($("hearts"), "heart", h.health == null ? 20 : h.health);
+    row($("food"), "food", h.food == null ? 20 : h.food);
+    $("doing").textContent = h.doing ? h.doing.charAt(0).toUpperCase() + h.doing.slice(1) : "";
+    if (h.last && h.last !== lastText) {
+      lastText = h.last; last.textContent = h.last.charAt(0).toUpperCase() + h.last.slice(1); last.classList.remove("off");
+      clearTimeout(lastTimer); lastTimer = setTimeout(() => last.classList.add("off"), 6000);
+    }
+  }
+  window.TavernStage && (window.TavernStage.status = () => st ? { up: !!st.up, health: st.health || 0 } : {});
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  (async function loop() {
+    let fails = 0;
+    for (;;) {
+      const p = pass();
+      if (!p) { await nap(5000); continue; }   // no pass yet: the copied link brings it (#stage=…)
+      try {
+        const r = await fetch(`${GATE}/api/mcplay/hud`, { headers: { "X-Stage-Pass": p }, cache: "no-store", signal: AbortSignal.timeout(10000) });
+        if (r.status === 401 || r.status === 403) { draw(null); await nap(5 * 60000); continue; }
+        if (r.status === 404) { draw(null); await nap(60000); continue; }   // the laptop's gate is older than this page
+        if (!r.ok) throw new Error("gate " + r.status);
+        fails = 0; draw(await r.json());
+        await nap(st && st.up ? 1500 : 5000);
+      } catch { fails++; if (fails > 3) draw(null); await nap(Math.min(30, 2 + fails * 3) * 1000); }
+    }
+  })();
+})();
+</script>
+</body>
+</html>

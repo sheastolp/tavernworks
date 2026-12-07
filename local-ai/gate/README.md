@@ -344,6 +344,77 @@ systemctl restart local-ai-gate
 
 Without them, text chat works as before and the panel says voice needs this.
 
+## Rosin plays Minecraft (optional)
+
+Rosin can play Minecraft as its own player, with its own commentary (Sheamus, Dec 6: "I want it to play bedrock"). The
+gate runs Rosin's player as a small child process while ⋯ → Stream → Rosin's Minecraft → "Rosin plays" is ticked:
+`minecraft/bedrock.mjs` (bedrock-protocol) for **Bedrock**, the default, or `minecraft/player.mjs` (mineflayer) for
+Java. It joins over the network, like any other player: nothing on his PC or in his game is opened, read or changed. It
+plays by itself (wood, tools, mining, hunting, exploring, fighting back, sleeping, eating, coming back after it dies),
+and the Rosin page says a short line about what happens, picks what to do next with its `minecraft_play` tool, and
+answers "Rosin, play Minecraft" / "Rosin, stop playing Minecraft". The player runs at a lower CPU priority than the AI
+model, with a small view distance, and gets none of the gate's keys or tokens. If it drops out, the gate tries again
+after 10 s, then waits longer each time (up to 5 minutes). Some servers (Dragonfly-based ones) turn away about half of
+all joins from players like this one and block the address for 10 s, so a Bedrock join that hasn't started after 7 s
+gives up and the gate tries again.
+
+**Where Rosin plays (Bedrock).**
+
+- A Bedrock server: his own Bedrock Dedicated Server on another PC on the tailnet (not the AI laptop). With
+  `online-mode=false` Rosin needs no account; keep such a server on the tailnet only, never open to the internet. With
+  `online-mode=true`, pick "Rosin's own Microsoft account".
+- His Realm (by its name, or its invite link or code): Rosin needs its own Microsoft account that has Minecraft, with
+  an invite to the Realm.
+- His world, as his friend (by his gamertag): Rosin's own Microsoft account, added as his Xbox friend, joins the world
+  he's playing (over NetherNet). This one hasn't been tried against a real world yet.
+
+Rosin's Microsoft account is his to make. The first time, the panel shows a code to enter at microsoft.com/link; the
+sign-in is kept in `minecraft-signin/` in the state folder.
+
+**Java.** Pick Java under Game. A Java server (1.8 to 1.21.x): his own (Paper, with Geyser and Floodgate for Bedrock
+players), or one where he's allowed to bring a bot; `online-mode=true` needs Rosin's own account with Minecraft Java.
+
+**On stream.** "Copy the Minecraft link" in the panel gives `overlays/minecraft.html#stage=…` for an OBS Browser
+Source (1280 x 720): for Bedrock, a map of Rosin's surroundings from above (blocks, players, mobs, Rosin in the middle);
+for Java, Rosin's view of its world (prismarine-viewer, textures up to 1.21.4). Beside it, its hearts and what it's
+doing. The player serves the view on `127.0.0.1:8794` only; the gate passes it on at `/mc/view/<stage pass>/`. Its
+spoken commentary comes from Rosin's page, in its usual voice.
+
+`GET /api/mcplay`, `POST /api/mcplay/settings { on, edition, join, host, port, realm, friend, name, auth, version, view, auto, chatty }`,
+`POST /api/mcplay/do { what, target, text }` (game chat only, never a `/` command), `POST /api/mcplay/claim { upto,
+from }` (one device speaks each batch), `GET /api/mcplay/hud` (stage pass); the state rides along in `/api/sync` as
+`mcplay`. Health shows `"mcplay":true` and `"mcplayInstalled"`.
+
+The player needs its own packages, pinned in `minecraft/`. Once, as root, one line at a time:
+
+```sh
+mkdir -p /opt/local-ai-gate/minecraft
+```
+
+```sh
+curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/package.json -o /opt/local-ai-gate/minecraft/package.json
+```
+
+```sh
+curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/package-lock.json -o /opt/local-ai-gate/minecraft/package-lock.json
+```
+
+```sh
+curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/bedrock.mjs -o /opt/local-ai-gate/minecraft/bedrock.mjs
+```
+
+```sh
+curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/player.mjs -o /opt/local-ai-gate/minecraft/player.mjs
+```
+
+```sh
+npm ci --omit=dev --ignore-scripts --prefix /opt/local-ai-gate/minecraft
+```
+
+```sh
+systemctl restart local-ai-gate
+```
+
 ## Settings
 
 Environment variables, set with `Environment=` in the service file:
@@ -351,6 +422,8 @@ Environment variables, set with `Environment=` in the service file:
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `GATE_MODELS` | every installed model | Only offer these models, comma-separated |
+| `GATE_MC_DIR` | `minecraft/` beside the gate | Where Rosin's Minecraft player and its packages are |
+| `GATE_MC_VIEW_PORT` | `8794` | The local port for Rosin's Minecraft view (127.0.0.1 only) |
 | `GATE_MAX_CTX` | `32768` | Largest context window a chat may ask for |
 | `GATE_PORT` | `8793` | Port to listen on |
 | `GATE_HOST` | `127.0.0.1` | Address to listen on |

@@ -960,6 +960,28 @@ body.obs #wos, html.buddy #wos, html.buddy #btn-wos { display: none !important; 
 @media (max-height: 500px) { #marbles { width: 100%; } #marbles button, #marbles .chk { min-height: 40px; } }
 body.obs #marbles, html.buddy #marbles, html.buddy #btn-marbles { display: none !important; }
 
+/* ⋯ → Stream → Rosin's Minecraft: Rosin plays as its own player and talks about it (rosin-mc-play.js) */
+#mcplay { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+       background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+       max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+       -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#mcplay > * { min-width: 0; flex-shrink: 0; }
+#mcplay[hidden], #mcplay [hidden] { display: none !important; }
+#mcplay p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#mcplay .mp-h { font-weight: 600; color: #e8c877; }
+#mcplay .mp-dim { opacity: 0.8; font-size: 14px; }
+#mcplay .mp-code { color: #ffe08a; font-weight: 600; }
+#mcplay .field { flex: 0 0 auto; }
+#mcplay input, #mcplay select, #mcplay textarea { min-height: 44px; font-size: 16px; box-sizing: border-box; width: 100%; }
+#mcplay .chk { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+#mcplay .chk input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: 0 0 auto; accent-color: #d0602a; }
+#mcplay .mp-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+#mcplay button { min-height: 44px; }
+#mcplay button:disabled { opacity: 0.5; }
+#mcplay .mp-primary { min-height: 48px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
+@media (max-height: 500px) { #mcplay { width: 100%; } #mcplay button, #mcplay .chk, #mcplay input, #mcplay select { min-height: 40px; } }
+body.obs #mcplay, html.buddy #mcplay, html.buddy #btn-mcplay { display: none !important; }
+
 /* ⋯ sorted into groups (rosin-menu.js): a top row of everyday buttons, then Stream, Rosin and Settings, one open at a
    time. Same button look as before; the open group's button is lit like any open tray's. */
 #more .menu-groups { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; }
