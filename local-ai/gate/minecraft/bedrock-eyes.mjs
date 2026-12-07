@@ -16,7 +16,8 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { readFile } from "node:fs/promises";
-import { readdirSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
+import { gzip } from "node:zlib";
 
 const JAVA = "1.21.4";         // the newest version the viewer has textures and block shapes for
 const RADIUS = 4;              // chunks around Rosin to send (Rosin's own view distance on the server is 4)
@@ -162,18 +163,29 @@ export function makeEyes({ require, say, api }) {
 <body data-mode="${mode}"><script>if(!/\/$/.test(location.pathname))location.replace(location.pathname+"/"+location.search)</script><script src="eyes.js"></script></body></html>`;
   const STATIC = /^(worker\.js|textures\/[A-Za-z0-9_./-]+\.png|blocksStates\/[0-9.]+\.json)$/;
   const TYPES = { js: "text/javascript; charset=utf-8", png: "image/png", json: "application/json", html: "text/html; charset=utf-8" };
-  async function file(res, path, type, cache) {
+  // The two big files (worker.js is 63 MB, the block list 12 MB) shrink to a twentieth gzipped: squeeze each once and
+  // keep it, so OBS and a phone load the view in seconds.
+  const squeezed = new Map();
+  function squeeze(path) {
+    let st; try { st = statSync(path); } catch { return null; }
+    const k = path + ":" + st.mtimeMs;
+    if (!squeezed.has(k)) squeezed.set(k, readFile(path).then((b) => new Promise((ok, no) => gzip(b, { level: 6 }, (e, z) => (e ? no(e) : ok(z))))));
+    return squeezed.get(k);
+  }
+  async function file(req, res, path, type, cache) {
     try {
-      const body = await readFile(path);
-      res.writeHead(200, { "content-type": type, "cache-control": cache || "no-cache" });
+      const big = /worker\.js$|\.json$/.test(path) && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
+      const body = big ? await squeeze(path) : await readFile(path);
+      if (!body) throw new Error("missing");
+      res.writeHead(200, { "content-type": type, "cache-control": cache || "no-cache", ...(big ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}) });
       res.end(body);
-    } catch { res.writeHead(404); res.end(); }
+    } catch { if (!res.headersSent) { res.writeHead(404); res.end(); } }
   }
   // Answers what it can; false means "not mine".
   function http(req, res, rest, mode) {
     if (rest === "" || rest === "index.html") { res.writeHead(200, { "content-type": TYPES.html, "cache-control": "no-store" }); res.end(PAGE(mode)); return true; }
-    if (rest === "eyes.js") { file(res, join(api.dir, "eyes.js"), TYPES.js); return true; }
-    if (STATIC.test(rest) && !rest.includes("..")) { file(res, join(PUBLIC, rest), TYPES[rest.split(".").pop()], "max-age=86400"); return true; }
+    if (rest === "eyes.js") { file(req, res, join(api.dir, "eyes.js"), TYPES.js); return true; }
+    if (STATIC.test(rest) && !rest.includes("..")) { file(req, res, join(PUBLIC, rest), TYPES[rest.split(".").pop()], "max-age=86400"); return true; }
     return false;
   }
 

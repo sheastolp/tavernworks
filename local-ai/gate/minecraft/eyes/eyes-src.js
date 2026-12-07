@@ -12,6 +12,28 @@ const Entity = require("prismarine-viewer/viewer/lib/entity/Entity");
 const ENTS = require("prismarine-viewer/viewer/lib/entity/entities.json");
 const { dispose3 } = require("prismarine-viewer/viewer/lib/dispose");
 const sio = require("socket.io-client");
+const { Vec3 } = require("vec3");
+
+// The world renderer starts four helpers, each loading worker.js (63 MB; the laptop sends it gzipped, about 3 MB).
+// Fetch it once and start every helper from that one copy, so the page downloads it once, not four times.
+const RealWorker = window.Worker;
+const workerUrl = fetch("worker.js").then((r) => { if (!r.ok) throw new Error("worker.js " + r.status); return r.blob(); }).then((b) => URL.createObjectURL(b));
+window.Worker = class {
+  constructor(src) {
+    this.q = []; this.onmessage = null; this.onerror = null;
+    const start = (url) => {
+      if (this.dead) return;
+      this.w = new RealWorker(url);
+      this.w.onmessage = (e) => this.onmessage && this.onmessage(e);
+      this.w.onerror = (e) => this.onerror && this.onerror(e);
+      for (const [m, t] of this.q) this.w.postMessage(m, t);
+      this.q = null;
+    };
+    if (src === "worker.js") workerUrl.then(start, () => start(src)); else start(src);
+  }
+  postMessage(m, t) { if (this.w) this.w.postMessage(m, t); else this.q.push([m, t]); }
+  terminate() { this.dead = true; if (this.w) this.w.terminate(); }
+};
 
 const MODE = document.body.dataset.mode === "third" ? "third" : "first";
 const T = (p) => "textures/1.21.4/" + p;
@@ -323,7 +345,7 @@ socket.on("version", (v) => {
   if (!viewer.setVersion(v)) return;
   socket.on("loadChunk", ({ x, z, chunk }) => { viewer.addColumn(x, z, chunk); if (!S.ready) { S.ready = true; wait.style.display = "none"; } });
   socket.on("unloadChunk", ({ x, z }) => viewer.removeColumn(x, z));
-  socket.on("blockUpdate", ({ pos, stateId }) => viewer.setBlockStateId(new THREE.Vector3(pos.x, pos.y, pos.z), stateId));
+  socket.on("blockUpdate", ({ pos, stateId }) => viewer.setBlockStateId(new Vec3(pos.x, pos.y, pos.z), stateId));
 });
 socket.on("position", ({ pos, yaw, pitch }) => {
   if (S.pos) S.moving = Math.hypot(pos.x - S.pos.x, pos.z - S.pos.z);

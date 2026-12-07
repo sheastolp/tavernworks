@@ -69,6 +69,13 @@ async function shot(page, name) {
   fs.mkdirSync(SHOTS, { recursive: true });
   const f = path.join(SHOTS, `mc-eyes-${name}.png`);
   await page.screenshot({ path: f });
+  // a small copy in the log too, for reading the run without its artifacts (EYES_DEBUG)
+  if (process.env.EYES_DEBUG) {
+    const vp = page.viewportSize(), k = Math.min(1, 640 / vp.width);
+    const small = await page.screenshot({ type: "jpeg", quality: 45, scale: "css", clip: { x: 0, y: 0, width: vp.width, height: vp.height } });
+    console.log(`SHOT ${name} ${small.toString("base64")} END`);
+    void k;
+  }
   return fs.statSync(f).size;
 }
 
@@ -91,6 +98,9 @@ async function shot(page, name) {
     r = await fetch(url + "textures/1.21.4/gui/sprites/hud/hotbar.png");
     ok(r.status === 200 && /png/.test(r.headers.get("content-type")), "the game's own pictures come through");
     ok((await fetch(url + "eyes.js/../../server.mjs")).status !== 200, "nothing outside the view's files is served");
+    r = await fetch(url + "worker.js", { headers: { "accept-encoding": "gzip" } });
+    const wbytes = (await r.arrayBuffer()).byteLength;
+    ok(r.status === 200 && wbytes > 10e6, "the renderer's helper comes through (sent gzipped, about 3 MB instead of 63)", { status: r.status, enc: r.headers.get("content-encoding"), wbytes });
 
     const hud = await get("/api/mcplay/hud");
     ok(hud.gameHud === true, "the OBS overlay knows the view draws its own hearts and food, so it doesn't show them twice", hud);
@@ -106,7 +116,7 @@ async function shot(page, name) {
       const q = (s) => document.querySelectorAll(s).length;
       const cross = document.getElementById("cross").getBoundingClientRect();
       const hud = document.getElementById("hud").getBoundingClientRect();
-      return { hotbar: q('#hud img[src$="hotbar.png"]'), hearts: q('#hud img[src*="heart/container"]'), food: q('#hud img[src*="food_"]'),
+      return { hotbar: q('#hud img[src$="hotbar.png"]'), hearts: q('#hud img[src*="heart/container"]'), food: q('#hud img[src*="food_empty"]'),
         cross: [cross.width, cross.left + cross.width / 2, cross.top + cross.height / 2], hud: [hud.left, hud.right, hud.bottom], w: innerWidth, h: innerHeight,
         wait: getComputedStyle(document.getElementById("wait")).display, hand: window.rosinEyes.S.ready };
     });
