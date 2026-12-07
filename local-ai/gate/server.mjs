@@ -5696,8 +5696,9 @@ async function mindRoute(kind, b) {
 // "Rosin plays" is on, restarts it if it drops (waiting longer each time), passes on what it reports, and hands it
 // orders from the Rosin page. The Rosin page speaks the commentary (Rosin's own voice, persona and fixes); the gate
 // never speaks for it. The 3D view of Rosin's world is shown to OBS through /mc/view/<stage pass>/ (the player serves
-// it on 127.0.0.1 only), with Rosin's health and what it's doing beside it on overlays/minecraft.html. For Bedrock the
-// view is a map from above, centred on Rosin (there is no 3D view for Bedrock that runs on this laptop).
+// it on 127.0.0.1 only), with Rosin's health and what it's doing beside it on overlays/minecraft.html. For Bedrock too
+// (Sheamus, Dec 7: "I want to be able to stream the minecraft gameplay from archscarf"): bedrock.mjs hands the blocks it
+// holds to the same 3D viewer, through ArchScarf's eyes or from just behind it; a map from above is at map/.
 //   GET  /api/mcplay                     settings, what it's doing now and the last things that happened
 //   POST /api/mcplay/settings            { on, edition, join, host, port, realm, friend, name, auth, version, view, auto,
 //                                        chatty }   edition "bedrock" | "java"; join (Bedrock) "server" | "realm" | "friend"
@@ -5715,11 +5716,15 @@ const MC_PER_IP = { n: 600, ms: 10 * 60 * 1000 };
 const MC_DO = { n: 120, ms: 10 * 60 * 1000 };
 const MC_VIEW_PER_IP = { n: 6000, ms: 10 * 60 * 1000 };   // the view loads its textures and keeps a socket open
 const MC_PORT = { bedrock: 19132, java: 25565 };
-const MC_DEFAULTS = { on: false, edition: "bedrock", join: "server", host: "", port: 19132, realm: "", friend: "", name: "Rosin", auth: "offline",
+// Rosin's own player is ArchScarf, its own Microsoft account (Sheamus, Dec 7: "Rosin should be planned to use ArchScarf
+// for minecraft"). Signed in with Microsoft, the game takes the account's gamertag, whatever the name says.
+const MC_GAMERTAG = "ArchScarf";
+const MC_DEFAULTS = { on: false, edition: "bedrock", join: "server", host: "", port: 19132, realm: "", friend: "", name: MC_GAMERTAG, auth: "microsoft",
   version: "", view: "first", auto: true, chatty: "normal" };
 const mcPlay = { cfg: { ...MC_DEFAULTS }, child: null, up: false, state: null, stateAt: 0, events: [], seq: 0, code: null, why: "",
-  tries: 0, timer: null, startedAt: 0, view: false, claim: { upto: 0, by: "", at: 0 }, version: "" };
+  tries: 0, timer: null, startedAt: 0, view: false, claim: { upto: 0, by: "", at: 0 }, version: "", ingame: "" };
 try { if (MCPLAY_FILE) Object.assign(mcPlay.cfg, JSON.parse(readFileSync(MCPLAY_FILE, "utf8")) || {}); } catch {}
+if (mcPlay.cfg.name === "Rosin") mcPlay.cfg.name = MC_GAMERTAG;   // the old default name
 const mcBedrock = () => mcPlay.cfg.edition !== "java";
 const mcFile = () => (mcBedrock() ? "bedrock.mjs" : "player.mjs");
 const mcInstalled = () => existsSync(join(MC_DIR, "node_modules", mcBedrock() ? "bedrock-protocol" : "mineflayer")) && existsSync(join(MC_DIR, mcFile()));
@@ -5729,12 +5734,15 @@ function mcWhere(c = mcPlay.cfg) {
   if (c.edition !== "java" && c.join === "friend") return c.friend ? `${c.friend}'s world` : "a friend's world";
   return c.host ? `${c.host}${Number(c.port) !== MC_PORT[c.edition === "java" ? "java" : "bedrock"] ? ":" + c.port : ""}` : "";
 }
+// The name Rosin has in the game right now: the account's gamertag once it's in, else the one in the settings.
+const mcName = () => (mcPlay.up && mcPlay.ingame) || mcPlay.cfg.name;
 function mcPlayShared() {
   const s = mcPlay.state;
   return {
     on: !!mcPlay.cfg.on, up: mcPlay.up, installed: mcInstalled(), why: mcPlay.why, code: mcPlay.code, view: mcPlay.view,
     server: mcWhere(), edition: mcBedrock() ? "bedrock" : "java", join: mcBedrock() ? mcPlay.cfg.join || "server" : "server",
-    name: mcPlay.cfg.name, auto: !!mcPlay.cfg.auto, chatty: mcPlay.cfg.chatty, version: mcPlay.version,
+    name: mcName(), gamertag: MC_GAMERTAG, signedInAs: mcPlay.up && mcPlay.cfg.auth === "microsoft" ? mcPlay.ingame : "",
+    auto: !!mcPlay.cfg.auto, chatty: mcPlay.cfg.chatty, version: mcPlay.version,
     doing: s?.doing || null, health: s?.health ?? null, food: s?.food ?? null,
     last: mcPlay.seq, events: mcPlay.events.slice(-12), claim: { upto: mcPlay.claim.upto, by: mcPlay.claim.by },
   };
@@ -5761,7 +5769,11 @@ function mcStart() {
   mcPlay.child = child; mcPlay.startedAt = Date.now(); mcPlay.why = "Joining " + mcWhere() + "…"; bump();
   child.on("message", (m) => {
     if (!m || typeof m !== "object") return;
-    if (m.t === "up") { mcPlay.up = true; mcPlay.tries = 0; mcPlay.code = null; mcPlay.why = ""; mcPlay.version = String(m.version || ""); bump(); }
+    if (m.t === "up") {
+      mcPlay.up = true; mcPlay.tries = 0; mcPlay.code = null; mcPlay.why = ""; mcPlay.version = String(m.version || ""); mcPlay.ingame = String(m.name || "").slice(0, 32);
+      if (mcPlay.cfg.auth === "microsoft" && mcPlay.ingame && mcPlay.ingame.toLowerCase() !== MC_GAMERTAG.toLowerCase()) console.log(new Date().toISOString(), `minecraft: signed in as ${mcPlay.ingame}, not ${MC_GAMERTAG}`);
+      bump();
+    }
     else if (m.t === "state") { mcPlay.state = m.s; mcPlay.stateAt = Date.now(); if (mcPlay.state?.doing?.what !== mcPlay.lastDoing) { mcPlay.lastDoing = mcPlay.state?.doing?.what; bump(); } }
     else if (m.t === "event" && m.e) mcEvent(m.e);
     else if (m.t === "code") { mcPlay.code = { code: String(m.code || "").slice(0, 20), url: /^https:\/\/(www\.)?microsoft\.com\/link$/i.test(String(m.url || "")) ? m.url : "https://www.microsoft.com/link", until: Date.now() + (Number(m.expires) || 900) * 1000 }; mcPlay.why = "Waiting for the Microsoft sign-in."; bump(); }
@@ -5843,7 +5855,7 @@ function mcClaim(b) {
 }
 function mcHud() {
   const s = mcPlay.state, last = mcPlay.events.filter((e) => e.kind !== "hurt" && e.kind !== "said").slice(-1)[0];
-  return { on: !!mcPlay.cfg.on, up: mcPlay.up, view: mcPlay.view, name: mcPlay.cfg.name, health: s?.health ?? null, food: s?.food ?? null,
+  return { on: !!mcPlay.cfg.on, up: mcPlay.up, view: mcPlay.view, name: mcName(), health: s?.health ?? null, food: s?.food ?? null,
     doing: s?.doing?.label || "", time: s?.time || "", dim: s?.dim || "", kills: s?.kills || 0, deaths: s?.deaths || 0,
     last: last && Date.now() - last.at < 20000 ? last.text : "" };
 }

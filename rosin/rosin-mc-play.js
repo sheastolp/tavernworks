@@ -14,9 +14,10 @@
  *     ("Rosin, go mine some diamonds"). Viewers can suggest; only Sheamus's own words from chat run it.
  *   - every reply knows what Rosin is doing in the game, and talk about Minecraft gets the whole picture.
  *   - "Rosin, play Minecraft" / "Rosin, stop playing Minecraft" switch it on and off.
- * The stream view is overlays/minecraft.html (a map of Rosin's surroundings for Bedrock, its eyes in 3D for Java, plus
- * its hearts and what it's doing), copied from the
- * panel with the stage pass, like the other OBS pages.
+ * Rosin's player is ArchScarf, its own Microsoft account (Sheamus, Dec 7: "Rosin should be planned to use ArchScarf for
+ * minecraft. I want to be able to stream the minecraft gameplay from archscarf").
+ * The stream view is overlays/minecraft.html (the game through ArchScarf's eyes in 3D, Bedrock or Java, or from just
+ * behind it, plus its hearts and what it's doing), copied from the panel with the stage pass, like the other OBS pages.
  */
 (() => {
   const B = window.RosinBrain, H = B && B._hooks, R = window.Rosin;
@@ -124,7 +125,7 @@
         text: { type: "string", description: "For say: the words to type in the game's chat, no commands, no emoji" } }, ["action"]),
     run: (a) => play(a) });
   H.extraPrompt.push(() => !up() ? "" : [
-    `You're playing Minecraft right now as your own player (${M.now?.name || "Rosin"}) on Sheamus's server: your own body in the game, not his. You keep playing by yourself between lines.`,
+    `You're playing Minecraft right now as your own player, gamertag ${M.now?.name || "ArchScarf"}, on Sheamus's server: your own body in the game, not his. Players see you as ${M.now?.name || "ArchScarf"}; that's you. You keep playing by yourself between lines, and the stream shows the game through your eyes.`,
     reaches() ? "With minecraft_play you pick what to do next when you want to or when Sheamus asks. Only say you did something in the game when a tool result or the app's note says so; you can't type commands." : "You can't pick what to do in the game right now (the laptop's gate needs its update), so don't say you will.",
     "Viewers can suggest what you do; you decide. Sheamus plays too, on his own.",
   ].join(" "));
@@ -216,11 +217,12 @@
   const joinSel = el("select"); for (const [v, t] of [["server", "A Bedrock server"], ["realm", "Your Realm"], ["friend", "Your world, as your friend"]]) joinSel.append(new Option(t, v));
   const realmIn = Object.assign(el("input"), { type: "text", placeholder: "The Realm's name, or its invite link", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 80 });
   const friendIn = Object.assign(el("input"), { type: "text", placeholder: "Your gamertag", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 32 });
-  const acctP = el("p", "mp-dim", "Rosin needs its own Microsoft account for this, one that has Minecraft. The first time, a code shows here to enter at microsoft.com/link.");
+  const acctP = el("p", "mp-dim", "Rosin plays as ArchScarf, its own Microsoft account, which needs Minecraft. The first time, a code shows here to enter at microsoft.com/link: sign in there as ArchScarf.");
+  const whoP = el("p", "mp-dim"); whoP.hidden = true; whoP.setAttribute("role", "status");
   const hostIn = Object.assign(el("input"), { type: "text", placeholder: "Server address, like 100.64.0.5 or mc.example.com", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next" });
-  const nameIn = Object.assign(el("input"), { type: "text", placeholder: "Rosin", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 16 });
+  const nameIn = Object.assign(el("input"), { type: "text", placeholder: "ArchScarf", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 16 });
   const meIn = Object.assign(el("input"), { type: "text", placeholder: "Your gamertag (for Come to me)", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "done", maxLength: 32 });
-  const authSel = el("select"); for (const [v, t] of [["offline", "No sign-in (your own private server)"], ["microsoft", "Rosin's own Microsoft account"]]) authSel.append(new Option(t, v));
+  const authSel = el("select"); for (const [v, t] of [["microsoft", "ArchScarf, Rosin's Microsoft account"], ["offline", "No sign-in (your own private server)"]]) authSel.append(new Option(t, v));
   const viewSel = el("select"); for (const [v, t] of [["first", "Through Rosin's eyes"], ["third", "From behind Rosin"]]) viewSel.append(new Option(t, v));
   const verIn = Object.assign(el("input"), { type: "text", placeholder: "Version (empty: picks it by itself)", autocomplete: "off", spellcheck: false, autocapitalize: "off", inputMode: "decimal" });
   const saveBtn = el("button", "mp-primary", "Save"); saveBtn.type = "button";
@@ -233,18 +235,18 @@
   const F = { ed: H.field("Game", edSel), join: H.field("Join", joinSel), host: H.field("Server", hostIn), realm: H.field("Realm", realmIn),
     friend: H.field("Your gamertag", friendIn), name: H.field("Rosin's name in the game", nameIn), auth: H.field("Sign-in", authSel),
     view: H.field("Stream view", viewSel), ver: H.field("Version", verIn), me: H.field("You in the game", meIn) };
-  panel.append(head, nowP, codeP, onBox, acts, autoBox, paceF, setH, F.ed, F.join, F.host, F.realm, F.friend, acctP, F.name, F.auth,
+  panel.append(head, nowP, codeP, whoP, onBox, acts, autoBox, paceF, setH, F.ed, F.join, F.host, F.realm, F.friend, acctP, F.name, F.auth,
     F.view, F.ver, F.me, saveBtn, noteP, obsH, obsP, copyBtn, linkBox, closeBtn);
   // Only the fields that matter for what's picked: a Realm or a friend's world signs in with Rosin's own account.
   function shape() {
     const bed = edSel.value !== "java", how = bed ? joinSel.value : "server";
     F.join.hidden = !bed; F.host.hidden = how !== "server"; F.realm.hidden = how !== "realm"; F.friend.hidden = how !== "friend";
-    acctP.hidden = how === "server"; F.auth.hidden = F.name.hidden = how !== "server"; F.view.hidden = bed;
+    acctP.hidden = how === "server" && authSel.value !== "microsoft"; F.auth.hidden = how !== "server"; F.name.hidden = how !== "server" || authSel.value === "microsoft";
     hostIn.placeholder = bed ? "Server address, like 100.64.0.5 or play.example.com" : "Server address, like 100.64.0.5 or mc.example.com";
-    obsP.textContent = "Add the Minecraft link to OBS as a Browser Source (1280 x 720): " + (bed ? "a map of Rosin's surroundings from above" : "Rosin's view of its world") + ", with its hearts and what it's doing.";
+    obsP.textContent = "Add the Minecraft link to OBS as a Browser Source (1280 x 720): the game as " + (authSel.value === "microsoft" || how !== "server" ? "ArchScarf" : "Rosin") + " sees it, in 3D, with its hearts and what it's doing.";
     H.fit();
   }
-  edSel.addEventListener("change", shape); joinSel.addEventListener("change", shape);
+  edSel.addEventListener("change", shape); joinSel.addEventListener("change", shape); authSel.addEventListener("change", shape);
   shape();
   for (const i of [hostIn, nameIn, meIn, verIn, realmIn, friendIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
   meIn.value = store.get("mcplay.me", "");
@@ -253,7 +255,7 @@
     saveBtn.disabled = true; noteP.textContent = "Saving…";
     try {
       const body = { edition: edSel.value, join: joinSel.value, realm: realmIn.value.trim(), friend: friendIn.value.trim(), host: hostIn.value.trim(),
-        name: nameIn.value.trim() || "Rosin", auth: authSel.value, view: viewSel.value, version: verIn.value.trim(), ...extra };
+        name: nameIn.value.trim() || "ArchScarf", auth: authSel.value, view: viewSel.value, version: verIn.value.trim(), ...extra };
       if (edSel.value !== "java" && joinSel.value === "friend" && !body.friend && meIn.value.trim()) body.friend = meIn.value.trim();
       const j = await call("POST", "/api/mcplay/settings", body);
       M.now = j.now; noteP.textContent = "Saved."; fill(j.settings);
@@ -275,9 +277,9 @@
     if (document.activeElement !== hostIn) hostIn.value = s.host ? s.host + (s.port && s.port !== usual ? ":" + s.port : "") : "";
     if (document.activeElement !== realmIn) realmIn.value = s.realm || "";
     if (document.activeElement !== friendIn) friendIn.value = s.friend || "";
-    if (document.activeElement !== nameIn) nameIn.value = s.name || "Rosin";
+    if (document.activeElement !== nameIn) nameIn.value = s.name || "ArchScarf";
     if (document.activeElement !== verIn) verIn.value = s.version || "";
-    authSel.value = s.auth || "offline"; viewSel.value = s.view || "first";
+    authSel.value = s.auth === "offline" ? "offline" : "microsoft"; viewSel.value = s.view || "first";
     shape();
   }
   let pass = "";
@@ -305,7 +307,10 @@
     nowP.textContent = stateLine();
     const c = n?.code && n.code.until > Date.now() ? n.code : null;
     codeP.hidden = !c;
-    if (c) codeP.textContent = `Sign Rosin's Microsoft account in: on any device, open microsoft.com/link and enter ${c.code}. Use Rosin's own account, not yours.`;
+    if (c) codeP.textContent = `Sign Rosin's Microsoft account in: on any device, open microsoft.com/link and enter ${c.code}. Sign in as ArchScarf, Rosin's own account, not yours.`;
+    const other = n?.signedInAs && n.gamertag && n.signedInAs.toLowerCase() !== n.gamertag.toLowerCase() ? n.signedInAs : "";
+    whoP.hidden = !other;
+    if (other) whoP.textContent = `Rosin is signed in as ${other}, not ${n.gamertag}. To switch, delete minecraft-signin in the gate's state folder on the laptop, then untick and tick Rosin plays to sign in again as ${n.gamertag}.`;
     onChk.checked = !!n?.on;
     autoChk.checked = n ? n.auto !== false : true;
     paceSel.value = n?.chatty || "normal";

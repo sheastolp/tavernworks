@@ -5,7 +5,9 @@
 //  - switched on, the gate starts the Bedrock player, which joins as its own player (trying again when a join is refused)
 //  - it talks in game chat and hears it; it chops wood, crafts its tools and mines; it fights off a zombie and hunts a cow
 //  - it dies and comes back; every happening reaches the devices in /api/sync
-//  - the stream map comes through behind the stage pass, and its data is Rosin's surroundings
+//  - Rosin is ArchScarf by default (its own Microsoft account); here it joins the practice world without signing in
+//  - the stream view is the game through Rosin's eyes in 3D, behind the stage pass: the viewer's page, then its socket
+//    sends the blocks around Rosin as Java blocks (grass, the trees it chops) and where its eyes are; the map is at map/
 //  - the player gets none of the gate's keys, and switching off makes Rosin leave
 // Needs: npm ci in local-ai/gate/minecraft, and the practice world built (go build in bedrock-world; BEDROCK_WORLD = its
 // path). Run: BEDROCK_WORLD=/tmp/bwsrv node test_mcplay_bedrock_gate.js
@@ -45,6 +47,24 @@ async function until(fn, ms = 30000) { const end = Date.now() + ms; while (Date.
 const events = async () => (await get("/api/sync")).j.mcplay?.events || [];
 const happened = (kind, re, ms = 60000) => until(async () => (await events()).find((e) => e.kind === kind && (!re || re.test(e.text))), ms);
 const inWorld = (pred, ms = 60000) => until(async () => seen.find(pred), ms);
+// The 3D view's socket, through the gate like OBS gets it: what it sends in a few seconds.
+async function watchEyes(stage) {
+  const io = require(require.resolve("socket.io-client", { paths: [path.join(__dirname, "../../local-ai/gate/minecraft")] }));
+  const Chunk = require(require.resolve("prismarine-chunk", { paths: [path.join(__dirname, "../../local-ai/gate/minecraft")] }))("1.21.4");
+  const md = require(require.resolve("minecraft-data", { paths: [path.join(__dirname, "../../local-ai/gate/minecraft")] }))("1.21.4");
+  const out = { version: null, first: null, chunks: 0, blocks: new Set(), feet: seen.find((e) => e.ev === "ready")?.y ?? 0 };   // the practice world's ground
+  const s = io(G, { path: `/mc/view/${stage}/socket.io`, transports: ["websocket"], forceNew: true });
+  s.on("version", (v) => { out.version = v; });
+  s.on("position", (p) => { out.first ||= p; });
+  s.on("loadChunk", ({ chunk }) => {
+    out.chunks++;
+    const c = Chunk.fromJson(chunk);
+    for (let y = 0; y < 256; y++) for (let z = 0; z < 16; z += 1) for (let x = 0; x < 16; x += 1) { const id = c.getBlockStateId({ x, y, z }); if (id) out.blocks.add(md.blocksByStateId[id]?.name); }
+  });
+  await wait(6000);
+  s.close();
+  return out;
+}
 const doing = async (what, extra = {}) => (await post("/api/mcplay/do", { what, ...extra })).j.ok === true;
 
 (async () => {
@@ -56,6 +76,7 @@ const doing = async (what, extra = {}) => (await post("/api/mcplay/do", { what, 
     ok(r.j.mcplay === true && r.j.mcplayInstalled === true, "the gate says it can play Minecraft and the Bedrock player is installed", r.j);
     r = await get("/api/mcplay");
     ok(r.j.settings.edition === "bedrock" && r.j.settings.join === "server" && r.j.settings.port === 19132 && r.j.settings.on === false, "Bedrock by default, on Bedrock's port, off at first", r.j.settings);
+    ok(r.j.settings.name === "ArchScarf" && r.j.settings.auth === "microsoft" && r.j.now.gamertag === "ArchScarf", "Rosin plays as ArchScarf, signed in with its Microsoft account, by default", r.j);
 
     ok((await post("/api/mcplay/settings", { realm: "Bad <realm>" })).status === 400, "a bad Realm name is refused");
     ok((await post("/api/mcplay/settings", { friend: "x".repeat(40) })).status === 400, "a bad gamertag is refused");
@@ -68,7 +89,7 @@ const doing = async (what, extra = {}) => (await post("/api/mcplay/do", { what, 
     r = await post("/api/mcplay/settings", { edition: "bedrock", join: "server" });
     ok(r.j.settings.edition === "bedrock" && r.j.settings.port === 19132, "and back to Bedrock's", r.j.settings);
 
-    r = await post("/api/mcplay/settings", { host: "127.0.0.1:" + MC, name: "RosinTest", auto: false, on: true });
+    r = await post("/api/mcplay/settings", { host: "127.0.0.1:" + MC, name: "RosinTest", auth: "offline", auto: false, on: true });   // the practice world has no sign-in
     ok(r.j.settings.host === "127.0.0.1" && r.j.settings.port === MC, "host:port is split into server and port", r.j.settings);
     // A Dragonfly server turns away about half of all joins from players like this one; the gate tries again.
     const up = await until(async () => { const s = await get("/api/sync"); return s.j.mcplay?.up && s.j.mcplay; }, 150000);
@@ -115,8 +136,14 @@ const doing = async (what, extra = {}) => (await post("/api/mcplay/do", { what, 
     await until(async () => (await get("/api/sync")).j.mcplay.view, 20000);
     let v = await fetch(`${G}/mc/view/${stage}/`);
     const html = await v.text();
-    ok(v.status === 200 && /<canvas/.test(html) && /map\.json/.test(html), "the stream map's page comes through behind the pass", v.status);
-    v = await fetch(`${G}/mc/view/${stage}/map.json`);
+    ok(v.status === 200 && /index\.js/.test(html), "the 3D view's page comes through behind the pass", v.status);
+    const eyes = await watchEyes(stage);
+    ok(eyes.version === "1.21.4" && eyes.first && typeof eyes.first.yaw === "number" && typeof eyes.first.pitch === "number", "the view looks through Rosin's eyes", eyes.first);
+    ok(eyes.chunks >= 9 && eyes.blocks.has("grass_block") && (eyes.blocks.has("oak_log") || eyes.blocks.has("oak_leaves")), "the view gets the world around Rosin as Java blocks, the trees too", { chunks: eyes.chunks, blocks: [...eyes.blocks].slice(0, 20) });
+    ok(eyes.first.pos.y >= 0 && Math.abs(eyes.first.pos.y - (eyes.feet + 64)) < 8, "lifted into the heights the viewer draws (the practice world is below 0)", { cam: eyes.first.pos, feet: eyes.feet });
+    v = await fetch(`${G}/mc/view/${stage}/map/`);
+    ok(v.status === 200 && /map\.json/.test(await v.text()), "the map from above is still there, at map/", v.status);
+    v = await fetch(`${G}/mc/view/${stage}/map/map.json`);
     const map = await v.json().catch(() => null);
     ok(v.status === 200 && map && map.up === true && Array.isArray(map.cells) && map.cells.length === 2 * map.r + 1, "its data is Rosin's surroundings", map && { up: map.up, r: map.r, rows: map.cells?.length });
     ok((await fetch(`${G}/mc/view/wrong-pass-1234567/map.json`)).status === 401, "the map with a wrong pass is refused");

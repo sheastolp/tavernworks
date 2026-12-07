@@ -409,11 +409,11 @@ sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart local-ai-gate</pr
         <h4>Optional: Rosin plays Minecraft</h4>
         <p>Rosin can play Minecraft <b>Bedrock</b> as its own player, by itself, and talk about what happens. It plays over the network like anyone else, so nothing on your PC or in your game is touched. It can join:</p>
         <ul>
-          <li><b>A Bedrock server</b>: your own Bedrock Dedicated Server on another PC on the tailnet. With <code>online-mode=false</code> in its server.properties Rosin needs no account; keep such a server on the tailnet only.</li>
-          <li><b>Your Realm</b>: Rosin needs its own Microsoft account that has Minecraft, and an invite to the Realm.</li>
-          <li><b>Your world, as your friend</b>: Rosin's own Microsoft account, added as your Xbox friend, joins the world you're playing.</li>
+          <li><b>A Bedrock server</b>: your own Bedrock Dedicated Server on another PC on the tailnet. Rosin signs in as ArchScarf; with <code>online-mode=false</code> in its server.properties you can pick <b>No sign-in</b> instead, and then keep that server on the tailnet only.</li>
+          <li><b>Your Realm</b>: invite ArchScarf to the Realm.</li>
+          <li><b>Your world, as your friend</b>: add ArchScarf as your Xbox friend, and it joins the world you're playing.</li>
         </ul>
-        <p>Rosin's Microsoft account is yours to make. The first time, Rosin's panel shows a code to enter at microsoft.com/link, signed in as Rosin's account. Java servers still work too: pick <b>Java</b> under <b>Game</b>.</p>
+        <p>Rosin plays as <b>ArchScarf</b>, its own Microsoft account, which needs Minecraft. The first time, Rosin's panel shows a code to enter at microsoft.com/link: sign in there as ArchScarf, not as yourself. Java servers still work too: pick <b>Java</b> under <b>Game</b>.</p>
         <p>The laptop needs the player's packages, once, one at a time as root:</p>
 <pre>curl -fsSL https://tavernworks.dev/local-ai/gate/server.mjs -o /opt/local-ai-gate/server.mjs</pre>
 <pre>mkdir -p /opt/local-ai-gate/minecraft</pre>
@@ -423,7 +423,7 @@ sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart local-ai-gate</pr
 <pre>curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/player.mjs -o /opt/local-ai-gate/minecraft/player.mjs</pre>
 <pre>npm ci --omit=dev --ignore-scripts --prefix /opt/local-ai-gate/minecraft</pre>
 <pre>systemctl restart local-ai-gate</pre>
-        <p class="note">If npm says git is missing, run <code>apt-get install -y git</code> and the npm line again. Then in Rosin, <b>⋯ → Stream → Rosin's Minecraft</b>: pick where Rosin plays, tap <b>Save</b> and tick <b>Rosin plays</b>, or say "Rosin, play Minecraft". <b>Copy the Minecraft link</b> gives an OBS Browser Source (1280 x 720) with a map of Rosin's surroundings and its hearts.</p>
+        <p class="note">If npm says git is missing, run <code>apt-get install -y git</code> and the npm line again. Then in Rosin, <b>⋯ → Stream → Rosin's Minecraft</b>: pick where Rosin plays, tap <b>Save</b> and tick <b>Rosin plays</b>, or say "Rosin, play Minecraft". <b>Copy the Minecraft link</b> gives an OBS Browser Source (1280 x 720) with the game through ArchScarf's eyes in 3D (or from just behind it: <b>Stream view</b>), its hearts and what it's doing.</p>
       </li>
       <li>
         <h4>Optional: Claude Code, for me only</h4>

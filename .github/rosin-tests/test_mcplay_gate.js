@@ -47,7 +47,7 @@ async function until(fn, ms = 30000) { const end = Date.now() + ms; while (Date.
     let r = await get("/health");
     ok(r.j.mcplay === true && r.j.mcplayInstalled === true, "the gate says it can play Minecraft and the player is installed", r.j);
     r = await get("/api/mcplay");
-    ok(r.status === 200 && r.j.settings.on === false && r.j.now.up === false && r.j.settings.auth === "offline", "off at first, offline sign-in", r.j);
+    ok(r.status === 200 && r.j.settings.on === false && r.j.now.up === false && r.j.settings.auth === "microsoft" && r.j.settings.name === "ArchScarf" && r.j.now.gamertag === "ArchScarf", "off at first, as ArchScarf with its Microsoft sign-in", r.j);
     ok((await get("/api/mcplay", {})).status === 401, "the settings need the laptop key");
 
     ok((await post("/api/mcplay/settings", { host: "evil host;rm" })).status === 400, "a bad server address is refused");
@@ -60,7 +60,7 @@ async function until(fn, ms = 30000) { const end = Date.now() + ms; while (Date.
 
     // The stand-in server takes a few seconds to make its world.
     await until(async () => { try { execFileSync("bash", ["-c", `exec 3<>/dev/tcp/127.0.0.1/${MC}`]); return true; } catch { return false; } }, 60000);
-    r = await post("/api/mcplay/settings", { edition: "java", host: "127.0.0.1:" + MC, name: "RosinTest", auto: false });
+    r = await post("/api/mcplay/settings", { edition: "java", host: "127.0.0.1:" + MC, name: "RosinTest", auth: "offline", auto: false });
     ok(r.j.settings.host === "127.0.0.1" && r.j.settings.port === MC && r.j.settings.name === "RosinTest", "host:port is split into server and port", r.j.settings);
     const up = await until(async () => { const s = await get("/api/sync"); return s.j.mcplay?.up && s.j.mcplay; }, 60000);
     ok(up && up.server === "127.0.0.1:" + MC && up.name === "RosinTest", "Rosin joins the world, and every device sees it in /api/sync", up || log.slice(-2000));

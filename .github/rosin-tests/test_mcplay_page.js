@@ -111,8 +111,10 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await shot(p, "phone-off");
     // Bedrock comes first (Sheamus: "I want it to play bedrock"): a server, his Realm or his world as a friend.
     const fieldOf = (name) => p.locator("#mcplay label.field", { has: p.locator("span", { hasText: new RegExp("^" + name + "$") }) });
-    ok(await fieldOf("Game").locator("select").inputValue() === "bedrock" && await fieldOf("Join").isVisible() && await fieldOf("Server").isVisible() && !(await fieldOf("Realm").isVisible()) && await fieldOf("Stream view").evaluate((n) => n.hidden),
-      "phone: Bedrock by default, joining a server");
+    ok(await fieldOf("Game").locator("select").inputValue() === "bedrock" && await fieldOf("Join").isVisible() && await fieldOf("Server").isVisible() && !(await fieldOf("Realm").isVisible()) && await fieldOf("Stream view").evaluate((n) => !n.hidden),
+      "phone: Bedrock by default, joining a server, with the 3D view choice");
+    ok(await fieldOf("Sign-in").locator("select").inputValue() === "microsoft" && /ArchScarf/.test(await fieldOf("Sign-in").locator("select").evaluate((n) => n.selectedOptions[0].text)) && await fieldOf("Rosin's name in the game").evaluate((n) => n.hidden) && /plays as ArchScarf/.test(await panelText(p)),
+      "phone: Rosin signs in as ArchScarf by default, so there's no name to type");
     await fieldOf("Join").locator("select").selectOption("realm");
     ok(await fieldOf("Realm").isVisible() && !(await fieldOf("Server").isVisible()) && /its own Microsoft account/.test(await panelText(p)), "phone: a Realm asks for the Realm, and says Rosin needs its own account");
     f = await fits(p);
@@ -123,6 +125,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await fieldOf("Game").locator("select").selectOption("java");
     ok(!(await fieldOf("Join").isVisible()) && await fieldOf("Stream view").evaluate((n) => !n.hidden), "phone: Java has no Join, and has the 3D view choice (under More Minecraft options)");
     await fieldOf("Server").locator("input").fill("127.0.0.1:" + MC);
+    await p.evaluate(() => document.querySelectorAll("#mcplay details.menu-fold").forEach((d) => { d.open = true; }));   // Sign-in is under More Minecraft options
+    await fieldOf("Sign-in").locator("select").selectOption("offline");   // the stand-in server has no sign-in
     await fieldOf("Rosin's name in the game").locator("input").fill("RosinPlays");
     await p.locator("#mcplay button", { hasText: "Save" }).click();
     ok(await until(async () => /Saved\./.test(await panelText(p))), "phone: Save keeps the server on the laptop", await panelText(p));
@@ -149,7 +153,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     ok(await until(async () => (await gapi("/api/sync")).mcplay.events.some((e) => e.kind === "said" && /hello from the test/.test(e.text)), 20000), "Rosin's minecraft_play tool types in the game's chat");
     const mine = asks.filter((b) => /say hi in minecraft/i.test(lastUser(b)));
     ok(mine.length && /playing Minecraft as your own player/.test(JSON.stringify(mine[0].messages)), "a reply's note says Rosin is playing Minecraft", JSON.stringify(mine[0]?.messages || []).slice(-600));
-    ok(mine.length && /You're playing Minecraft right now as your own player \(RosinPlays\)/.test(mine[0].messages[0].content), "the system prompt tells Rosin it's playing and how to use the tool");
+    ok(mine.length && /You're playing Minecraft right now as your own player, gamertag RosinPlays,/.test(mine[0].messages[0].content), "the system prompt tells Rosin it's playing, under its name in the game, and how to use the tool");
     await p.locator("#mcplay button", { hasText: "Stay" }).click();
     ok(await until(async () => /staying put/.test(await panelText(p)), 15000), "phone: Stay tells Rosin to stay put", await panelText(p));
     f = await fits(p);

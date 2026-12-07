@@ -13,13 +13,15 @@
 //     when something attacks it, eats when hungry, and picks its own next thing when nothing's asked of it (autopilot).
 //   - it reports what it's doing and how it's doing every 2 seconds ({t:"state"}), and what happens ({t:"event"}).
 //     The Rosin page turns those into Rosin's spoken commentary; this file never speaks for Rosin.
-//   - it shows a map of where Rosin is for OBS (Bedrock has no 3D viewer like Java's): a top-down map page on
-//     127.0.0.1 only, which the gate passes on behind the stage pass (/mc/watch/<pass>/), the same as the Java view.
+//   - it shows the game through Rosin's eyes for OBS (ArchScarf's first-person view, or from just behind it): the Java
+//     player's 3D viewer drawing the Bedrock blocks Rosin holds, on 127.0.0.1 only, which the gate passes on behind the
+//     stage pass (/mc/view/<pass>/), the same as the Java view. A top-down map of its surroundings is at map/.
 // Orders come only from the gate: { t: "do", what, target, text, by, on } and { t: "quit" }.
 //
 // Settings come in MC_PLAYER (JSON): join ("server" | "realm" | "friend"), host, port (19132), realm (a Realm's name or
 // invite code), friend (whose world to join), name, auth ("offline" | "microsoft"), viewPort, viewPrefix, auto, profiles.
-// A Realm or a friend's world needs Rosin's own Microsoft account (auth "microsoft"); its sign-in code goes to the gate.
+// Rosin plays as ArchScarf, its own Microsoft account (auth "microsoft", the default; a Realm or a friend's world needs it); its
+// sign-in code goes to the gate. "offline" is only for a private server with online-mode=false.
 // It runs at a lower CPU priority than the AI model on the same laptop and only keeps a small part of the world.
 import { createRequire, Module } from "node:module";
 import { setPriority } from "node:os";
@@ -181,7 +183,7 @@ client.on("subchunk", (p) => {
     if (!col) continue;
     col.ready = true;
     if (e.result === "success_all_air") continue;
-    try { col.networkDecodeSubChunkNoCache(cy, e.payload); } catch (err) { say("subchunk:", err.message); }
+    try { col.networkDecodeSubChunkNoCache(cy, e.payload); col.changedAt = Date.now(); } catch (err) { say("subchunk:", err.message); }
   }
 });
 const dimId = () => ({ overworld: 0, nether: 1, the_end: 2, end: 2 })[ME.dim] ?? 0;
@@ -196,11 +198,12 @@ function setBlock(pos, rid) {
   const st = reg?.blocksByRuntimeId?.[rid]?.stateId ?? rid;
   try { col.setBlockStateId({ x: pos.x & 15, y: pos.y, z: pos.z & 15, l: 0 }, st); } catch {}
   W.changed = Date.now();
+  try { viewBlock(pos, st); } catch {}
 }
 client.on("update_block", (p) => { if (!p.layer) setBlock(p.position, p.block_runtime_id); });
 client.on("update_subchunk_blocks", (p) => { for (const b of p.blocks || []) setBlock(b.position, b.runtime_id); });
 client.on("network_chunk_publisher_update", () => trimChunks());
-client.on("change_dimension", (p) => { ME.dim = p.dimension || "overworld"; W.cols.clear(); W.ents.clear(); });
+client.on("change_dimension", (p) => { ME.dim = p.dimension || "overworld"; W.cols.clear(); W.ents.clear(); viewDim(); });
 
 // entities
 function addEnt(rid, uid, type, pos, more = {}) {
@@ -1111,8 +1114,8 @@ process.on("message", (m) => {
 });
 
 // ---------- Rosin's map for OBS ----------
-// Bedrock has no ready-made 3D viewer, so this draws a top-down map around Rosin: the ground, trees, water, ores it
-// can see, mobs and players, and Rosin in the middle with the way it's facing. 127.0.0.1 only; the gate passes it on.
+// A top-down map around Rosin, at map/ beside the 3D view: the ground, trees, water, ores it can see, mobs and players,
+// and Rosin in the middle with the way it's facing. 127.0.0.1 only; the gate passes it on.
 const COLOR = [[/water/, "#3a6fd8"], [/lava/, "#ff6a00"], [/leaves|azalea/, "#3f8f2f"], [/(_log|_stem|_wood)$/, "#6b4f2a"], [/grass_block|moss/, "#5ca13b"],
   [/sand/, "#e1d39a"], [/snow|ice/, "#eef4ff"], [/dirt|mud|farmland|path/, "#7a5a3a"], [/diamond/, "#5ee0e0"], [/gold/, "#f0c93a"], [/iron_ore/, "#c9a27e"],
   [/coal_ore/, "#333"], [/redstone/, "#c33"], [/lapis/, "#2a4fbf"], [/emerald/, "#2bd36b"], [/stone|deepslate|andesite|diorite|granite|tuff|gravel|ore/, "#888"],
@@ -1156,17 +1159,210 @@ const mid=m.r*s+s/2;for(const e of m.ents){g.beginPath();g.arc(mid+e.x*s,mid+e.z
 g.save();g.translate(mid,mid);g.rotate((m.me.yaw)*Math.PI/180);g.beginPath();g.moveTo(0,s*1.6);g.lineTo(s*1.1,-s);g.lineTo(-s*1.1,-s);g.closePath();g.fillStyle="#ff9d2e";g.fill();g.lineWidth=3;g.strokeStyle="#000";g.stroke();g.restore();
 t.textContent=m.me.name+": "+m.me.doing+"  |  health "+m.me.health+"/20  food "+m.me.food+"/20"}
 tick();</script></body></html>`;
+// ---------- ArchScarf's eyes for OBS ----------
+// Sheamus, Dec 7: "Rosin should be planned to use ArchScarf for minecraft. I want to be able to stream the minecraft
+// gameplay from archscarf", Rosin's real first-person view. Bedrock has no 3D viewer of its own, so this hands the
+// blocks Rosin already holds (the same ones it walks and mines by) to the Java player's viewer, prismarine-viewer:
+// each Bedrock block becomes its Java twin (minecraft-data's Bedrock-to-Java table), then the viewer draws the world from
+// Rosin's eyes, or from just behind it (view "third"), in the OBS browser source. Only the textures prismarine-viewer
+// ships are used (up to Java 1.21.4), so a block newer than that shows as the closest older one.
+// The view is on 127.0.0.1 only and the gate passes it on behind the stage pass (/mc/view/<pass>/, its socket too).
+// The top-down map is still there, at map/.
+const VIEW_JAVA = "1.21.4", VIEW_CHUNKS = 4;   // 4 chunks each way: enough to see, light on the laptop
+let EYES = null;
+function eyes() {
+  if (EYES) return EYES;
+  const JChunk = require("prismarine-chunk")(VIEW_JAVA), JBlock = require("prismarine-block")(VIEW_JAVA), jmd = require("minecraft-data")(VIEW_JAVA);
+  const all = require("minecraft-data/data.js").bedrock || {};
+  const vers = Object.keys(all).filter((v) => /^\d+\.\d+\.\d+$/.test(v) && all[v].blocksB2J), num = (v) => v.split(".").reduce((a, n) => a * 1000 + Number(n), 0);
+  const want = num(client.options.version);
+  const pick = vers.filter((v) => num(v) <= want).sort((a, b) => num(b) - num(a))[0] || vers.sort((a, b) => num(a) - num(b))[0];
+  const B2J = pick ? all[pick].blocksB2J : {};
+  const byName = new Map();
+  for (const [k, v] of Object.entries(B2J)) { const n = k.slice(10, k.indexOf("[")); if (!byName.has(n)) byName.set(n, v); }
+  const plains = jmd.biomesByName?.plains?.id ?? 0;
+  EYES = { JChunk, JBlock, jmd, B2J, byName, plains, ids: new Map(), cols: new Map(), socks: new Set() };
+  return EYES;
+}
+// A Java block's id from "minecraft:name[a=b,...]", or null when Java 1.21.4 doesn't have it.
+function javaId(s) {
+  const E = eyes(), i = s.indexOf("["), name = s.slice(10, i < 0 ? undefined : i), props = {};
+  if (!E.jmd.blocksByName[name]) return null;
+  if (i >= 0) for (const kv of s.slice(i + 1, -1).split(",")) { const [a, b] = kv.split("="); if (a) props[a] = b; }
+  try { return E.JBlock.fromProperties(name, props, 0).stateId; } catch { return E.jmd.blocksByName[name].defaultState; }
+}
+const STANDIN = [[/glass_pane|_bars$/, "glass_pane"], [/glass/, "glass"], [/leaves|leaf/, "oak_leaves"], [/_slab$/, "smooth_stone_slab"],
+  [/_stairs$/, "stone_stairs"], [/_wall$/, "cobblestone_wall"], [/_fence_gate$/, "oak_fence_gate"], [/_fence$/, "oak_fence"], [/_trapdoor$/, "oak_trapdoor"],
+  [/_door$/, "oak_door"], [/_button$/, "oak_button"], [/sign/, "oak_sign"], [/chest/, "chest"], [/wool/, "white_wool"], [/concrete/, "white_concrete"],
+  [/copper/, "copper_block"], [/flower|bush|dandelion|grass|fern/, "short_grass"], [/planks|shelf/, "oak_planks"], [/log|wood|stem/, "oak_log"]];
+function javaOf(st) {
+  const E = eyes();
+  let j = E.ids.get(st);
+  if (j !== undefined) return j;
+  const s = reg?.blockStates?.[st];
+  j = 0;
+  if (s && s.name !== "air") {
+    const keys = Object.keys(s.states || {}).sort();
+    const key = `minecraft:${s.name}[${keys.map((k) => `${k}=${s.states[k].type === "string" ? s.states[k].value : Number(s.states[k].value)}`).join(",")}]`;
+    const to = E.B2J[key] || E.byName.get(s.name);
+    j = to ? javaId(to) : null;
+    if (j == null) {
+      const n = s.name.replace(/^(hard_|element_\d+|colored_torch_\w+)/, "").replace(/_double_slab$/, "");
+      j = E.jmd.blocksByName[n]?.defaultState ?? null;
+      if (j == null) { const hit = STANDIN.find(([re]) => re.test(s.name)); j = hit ? E.jmd.blocksByName[hit[1]]?.defaultState ?? null : null; }
+      if (j == null) j = info(st).solid ? E.jmd.blocksByName.stone.defaultState : 0;
+    }
+  }
+  E.ids.set(st, j);
+  return j;
+}
+// prismarine-viewer only draws heights 0 to 255, and a Bedrock overworld runs from -64 to 319, so the view lifts or lowers
+// the world in steps of 64 to keep Rosin well inside what it draws: java height = real height + shift.
+function viewShift(v) {
+  if (dimId() !== 0) return 0;
+  const y = ME.pos.y, ok = (s) => y + s >= 40 && y + s <= 184;
+  if (v.shift != null && ok(v.shift)) return v.shift;
+  return [64, 0, -64].find(ok) ?? (y < 64 ? 64 : -64);
+}
+// One chunk of Rosin's world, the Java way, made again only when its blocks came in or changed since.
+function javaChunk(cx, cz, shift) {
+  const col = W.cols.get(ck(cx, cz));
+  if (!col?.ready || !reg) return null;
+  const E = eyes(), key = ck(cx, cz) + "," + shift, had = E.cols.get(key);
+  if (had && had.col === col && had.at >= (col.changedAt || 0)) return had.json;
+  const minY = col.minY ?? (dimId() === 0 ? -64 : 0);
+  const jc = new E.JChunk({ minY: 0, worldHeight: 256 });
+  const p = { x: 0, y: 0, z: 0, l: 0 }, jp = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < (col.sections?.length || 0); i++) {
+    if (!col.sections[i]) continue;
+    const y0 = minY + i * 16;
+    if (y0 + shift < 0 || y0 + shift > 240) continue;
+    for (let dy = 0; dy < 16; dy++) {
+      p.y = y0 + dy; jp.y = p.y + shift;
+      for (p.z = 0; p.z < 16; p.z++) for (p.x = 0; p.x < 16; p.x++) {
+        const st = col.getBlockStateId(p);
+        if (st === undefined) continue;
+        const j = javaOf(st);
+        if (j) { jp.x = p.x; jp.z = p.z; jc.setBlockStateId(jp, j); }
+      }
+    }
+  }
+  for (let y = 0; y < 256; y += 4) for (let z = 0; z < 16; z += 4) for (let x = 0; x < 16; x += 4) jc.setBiome({ x, y, z }, E.plains);
+  const json = jc.toJson();
+  E.cols.set(key, { col, at: Date.now(), json });
+  if (E.cols.size > 220) for (const k of E.cols.keys()) { if (!W.cols.has(k.split(",").slice(0, 2).join(","))) E.cols.delete(k); }
+  return json;
+}
+// A block changed: every open view gets it straight away.
+function viewBlock(pos, st) {
+  if (!EYES) return;
+  for (const s of [64, 0, -64]) EYES.cols.delete(ck(pos.x >> 4, pos.z >> 4) + "," + s);   // made again for the next view that opens; open ones get just this block
+  if (!EYES.socks.size) return;
+  const stateId = javaOf(st);
+  for (const v of EYES.socks) {
+    const y = pos.y + (v.shift || 0);
+    if (y >= 0 && y < 256 && v.loaded.has(ck(pos.x >> 4, pos.z >> 4))) v.socket.emit("blockUpdate", { pos: { x: pos.x, y, z: pos.z }, stateId });
+  }
+}
+function viewDrop(v) {
+  for (const k of v.loaded) { const [x, z] = k.split(",").map(Number); v.socket.emit("unloadChunk", { x: x * 16, z: z * 16 }); }
+  v.loaded.clear(); v.at.clear();
+  for (const id of v.ents.keys()) v.socket.emit("entity", { id, delete: true });
+  v.ents.clear(); v.cam = "";
+}
+const viewDim = () => { if (EYES) for (const v of EYES.socks) { viewDrop(v); v.shift = null; } };
+// Where the camera is: Rosin's eyes, or behind and a little above it. prismarine-viewer counts yaw in radians from north,
+// turning left, and pitch up; Bedrock counts degrees from south, turning right, and pitch down.
+function camera(third, shift) {
+  const at = camera0(third);
+  at.pos.y += shift;
+  return at;
+}
+function camera0(third) {
+  const yaw = Math.PI - ME.yaw * Math.PI / 180, pitch = -ME.pitch * Math.PI / 180;
+  if (!third) return { pos: { x: ME.pos.x, y: ME.pos.y, z: ME.pos.z }, yaw, pitch };
+  const back = 4, f = { x: -Math.sin(ME.yaw * Math.PI / 180), z: Math.cos(ME.yaw * Math.PI / 180) };
+  let d = back;
+  for (let s = 1; s <= back; s += 0.5) if (solid(Math.floor(ME.pos.x - f.x * s), Math.floor(ME.pos.y + 2.2), Math.floor(ME.pos.z - f.z * s))) { d = Math.max(0.5, s - 0.5); break; }   // not inside a wall
+  return { pos: { x: ME.pos.x - f.x * d, y: ME.pos.y + 0.7, z: ME.pos.z - f.z * d }, yaw, pitch: -0.32 };
+}
+function viewTick(v) {
+  if (!ME.pos || !up) return;
+  const shift = viewShift(v);
+  if (shift !== v.shift) { if (v.shift != null) viewDrop(v); v.shift = shift; }
+  const cam = camera(v.third, shift), key = `${cam.pos.x.toFixed(2)},${cam.pos.y.toFixed(2)},${cam.pos.z.toFixed(2)},${cam.yaw.toFixed(3)},${cam.pitch.toFixed(3)}`;
+  if (key !== v.cam) { v.cam = key; v.socket.emit("position", cam); }
+  // the chunks around Rosin, nearest first, a few at a time; the ones it walked away from go
+  const cx = Math.floor(ME.pos.x) >> 4, cz = Math.floor(ME.pos.z) >> 4;
+  for (const k of [...v.loaded]) { const [x, z] = k.split(",").map(Number); if (Math.abs(x - cx) >= VIEW_CHUNKS || Math.abs(z - cz) >= VIEW_CHUNKS) { v.loaded.delete(k); v.socket.emit("unloadChunk", { x: x * 16, z: z * 16 }); } }
+  const want = [];
+  for (let dx = 1 - VIEW_CHUNKS; dx < VIEW_CHUNKS; dx++) for (let dz = 1 - VIEW_CHUNKS; dz < VIEW_CHUNKS; dz++) want.push([cx + dx, cz + dz, dx * dx + dz * dz]);
+  want.sort((a, b) => a[2] - b[2]);
+  let sent = 0;
+  for (const [x, z] of want) {
+    if (sent >= 3) break;
+    const k = ck(x, z), col = W.cols.get(k);
+    if (!col?.ready) continue;
+    const at = col.changedAt || 0;
+    if (v.loaded.has(k) && (v.at.get(k) || 0) >= at) continue;
+    const chunk = javaChunk(x, z, shift);
+    if (!chunk) continue;
+    v.socket.emit("loadChunk", { x: x * 16, z: z * 16, chunk });
+    v.loaded.add(k); v.at.set(k, Date.now()); sent++;
+  }
+  // mobs and players nearby (and Rosin itself, seen from behind)
+  const seen = new Set();
+  const show = (id, e, name, username, yaw) => {
+    seen.add(id);
+    const p = `${e.pos.x.toFixed(2)},${e.pos.y.toFixed(2)},${e.pos.z.toFixed(2)},${(yaw ?? 0).toFixed(2)}`;
+    if (v.ents.get(id) === p) return;
+    v.ents.set(id, p);
+    v.socket.emit("entity", { id, name, pos: { x: e.pos.x, y: e.pos.y + shift, z: e.pos.z }, width: 0.6, height: name === "player" ? 1.8 : 1, ...(username ? { username } : {}), ...(yaw != null ? { yaw } : {}) });
+  };
+  for (const e of near((x) => x.name !== "item" && !/xp_orb|arrow|fireball|lightning/.test(x.name), 32)) {
+    const id = "e" + e.rid, last = v.last.get(id);
+    let yaw = null;
+    if (last && (Math.abs(e.pos.x - last.x) > 0.05 || Math.abs(e.pos.z - last.z) > 0.05)) yaw = Math.atan2(-(e.pos.x - last.x), -(e.pos.z - last.z));
+    v.last.set(id, { x: e.pos.x, z: e.pos.z, yaw: yaw ?? last?.yaw });
+    show(id, e, e.player ? "player" : e.name, e.player ? e.username : undefined, yaw ?? last?.yaw);
+  }
+  if (v.third) show("me", { pos: ME.pos }, "player", client.username, Math.PI - ME.yaw * Math.PI / 180);
+  for (const id of [...v.ents.keys()]) if (!seen.has(id)) { v.ents.delete(id); v.last.delete(id); v.socket.emit("entity", { id, delete: true }); }
+}
 function startView() {
   const port = Number(CFG.viewPort) || 0;
   if (!port) return;
   const prefix = String(CFG.viewPrefix || "/mc/view").replace(/\/+$/, "");
-  const srv = createServer((req, res) => {
+  const third = CFG.view === "third";
+  let io = null;
+  const map = (req, res) => {
     const u = String(req.url || "").split("?")[0];
-    if (u === prefix || u === prefix + "/" || u === prefix + "/index.html") { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(MAP_PAGE); return; }
-    if (u === prefix + "/map.json") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.end(mapJson()); return; }
-    res.writeHead(404); res.end();
-  });
-  srv.listen(port, "127.0.0.1", () => { say(`Rosin's map on 127.0.0.1:${port}${prefix}/`); send({ t: "view", on: true }); });
+    if (u === prefix + "/map" || u === prefix + "/map/" || u === prefix + "/map/index.html") { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(MAP_PAGE); return true; }
+    if (u === prefix + "/map/map.json" || u === prefix + "/map.json") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.end(mapJson()); return true; }
+    return false;
+  };
+  let app = null, makeIo = null;
+  try {
+    const pvReq = createRequire(require.resolve("prismarine-viewer/package.json"));
+    const express = pvReq("express"), { setupRoutes } = pvReq("./lib/common");   // not ./viewer: that needs canvas, for drawing on the laptop
+    app = express();
+    app.use((req, res, next) => { if (!map(req, res)) next(); });
+    setupRoutes(app, prefix);
+    eyes();
+    makeIo = (srv) => pvReq("socket.io")(srv, { path: prefix + "/socket.io" });
+  } catch (e) { say("view: no 3D view, the map only:", e.message); app = null; }
+  const srv = createServer((req, res) => { if (app) return app(req, res); if (!map(req, res)) { res.writeHead(404); res.end(); } });
+  if (app) {
+    io = makeIo(srv);
+    io.on("connection", (socket) => {
+      const v = { socket, third, shift: null, loaded: new Set(), at: new Map(), ents: new Map(), last: new Map(), cam: "" };
+      EYES.socks.add(v);
+      socket.emit("version", VIEW_JAVA);
+      const t = setInterval(() => { try { viewTick(v); } catch (e) { say("view:", e.message); } }, 100);
+      socket.on("disconnect", () => { clearInterval(t); EYES.socks.delete(v); });
+    });
+  }
+  srv.listen(port, "127.0.0.1", () => { say(`${app ? "Rosin's eyes" : "Rosin's map"} on 127.0.0.1:${port}${prefix}/`); send({ t: "view", on: true, eyes: !!app }); });
   srv.on("error", (e) => { say("view:", e.message); send({ t: "view", on: false, why: e.message }); });
 }
 
