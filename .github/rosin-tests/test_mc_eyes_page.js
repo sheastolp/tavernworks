@@ -155,14 +155,15 @@ async function shot(page, name) {
     for (const [name, w, h, mobile] of [["phone", 390, 844, true], ["phone-sideways", 844, 390, true], ["legion-go-2", 1920, 1200, true], ["legion-go-2-tall", 1200, 1920, true], ["obs-720p", 1280, 720, false]]) {
       const v = await open(url, w, h, mobile);
       const got = await until(async () => (await drawn(v.page)) > 10, 60000);
+      const placed = await until(() => v.page.evaluate(() => !!window.rosinEyes.S.placed), 10000);
       const fit = await v.page.evaluate(() => {
         const b = document.getElementById("hud").getBoundingClientRect(), c = document.querySelector("canvas").getBoundingClientRect();
         return { left: b.left, right: b.right, bottom: b.bottom, cw: c.width, ch: c.height, scroll: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight };
       });
       await wait(1500);
       await shot(v.page, name);
-      ok(got && fit.left >= 0 && fit.right <= w + 0.5 && Math.abs(fit.bottom - h) < 2 && fit.cw === w && fit.ch === h && !fit.scroll && v.errors.length === 0,
-        `${name}: the world fills the screen and the hotbar fits, with nothing to scroll`, { fit, errors: v.errors.slice(0, 3) });
+      ok(got && placed && fit.left >= 0 && fit.right <= w + 0.5 && Math.abs(fit.bottom - h) < 2 && fit.cw === w && fit.ch === h && !fit.scroll && v.errors.length === 0,
+        `${name}: the world fills the screen and the hotbar fits, with nothing to scroll`, { got, placed, fit, errors: v.errors.slice(0, 3) });
       await v.ctx.close();
     }
     await pc.ctx.close();

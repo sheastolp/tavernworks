@@ -219,7 +219,10 @@ export function makeEyes({ require, say, api }) {
     const pmsg = JSON.stringify([pos, yaw, pitch]);
     const ents = tick % 2 ? null : api.ents(RADIUS * 16);
     for (const c of socks) {
-      if (c.last !== pmsg) { c.s.volatile.emit("position", { pos, yaw, pitch }); c.last = pmsg; }
+      // every change as it happens (dropped if the page is behind), and once a second for sure, so a page that has
+      // just opened gets Rosin's place even while Rosin stands still
+      if (tick % 20 === 0 || !c.last) { c.s.emit("position", { pos, yaw, pitch }); c.last = pmsg; }
+      else if (c.last !== pmsg) { c.s.volatile.emit("position", { pos, yaw, pitch }); c.last = pmsg; }
       if (ents) sendEnts(c, ents);
       if (tick % 10 === 0) {
         const env = JSON.stringify(api.env());

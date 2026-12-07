@@ -224,9 +224,9 @@ function setHeld(slot) {
   if (!slot || !slot.icon) return;
   const t = tex(slot.icon);
   if (slot.block) {
-    heldMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.1 }));
+    heldMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.1 }));
     if (slot.tint) heldMesh.material.color.set(slot.tint);
-    heldMesh.position.set(0.42, -0.38, -0.7); heldMesh.rotation.set(0.25, 0.75, 0);
+    heldMesh.position.set(0.4, -0.3, -0.62); heldMesh.rotation.set(0.25, 0.75, 0);
   } else {
     heldMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide }));
     if (slot.tint) heldMesh.material.color.set(slot.tint);
@@ -443,9 +443,17 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// The hand keeps to the bottom-right on a phone stood up: below a wide screen's shape, its camera widens to match.
+function fitHand() {
+  const a = window.innerWidth / window.innerHeight;
+  handCam.aspect = a;
+  handCam.fov = a >= 1.6 ? 70 : Math.min(120, (2 * Math.atan((Math.tan((35 * Math.PI) / 180) * 1.6) / a) * 180) / Math.PI);
+  handCam.updateProjectionMatrix();
+}
+fitHand();
 window.addEventListener("resize", () => {
-  cam.aspect = handCam.aspect = window.innerWidth / window.innerHeight;
-  cam.updateProjectionMatrix(); handCam.updateProjectionMatrix();
+  cam.aspect = window.innerWidth / window.innerHeight;
+  cam.updateProjectionMatrix(); fitHand();
   renderer.setSize(window.innerWidth, window.innerHeight);
   hudKey = ""; drawHud();
 });
