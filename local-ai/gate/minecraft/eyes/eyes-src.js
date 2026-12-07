@@ -52,6 +52,29 @@ document.body.appendChild(renderer.domElement);
 
 const viewer = new Viewer(renderer);
 const scene = viewer.scene, cam = viewer.camera;
+// The world arrives lifted 64 blocks (bedrock-eyes.mjs), from y 0 to 383; the renderer only asks for 0 to 255 by itself.
+{
+  const W = viewer.world, H = 384;
+  W.addColumn = function (x, z, chunk) {
+    this.loadedChunks[`${x},${z}`] = true;
+    for (const w of this.workers) w.postMessage({ type: "chunk", x, z, chunk });
+    for (let y = 0; y < H; y += 16) {
+      const at = new Vec3(x, y, z);
+      this.setSectionDirty(at); this.setSectionDirty(at.offset(-16, 0, 0)); this.setSectionDirty(at.offset(16, 0, 0));
+      this.setSectionDirty(at.offset(0, 0, -16)); this.setSectionDirty(at.offset(0, 0, 16));
+    }
+  };
+  W.removeColumn = function (x, z) {
+    delete this.loadedChunks[`${x},${z}`];
+    for (const w of this.workers) w.postMessage({ type: "unloadChunk", x, z });
+    for (let y = 0; y < H; y += 16) {
+      this.setSectionDirty(new Vec3(x, y, z), false);
+      const key = `${x},${y},${z}`, m = this.sectionMeshs[key];
+      if (m) { this.scene.remove(m); dispose3(m); }
+      delete this.sectionMeshs[key];
+    }
+  };
+}
 cam.fov = 70; cam.near = 0.05; cam.far = 1000; cam.updateProjectionMatrix();
 scene.background = null;
 scene.fog = new THREE.Fog(0xc0d8ff, 34, 62);
@@ -188,8 +211,8 @@ armGeo.translate(0, -0.3, 0);
 skinUV(armGeo, 0, 40, 20, 44, 32); skinUV(armGeo, 1, 48, 20, 52, 32); skinUV(armGeo, 2, 44, 16, 48, 20);
 skinUV(armGeo, 3, 48, 16, 52, 20); skinUV(armGeo, 4, 44, 20, 48, 32); skinUV(armGeo, 5, 52, 20, 56, 32);
 const arm = new THREE.Mesh(armGeo, new THREE.MeshLambertMaterial({ map: tex("textures/1.16.4/entity/steve.png"), transparent: true, alphaTest: 0.1 }));
-arm.rotation.set(-1.3, 0.25, 0.5);
-arm.position.set(0.42, -0.42, -0.48);
+arm.rotation.set(1.2, 0.3, 0);       // shoulder near the bottom-right corner, fist reaching in toward the middle
+arm.position.set(0.5, -0.32, -0.3);
 hand.add(arm);
 let heldMesh = null, heldName = "";
 function setHeld(slot) {
@@ -201,9 +224,9 @@ function setHeld(slot) {
   if (!slot || !slot.icon) return;
   const t = tex(slot.icon);
   if (slot.block) {
-    heldMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.1 }));
+    heldMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.1 }));
     if (slot.tint) heldMesh.material.color.set(slot.tint);
-    heldMesh.position.set(0.36, -0.36, -0.62); heldMesh.rotation.set(0.2, 0.75, 0);
+    heldMesh.position.set(0.42, -0.38, -0.7); heldMesh.rotation.set(0.25, 0.75, 0);
   } else {
     heldMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide }));
     if (slot.tint) heldMesh.material.color.set(slot.tint);
@@ -387,7 +410,7 @@ function frame(now) {
   // the sky, sun, moon, stars and clouds stay around the camera
   sky.position.copy(cam.position); heavens.position.copy(cam.position);
   const drift = (now / 1000) * 0.6;
-  clouds.position.set(cam.position.x, 192.33, cam.position.z);
+  clouds.position.set(cam.position.x, 192.33 + 64, cam.position.z);
   cloudTex.offset.set((cam.position.x + drift) / 3072, -cam.position.z / 3072);
   if (rain.visible) {
     for (let i = 0; i < RAIN; i++) {

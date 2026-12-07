@@ -20,6 +20,9 @@ import { readdirSync, statSync } from "node:fs";
 import { gzip } from "node:zlib";
 
 const JAVA = "1.21.4";         // the newest version the viewer has textures and block shapes for
+  // prismarine-viewer only draws y 0 to 255 and leaves out faces next to anything below 0, so the page's world sits 64
+  // blocks higher than the game's: y -64 (the bottom of the world) is drawn at 0. Everything sent to the page is lifted.
+  const LIFT = 64;
 const RADIUS = 4;              // chunks around Rosin to send (Rosin's own view distance on the server is 4)
 const SEC = 1000;
 
@@ -111,7 +114,7 @@ export function makeEyes({ require, say, api }) {
     const ver = (col.eyesV || 0) + "." + (col.eyesB || 0);   // eyesB: single block changes, which reach the page on their own
     const had = built.get(col);
     if (had && had.v === ver) return had.json;
-    const jc = new JChunk({ minY: -64, worldHeight: 384 });
+    const jc = new JChunk({ minY: 0, worldHeight: 384 });   // lifted by LIFT: the renderer draws nothing below y 0
     const co = col.co ?? 4;
     const biomes = !!col.biomes?.length;
     for (let i = 0; i < (col.sections?.length || 0); i++) {
@@ -132,13 +135,13 @@ export function makeEyes({ require, say, api }) {
             else { const w = waterlogged(j); if (w) j = w; }
           }
         }
-        if (j.id !== AIRJ) jc.setBlockStateId({ x, y: y0 + y, z }, j.id);
+        if (j.id !== AIRJ) jc.setBlockStateId({ x, y: y0 + y + LIFT, z }, j.id);
       }
     }
     for (let y = -64; y < 320; y += 4) for (let z = 0; z < 16; z += 4) for (let x = 0; x < 16; x += 4) {
       let b = PLAINS;
       if (biomes) { try { b = jbiome(col.getBiomeId({ x, y, z })); } catch {} }
-      if (b !== 0) jc.setBiome({ x, y, z }, b);
+      if (b !== 0) jc.setBiome({ x, y: y + LIFT, z }, b);
     }
     const json = jc.toJson();
     built.set(col, { v: ver, json });
@@ -160,7 +163,7 @@ export function makeEyes({ require, say, api }) {
   // ---------- the page and its files ----------
   const PAGE = (mode) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rosin's eyes</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block}</style></head>
-<body data-mode="${mode}"><script>if(!/\/$/.test(location.pathname))location.replace(location.pathname+"/"+location.search)</script><script src="eyes.js"></script></body></html>`;
+<body data-mode="${mode}"><script>if(location.pathname.slice(-1)!=="/")location.replace(location.pathname+"/"+location.search)</script><script src="eyes.js"></script></body></html>`;
   const STATIC = /^(worker\.js|textures\/[A-Za-z0-9_./-]+\.png|blocksStates\/[0-9.]+\.json)$/;
   const TYPES = { js: "text/javascript; charset=utf-8", png: "image/png", json: "application/json", html: "text/html; charset=utf-8" };
   // The two big files (worker.js is 63 MB, the block list 12 MB) shrink to a twentieth gzipped: squeeze each once and
@@ -211,7 +214,7 @@ export function makeEyes({ require, say, api }) {
     tick++;
     const me = api.me();
     if (!me?.pos) return;
-    const pos = { x: me.pos.x, y: me.pos.y, z: me.pos.z };
+    const pos = { x: me.pos.x, y: me.pos.y + LIFT, z: me.pos.z };
     const yaw = Math.PI - (me.yaw * Math.PI) / 180, pitch = -(me.pitch * Math.PI) / 180;
     const pmsg = JSON.stringify([pos, yaw, pitch]);
     const ents = tick % 2 ? null : api.ents(RADIUS * 16);
@@ -237,7 +240,7 @@ export function makeEyes({ require, say, api }) {
       const k = `${e.pos.x.toFixed(2)},${e.pos.y.toFixed(2)},${e.pos.z.toFixed(2)},${(e.yaw || 0).toFixed(0)}`;
       const had = c.ents.get(id);
       if (had === k) continue;
-      const msg = { id, pos: { x: e.pos.x, y: e.pos.y, z: e.pos.z }, yaw: Math.PI - ((e.yaw || 0) * Math.PI) / 180 };
+      const msg = { id, pos: { x: e.pos.x, y: e.pos.y + LIFT, z: e.pos.z }, yaw: Math.PI - ((e.yaw || 0) * Math.PI) / 180 };
       if (!had) Object.assign(msg, { name, username: e.player ? e.username : undefined, item: e.item || undefined }, name === "item" && e.item ? { icon: pic(e.item)?.icon, tint: pic(e.item)?.tint } : {});
       c.s.emit("entity", msg);
       c.ents.set(id, k);
@@ -274,8 +277,8 @@ export function makeEyes({ require, say, api }) {
     if (before != null && j.name === "air") { const b = jblock(before); if (b.name !== "air" && !/water|lava/.test(b.name)) broke = b.name; }
     for (const c of socks) {
       if (!c.sent.has(key)) continue;
-      c.s.emit("blockUpdate", { pos: { x: pos.x, y: pos.y, z: pos.z }, stateId: j.id });
-      if (broke) { const p = pic(broke); if (p) c.s.emit("broke", { pos: { x: pos.x, y: pos.y, z: pos.z }, name: broke, tex: p.block ? p.icon : pic(broke + "_side")?.icon || p.icon, tint: p.tint }); }
+      c.s.emit("blockUpdate", { pos: { x: pos.x, y: pos.y + LIFT, z: pos.z }, stateId: j.id });
+      if (broke) { const p = pic(broke); if (p) c.s.emit("broke", { pos: { x: pos.x, y: pos.y + LIFT, z: pos.z }, name: broke, tex: p.block ? p.icon : pic(broke + "_side")?.icon || p.icon, tint: p.tint }); }
     }
   }
   function swing() { for (const c of socks) c.s.emit("swing"); }

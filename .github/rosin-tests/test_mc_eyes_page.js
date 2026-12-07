@@ -63,7 +63,7 @@ async function open(url, w, h, mobile) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   return { ctx, page, errors };
 }
-const drawn = (page) => page.evaluate(() => { const v = window.rosinEyes?.viewer; return v ? Object.keys(v.world.sectionMeshs || {}).length : 0; });
+const drawn = (page) => page.evaluate(() => { const v = window.rosinEyes?.viewer; return v ? Object.values(v.world.sectionMeshs || {}).filter((m) => m.geometry?.attributes?.position?.count > 0).length : 0; });
 async function shot(page, name) {
   if (!SHOTS) return null;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -111,7 +111,7 @@ async function shot(page, name) {
     const ready = await until(() => pc.page.evaluate(() => window.rosinEyes?.S.ready), 60000);
     ok(ready, "the view gets Rosin's world", { errors: pc.errors.slice(0, 5), body: await pc.page.evaluate(() => document.body.innerText.slice(0, 200)) });
     if (!ready) { await shot(pc.page, "pc-not-ready"); throw new Error("the view never got going"); }
-    ok(await until(async () => (await drawn(pc.page)) > 20, 60000), "the blocks around Rosin are drawn", await drawn(pc.page));
+    ok(await until(async () => (await drawn(pc.page)) > 20, 60000), "the blocks around Rosin are drawn (not just empty sections)", await drawn(pc.page));
     const st = await pc.page.evaluate(() => {
       const q = (s) => document.querySelectorAll(s).length;
       const cross = document.getElementById("cross").getBoundingClientRect();
