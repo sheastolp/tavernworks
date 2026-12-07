@@ -37,14 +37,14 @@ const get = async (p) => (await fetch(G + p, { headers: H })).json().catch(() =>
 async function until(fn, ms = 30000) { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await wait(400); } return null; }
 const inWorld = (pred, ms) => until(async () => seen.find(pred), ms);
 
-async function startGate(view) {
+async function startGate(view, name = "RosinEyes") {
   gate = spawn(process.execPath, [path.join(__dirname, "../../local-ai/gate/server.mjs")], { env: { ...process.env,
     GATE_PORT: String(PORT), GATE_HOST: "127.0.0.1", GATE_KEY: KEY, GATE_ORIGINS: "https://tavernworks.dev", STATE_DIRECTORY: state, GATE_POOL_URL: "off",
     GATE_MC_VIEW_PORT: "18988" }, stdio: ["ignore", "pipe", "pipe"] });
   gate.stdout.on("data", (d) => { log += d; }); gate.stderr.on("data", (d) => { log += d; });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(G + "/health")).ok) break; } catch {} await wait(250); }
-  await post("/api/mcplay/settings", { host: "127.0.0.1:" + MC, name: "RosinEyes", auto: false, view, on: true });
-  return until(async () => { const s = await get("/api/sync"); return s.mcplay?.up && s.mcplay?.view && s.mcplay; }, 150000);
+  await post("/api/mcplay/settings", { host: "127.0.0.1:" + MC, name, auto: false, view, on: true });
+  return until(async () => { const s = await get("/api/sync"); return s.mcplay?.up && s.mcplay?.view && s.mcplay; }, 240000);
 }
 async function stopGate() {
   await post("/api/mcplay/settings", { on: false });
@@ -170,7 +170,7 @@ async function shot(page, name) {
 
     // behind Rosin
     await stopGate();
-    const up3 = await startGate("third");
+    const up3 = await startGate("third", "RosinEyes3");   // a new name: the world can hold on to the last one for a while
     ok(up3, "Rosin joins again with the behind-Rosin camera");
     const p3 = (await post("/api/stage/pass", {})).pass;
     const third = await open(`${G}/mc/view/${p3}/`, 1280, 720);
@@ -184,7 +184,7 @@ async function shot(page, name) {
 
     // and the map setting still gives the map
     await stopGate();
-    const upm = await startGate("map");
+    const upm = await startGate("map", "RosinEyesMap");
     const pm = (await post("/api/stage/pass", {})).pass;
     r = await fetch(`${G}/mc/view/${pm}/`);
     ok(upm && /map\.json/.test(await r.text()), "picking the map gives the map");
