@@ -14,7 +14,7 @@
  *     ("Rosin, go mine some diamonds"). Viewers can suggest; only Sheamus's own words from chat run it.
  *   - every reply knows what Rosin is doing in the game, and talk about Minecraft gets the whole picture.
  *   - "Rosin, play Minecraft" / "Rosin, stop playing Minecraft" switch it on and off.
- * The stream view is overlays/minecraft.html (a map of Rosin's surroundings for Bedrock, its eyes in 3D for Java, plus
+ * The stream view is overlays/minecraft.html (Rosin's eyes in 3D, or for Bedrock a map of its surroundings if picked, plus
  * its hearts and what it's doing), copied from the
  * panel with the stage pass, like the other OBS pages.
  */
@@ -221,7 +221,7 @@
   const nameIn = Object.assign(el("input"), { type: "text", placeholder: "Rosin", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 16 });
   const meIn = Object.assign(el("input"), { type: "text", placeholder: "Your gamertag (for Come to me)", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "done", maxLength: 32 });
   const authSel = el("select"); for (const [v, t] of [["offline", "No sign-in (your own private server)"], ["microsoft", "Rosin's own Microsoft account"]]) authSel.append(new Option(t, v));
-  const viewSel = el("select"); for (const [v, t] of [["first", "Through Rosin's eyes"], ["third", "From behind Rosin"]]) viewSel.append(new Option(t, v));
+  const viewSel = el("select"); for (const [v, t] of [["first", "Through Rosin's eyes"], ["third", "From behind Rosin"], ["map", "A map of where Rosin is"]]) viewSel.append(new Option(t, v));
   const verIn = Object.assign(el("input"), { type: "text", placeholder: "Version (empty: picks it by itself)", autocomplete: "off", spellcheck: false, autocapitalize: "off", inputMode: "decimal" });
   const saveBtn = el("button", "mp-primary", "Save"); saveBtn.type = "button";
   const noteP = el("p", "mp-dim"); noteP.setAttribute("aria-live", "polite");
@@ -239,12 +239,14 @@
   function shape() {
     const bed = edSel.value !== "java", how = bed ? joinSel.value : "server";
     F.join.hidden = !bed; F.host.hidden = how !== "server"; F.realm.hidden = how !== "realm"; F.friend.hidden = how !== "friend";
-    acctP.hidden = how === "server"; F.auth.hidden = F.name.hidden = how !== "server"; F.view.hidden = bed;
+    acctP.hidden = how === "server"; F.auth.hidden = F.name.hidden = how !== "server";
+    const mapOpt = viewSel.querySelector('option[value="map"]'); mapOpt.hidden = mapOpt.disabled = !bed;   // the map is Bedrock's only
+    if (!bed && viewSel.value === "map") viewSel.value = "first";
     hostIn.placeholder = bed ? "Server address, like 100.64.0.5 or play.example.com" : "Server address, like 100.64.0.5 or mc.example.com";
-    obsP.textContent = "Add the Minecraft link to OBS as a Browser Source (1280 x 720): " + (bed ? "a map of Rosin's surroundings from above" : "Rosin's view of its world") + ", with its hearts and what it's doing.";
+    obsP.textContent = "Add the Minecraft link to OBS as a Browser Source (1280 x 720): " + (bed && viewSel.value === "map" ? "a map of Rosin's surroundings from above" : "Rosin's view of its world in 3D") + ", with its hearts and what it's doing.";
     H.fit();
   }
-  edSel.addEventListener("change", shape); joinSel.addEventListener("change", shape);
+  edSel.addEventListener("change", shape); joinSel.addEventListener("change", shape); viewSel.addEventListener("change", shape);
   shape();
   for (const i of [hostIn, nameIn, meIn, verIn, realmIn, friendIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
   meIn.value = store.get("mcplay.me", "");

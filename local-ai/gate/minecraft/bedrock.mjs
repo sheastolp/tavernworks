@@ -13,12 +13,14 @@
 //     when something attacks it, eats when hungry, and picks its own next thing when nothing's asked of it (autopilot).
 //   - it reports what it's doing and how it's doing every 2 seconds ({t:"state"}), and what happens ({t:"event"}).
 //     The Rosin page turns those into Rosin's spoken commentary; this file never speaks for Rosin.
-//   - it shows a map of where Rosin is for OBS (Bedrock has no 3D viewer like Java's): a top-down map page on
-//     127.0.0.1 only, which the gate passes on behind the stage pass (/mc/watch/<pass>/), the same as the Java view.
+//   - it shows the world through Rosin's eyes for OBS, in 3D and close to the real game (bedrock-eyes.mjs), or a
+//     top-down map of where Rosin is: 127.0.0.1 only, which the gate passes on behind the stage pass (/mc/watch/<pass>/),
+//     the same as the Java view.
 // Orders come only from the gate: { t: "do", what, target, text, by, on } and { t: "quit" }.
 //
 // Settings come in MC_PLAYER (JSON): join ("server" | "realm" | "friend"), host, port (19132), realm (a Realm's name or
-// invite code), friend (whose world to join), name, auth ("offline" | "microsoft"), viewPort, viewPrefix, auto, profiles.
+// invite code), friend (whose world to join), name, auth ("offline" | "microsoft"), view ("first" | "third" | "map"),
+// viewPort, viewPrefix, auto, profiles.
 // A Realm or a friend's world needs Rosin's own Microsoft account (auth "microsoft"); its sign-in code goes to the gate.
 // It runs at a lower CPU priority than the AI model on the same laptop and only keeps a small part of the world.
 import { createRequire, Module } from "node:module";
@@ -26,6 +28,7 @@ import { setPriority } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createServer } from "node:http";
+import { makeEyes } from "./bedrock-eyes.mjs";
 
 const require = createRequire(join(dirname(fileURLToPath(import.meta.url)), "package.json"));
 const SEC = 1000;
@@ -170,6 +173,7 @@ function chunkIn(p) {
       else col.ready = true;
     }
     W.cols.set(ck(p.x, p.z), col);
+    col.eyesV = (W.cols.eyes = (W.cols.eyes || 0) + 1);
     trimChunks();
   } catch (e) { say("chunk:", e.message); }
 }
@@ -180,6 +184,7 @@ client.on("subchunk", (p) => {
     const col = W.cols.get(ck(cx, cz));
     if (!col) continue;
     col.ready = true;
+    col.eyesV = (col.eyesV || 0) + 1;
     if (e.result === "success_all_air") continue;
     try { col.networkDecodeSubChunkNoCache(cy, e.payload); } catch (err) { say("subchunk:", err.message); }
   }
@@ -194,8 +199,12 @@ function setBlock(pos, rid) {
   const col = W.cols.get(ck(pos.x >> 4, pos.z >> 4));
   if (!col) return;
   const st = reg?.blocksByRuntimeId?.[rid]?.stateId ?? rid;
+  let before = null;
+  try { before = col.getBlockStateId({ x: pos.x & 15, y: pos.y, z: pos.z & 15, l: 0 }); } catch {}
   try { col.setBlockStateId({ x: pos.x & 15, y: pos.y, z: pos.z & 15, l: 0 }, st); } catch {}
+  col.eyesB = (col.eyesB || 0) + 1;
   W.changed = Date.now();
+  EYES?.block(pos, st, before);
 }
 client.on("update_block", (p) => { if (!p.layer) setBlock(p.position, p.block_runtime_id); });
 client.on("update_subchunk_blocks", (p) => { for (const b of p.blocks || []) setBlock(b.position, b.runtime_id); });
@@ -208,12 +217,12 @@ function addEnt(rid, uid, type, pos, more = {}) {
   W.ents.set(e.rid, e); W.byUid.set(e.uid, e.rid);
   return e;
 }
-client.on("add_entity", (p) => addEnt(p.runtime_id, p.unique_id, p.entity_type, p.position));
-client.on("add_player", (p) => { addEnt(p.runtime_id, p.unique_id, "minecraft:player", feet(p.position), { player: true, username: p.username }); W.players.set(String(p.uuid), p.username); });
+client.on("add_entity", (p) => addEnt(p.runtime_id, p.unique_id, p.entity_type, p.position, { yaw: p.yaw || 0 }));
+client.on("add_player", (p) => { addEnt(p.runtime_id, p.unique_id, "minecraft:player", feet(p.position), { player: true, username: p.username, yaw: p.yaw || 0 }); W.players.set(String(p.uuid), p.username); });
 client.on("add_item_entity", (p) => addEnt(p.runtime_entity_id, p.entity_id_self, "minecraft:item", p.position, { item: ITEM.get(p.item?.network_id) || "", count: p.item?.count || 1 }));
 client.on("move_entity", (p) => {
   const e = W.ents.get(BigInt(p.runtime_entity_id));
-  if (e) e.pos = e.player ? feet(p.position) : new Vec3(p.position.x, p.position.y, p.position.z);
+  if (e) { e.pos = e.player ? feet(p.position) : new Vec3(p.position.x, p.position.y, p.position.z); if (p.rotation) e.yaw = p.rotation.head_yaw ?? p.rotation.yaw ?? e.yaw; }
 });
 client.on("move_entity_delta", (p) => {
   const e = W.ents.get(BigInt(p.runtime_entity_id));
@@ -221,6 +230,7 @@ client.on("move_entity_delta", (p) => {
   if (p.x != null) e.pos.x = p.x;
   if (p.y != null) e.pos.y = e.player ? p.y - 1.62 : p.y;
   if (p.z != null) e.pos.z = p.z;
+  if (p.rot_z != null) e.yaw = p.rot_z * 360 / 256; else if (p.rot_y != null) e.yaw = p.rot_y * 360 / 256;
 });
 client.on("move_player", (p) => {
   const rid = BigInt(p.runtime_id);
@@ -230,7 +240,7 @@ client.on("move_player", (p) => {
     return;
   }
   const e = W.ents.get(rid);
-  if (e) e.pos = feet(p.position);
+  if (e) { e.pos = feet(p.position); e.yaw = p.head_yaw ?? p.yaw ?? e.yaw; }
 });
 client.on("correct_player_move_prediction", (p) => { ME.pos = feet(p.position); ME.vel = new Vec3(p.delta.x, p.delta.y, p.delta.z); ME.onGround = !!p.on_ground; });
 client.on("remove_entity", (p) => {
@@ -288,7 +298,7 @@ client.on("respawn", (p) => {
   setTimeout(() => { if (up && !ME.dead && !L.job && !L.defending) pickNext("respawned"); }, 3 * SEC);
 });
 client.on("set_time", (p) => {
-  ME.time = ((p.time % 24000) + 24000) % 24000;
+  ME.time = ((p.time % 24000) + 24000) % 24000; ME.day = Math.floor(p.time / 24000);
   const day = isDay();
   if (up && L.wasDay !== null && day !== L.wasDay) event("time", day ? "the sun came up" : "night fell, mobs come out now", !day);
   L.wasDay = day;
@@ -679,13 +689,13 @@ async function dig1(job, v) {
   const face = faceToward(v);
   await wait(60);
   IN.actions.push({ action: "start_break", position: { x: v.x, y: v.y, z: v.z }, face });
-  client.queue("animate", { action_id: "swing_arm", runtime_entity_id: ME.rid, data: 0, has_swing_source: false, hand: "main_hand" });
+  swingArm();
   const ms = Math.ceil(breakTime(b, tool) * 1000 * 1.1) + 150;
   const until = Date.now() + ms;
   while (Date.now() < until) {
     await wait(Math.min(250, until - Date.now()));
     if (job && (job.stop || L.job !== job) && job !== DEFEND) { IN.actions.push({ action: "abort_break", position: { x: v.x, y: v.y, z: v.z }, face }); IN.look = null; throw new Stop(); }
-    client.queue("animate", { action_id: "swing_arm", runtime_entity_id: ME.rid, data: 0, has_swing_source: false, hand: "main_hand" });
+    swingArm();
   }
   IN.actions.push({ action: "predict_break", position: { x: v.x, y: v.y, z: v.z }, face });
   for (let i = 0; i < 20; i++) { await wait(60); const n = blockAt(v.x, v.y, v.z); if (!n || !n.solid) break; }
@@ -716,7 +726,7 @@ function useInAir() {
 }
 function hit(e) {
   lookAt(e.pos.offset(0, e.player ? 1.6 : 1, 0));
-  client.queue("animate", { action_id: "swing_arm", runtime_entity_id: ME.rid, data: 0, has_swing_source: false, hand: "main_hand" });
+  swingArm();
   client.write("inventory_transaction", { transaction: { legacy: { legacy_request_id: 0 }, transaction_type: "item_use_on_entity", actions: [], transaction_data: {
     entity_runtime_id: e.rid, action_type: "attack", hotbar_slot: INV.held, hand: "main_hand", held_item: held() || emptyItem(),
     player_pos: { x: ME.pos.x, y: ME.pos.y + 1.62, z: ME.pos.z }, click_pos: { x: 0, y: 0, z: 0 } } } });
@@ -1156,17 +1166,45 @@ const mid=m.r*s+s/2;for(const e of m.ents){g.beginPath();g.arc(mid+e.x*s,mid+e.z
 g.save();g.translate(mid,mid);g.rotate((m.me.yaw)*Math.PI/180);g.beginPath();g.moveTo(0,s*1.6);g.lineTo(s*1.1,-s);g.lineTo(-s*1.1,-s);g.closePath();g.fillStyle="#ff9d2e";g.fill();g.lineWidth=3;g.strokeStyle="#000";g.stroke();g.restore();
 t.textContent=m.me.name+": "+m.me.doing+"  |  health "+m.me.health+"/20  food "+m.me.food+"/20"}
 tick();</script></body></html>`;
+// Rosin's eyes (bedrock-eyes.mjs): what it needs from here, read fresh each time.
+let EYES = null;
+function swingArm() {
+  client.queue("animate", { action_id: "swing_arm", runtime_entity_id: ME.rid, data: 0, has_swing_source: false, hand: "main_hand" });
+  EYES?.swing();
+}
+function eyesApi() {
+  return {
+    dir: dirname(fileURLToPath(import.meta.url)),
+    reg: () => reg, version: () => client.options.version,
+    col: (x, z) => W.cols.get(ck(x, z)),
+    me: () => (ME.pos ? { pos: ME.pos, yaw: ME.yaw, pitch: ME.pitch } : null),
+    ents: (r) => near((e) => !/xp_orb|lightning/.test(e.name), r),
+    env: () => {
+      const eye = ME.pos ? blockAt(Math.floor(ME.pos.x), Math.floor(ME.pos.y + 1.62), Math.floor(ME.pos.z)) : null;
+      return { time: Math.round(ME.time / 20) * 20, day: ME.day || 0, rain: !!L.rain, dim: ME.dim, water: !!eye && /water/.test(eye.name), lava: !!eye && /lava/.test(eye.name) };
+    },
+    hud: () => ({ health: Math.round(ME.health), food: Math.round(ME.food), held: INV.held, mode: ME.gamemode, dead: !!ME.dead,
+      bar: INV.slots.slice(0, 9).map((it) => (it ? [EYES?.itemJ(itemName(it)) || itemName(it), it.count || 1] : null)) }),
+  };
+}
 function startView() {
   const port = Number(CFG.viewPort) || 0;
   if (!port) return;
   const prefix = String(CFG.viewPrefix || "/mc/view").replace(/\/+$/, "");
+  const mode = CFG.view === "map" ? "map" : CFG.view === "third" ? "third" : "first";
+  if (mode !== "map" && !EYES) { try { EYES = makeEyes({ require, say, api: eyesApi() }); } catch (e) { say("eyes:", e.message); } }
   const srv = createServer((req, res) => {
     const u = String(req.url || "").split("?")[0];
-    if (u === prefix || u === prefix + "/" || u === prefix + "/index.html") { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(MAP_PAGE); return; }
-    if (u === prefix + "/map.json") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.end(mapJson()); return; }
+    const rest = u === prefix ? "" : u.startsWith(prefix + "/") ? u.slice(prefix.length + 1) : null;
+    if (rest == null) { res.writeHead(404); res.end(); return; }
+    const page = (r) => r === "" || r === "index.html";
+    if ((page(rest) && (mode === "map" || !EYES)) || (rest.startsWith("map/") && page(rest.slice(4)))) { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(MAP_PAGE); return; }
+    if (rest === "map.json" || rest === "map/map.json") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.end(mapJson()); return; }
+    if (EYES && EYES.http(req, res, rest, mode)) return;
     res.writeHead(404); res.end();
   });
-  srv.listen(port, "127.0.0.1", () => { say(`Rosin's map on 127.0.0.1:${port}${prefix}/`); send({ t: "view", on: true }); });
+  if (EYES && !EYES.attach(srv, prefix)) EYES = null;
+  srv.listen(port, "127.0.0.1", () => { say(`Rosin's ${EYES && mode !== "map" ? "eyes" : "map"} on 127.0.0.1:${port}${prefix}/`); send({ t: "view", on: true, hud: !!EYES && mode !== "map" }); });
   srv.on("error", (e) => { say("view:", e.message); send({ t: "view", on: false, why: e.message }); });
 }
 

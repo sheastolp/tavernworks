@@ -88,6 +88,8 @@
     hud.classList.toggle("off", !(up && showHud));
     if (!up) { last.classList.add("off"); return; }
     $("who").textContent = h.name || "Rosin";
+    // Bedrock's 3D view draws the game's own hearts and food, so they aren't shown twice.
+    $("hearts").hidden = $("food").hidden = !!(h.gameHud && h.view);
     row($("hearts"), "heart", h.health == null ? 20 : h.health);
     row($("food"), "food", h.food == null ? 20 : h.food);
     $("doing").textContent = h.doing ? h.doing.charAt(0).toUpperCase() + h.doing.slice(1) : "";

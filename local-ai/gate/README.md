@@ -375,9 +375,14 @@ sign-in is kept in `minecraft-signin/` in the state folder.
 players), or one where he's allowed to bring a bot; `online-mode=true` needs Rosin's own account with Minecraft Java.
 
 **On stream.** "Copy the Minecraft link" in the panel gives `overlays/minecraft.html#stage=…` for an OBS Browser
-Source (1280 x 720): for Bedrock, a map of Rosin's surroundings from above (blocks, players, mobs, Rosin in the middle);
-for Java, Rosin's view of its world (prismarine-viewer, textures up to 1.21.4). Beside it, its hearts and what it's
-doing. The player serves the view on `127.0.0.1:8794` only; the gate passes it on at `/mc/view/<stage pass>/`. Its
+Source (1280 x 720) showing Rosin's view of its world in 3D. For Java that's prismarine-viewer's view. For Bedrock it's
+"Rosin's eyes" (`minecraft/bedrock-eyes.mjs` and the page script `minecraft/eyes.js`): Rosin's Bedrock world, turned
+block by block into Java blocks, drawn with the game's own textures (prismarine-viewer's renderer, 1.21.4) and made to
+look close to the real game: the sky through the day and night, sun, moon and stars, clouds, rain, fog (and under
+water), Rosin's hand and the item it holds swinging as it digs, the hotbar, hearts and food, the crosshair, mobs,
+players with name tags, dropped items, and bits flying off broken blocks. Under "View" Rosin's panel picks Rosin's own
+eyes (first), behind Rosin (third) or, for Bedrock, the map from above. It is not the game itself: the player has no
+screen, and Rosin's account can only be signed in once. Beside it, what it's doing (and for the map, its hearts). The player serves the view on `127.0.0.1:8794` only; the gate passes it on at `/mc/view/<stage pass>/`. Its
 spoken commentary comes from Rosin's page, in its usual voice.
 
 `GET /api/mcplay`, `POST /api/mcplay/settings { on, edition, join, host, port, realm, friend, name, auth, version, view, auto, chatty }`,
@@ -408,12 +413,23 @@ curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/player.mjs -o /opt/lo
 ```
 
 ```sh
+curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/bedrock-eyes.mjs -o /opt/local-ai-gate/minecraft/bedrock-eyes.mjs
+```
+
+```sh
+curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/eyes.js -o /opt/local-ai-gate/minecraft/eyes.js
+```
+
+```sh
 npm ci --omit=dev --ignore-scripts --prefix /opt/local-ai-gate/minecraft
 ```
 
 ```sh
 systemctl restart local-ai-gate
 ```
+
+`eyes.js` is built from `minecraft/eyes/eyes-src.js` with `node minecraft/eyes/build-eyes.mjs` (needs esbuild:
+`npm install --no-save esbuild@0.24.2` in `minecraft/`); CI checks that it matches its source.
 
 ## Settings
 

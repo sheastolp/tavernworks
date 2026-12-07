@@ -5,7 +5,7 @@
 //  - switched on, the gate starts the Bedrock player, which joins as its own player (trying again when a join is refused)
 //  - it talks in game chat and hears it; it chops wood, crafts its tools and mines; it fights off a zombie and hunts a cow
 //  - it dies and comes back; every happening reaches the devices in /api/sync
-//  - the stream map comes through behind the stage pass, and its data is Rosin's surroundings
+//  - the 3D view and the stream map come through behind the stage pass, and the map's data is Rosin's surroundings
 //  - the player gets none of the gate's keys, and switching off makes Rosin leave
 // Needs: npm ci in local-ai/gate/minecraft, and the practice world built (go build in bedrock-world; BEDROCK_WORLD = its
 // path). Run: BEDROCK_WORLD=/tmp/bwsrv node test_mcplay_bedrock_gate.js
@@ -113,9 +113,11 @@ const doing = async (what, extra = {}) => (await post("/api/mcplay/do", { what, 
 
     const stage = (await post("/api/stage/pass", {})).j.pass;
     await until(async () => (await get("/api/sync")).j.mcplay.view, 20000);
-    let v = await fetch(`${G}/mc/view/${stage}/`);
+    let v = await fetch(`${G}/mc/view/${stage}/map/`);
     const html = await v.text();
     ok(v.status === 200 && /<canvas/.test(html) && /map\.json/.test(html), "the stream map's page comes through behind the pass", v.status);
+    v = await fetch(`${G}/mc/view/${stage}/`);
+    ok(v.status === 200 && /eyes\.js/.test(await v.text()), "and Rosin's 3D view is the main page (test_mc_eyes_page.js checks it in a browser)", v.status);
     v = await fetch(`${G}/mc/view/${stage}/map.json`);
     const map = await v.json().catch(() => null);
     ok(v.status === 200 && map && map.up === true && Array.isArray(map.cells) && map.cells.length === 2 * map.r + 1, "its data is Rosin's surroundings", map && { up: map.up, r: map.r, rows: map.cells?.length });

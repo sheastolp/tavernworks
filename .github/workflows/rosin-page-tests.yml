@@ -283,6 +283,17 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: BEDROCK_WORLD="$RUNNER_TEMP/bedrock-world" node test_mcplay_bedrock_gate.js
+      - name: Rosin's eyes, the 3D view of its Bedrock world, at every size
+        if: always()
+        working-directory: .github/rosin-tests
+        run: BEDROCK_WORLD="$RUNNER_TEMP/bedrock-world" SHOTS="$RUNNER_TEMP/shots" node test_mc_eyes_page.js
+      - name: Rosin's eyes page script matches its source
+        if: always()
+        working-directory: local-ai/gate/minecraft
+        run: |
+          npm install --no-save --no-audit --no-fund --ignore-scripts esbuild@0.24.2
+          node eyes/build-eyes.mjs
+          git diff --stat --exit-code -- eyes.js
       - name: Rosin plays Minecraft in the page and the OBS overlay
         if: always()
         working-directory: .github/rosin-tests

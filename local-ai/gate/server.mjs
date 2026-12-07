@@ -5765,7 +5765,7 @@ function mcStart() {
     else if (m.t === "state") { mcPlay.state = m.s; mcPlay.stateAt = Date.now(); if (mcPlay.state?.doing?.what !== mcPlay.lastDoing) { mcPlay.lastDoing = mcPlay.state?.doing?.what; bump(); } }
     else if (m.t === "event" && m.e) mcEvent(m.e);
     else if (m.t === "code") { mcPlay.code = { code: String(m.code || "").slice(0, 20), url: /^https:\/\/(www\.)?microsoft\.com\/link$/i.test(String(m.url || "")) ? m.url : "https://www.microsoft.com/link", until: Date.now() + (Number(m.expires) || 900) * 1000 }; mcPlay.why = "Waiting for the Microsoft sign-in."; bump(); }
-    else if (m.t === "view") { mcPlay.view = !!m.on; bump(); }
+    else if (m.t === "view") { mcPlay.view = !!m.on; mcPlay.viewHud = !!(m.on && m.hud); bump(); }
     else if (m.t === "kicked" || m.t === "error" || m.t === "end") { if (m.why) mcPlay.why = String(m.why).slice(0, 200); bump(); }
   });
   child.on("exit", (code) => {
@@ -5805,7 +5805,7 @@ function mcSettings(b) {
   if ("name" in b) { const n = String(b.name || "").trim(); if (!/^\w{3,16}$/.test(n)) throw fail(400, "A Minecraft name is 3 to 16 letters, numbers or _."); c.name = n; }
   if ("auth" in b) c.auth = b.auth === "microsoft" ? "microsoft" : "offline";
   if ("version" in b) { const v = String(b.version || "").trim(); if (v && !/^1\.\d{1,2}(\.\d{1,3})?$/.test(v)) throw fail(400, "Leave the version empty, or use one like 1.21.4."); c.version = v; }
-  if ("view" in b) c.view = b.view === "third" ? "third" : "first";
+  if ("view" in b) c.view = b.view === "third" ? "third" : b.view === "map" ? "map" : "first";
   if ("auto" in b) c.auto = b.auto !== false;
   if ("chatty" in b) c.chatty = ["quiet", "normal", "chatty"].includes(b.chatty) ? b.chatty : "normal";
   if ("on" in b) c.on = b.on === true;
@@ -5843,7 +5843,8 @@ function mcClaim(b) {
 }
 function mcHud() {
   const s = mcPlay.state, last = mcPlay.events.filter((e) => e.kind !== "hurt" && e.kind !== "said").slice(-1)[0];
-  return { on: !!mcPlay.cfg.on, up: mcPlay.up, view: mcPlay.view, name: mcPlay.cfg.name, health: s?.health ?? null, food: s?.food ?? null,
+  // gameHud: the view draws the game's own hotbar, hearts and food (Bedrock's eyes), so the overlay leaves its own out.
+  return { on: !!mcPlay.cfg.on, up: mcPlay.up, view: mcPlay.view, gameHud: !!(mcPlay.view && mcPlay.viewHud), name: mcPlay.cfg.name, health: s?.health ?? null, food: s?.food ?? null,
     doing: s?.doing?.label || "", time: s?.time || "", dim: s?.dim || "", kills: s?.kills || 0, deaths: s?.deaths || 0,
     last: last && Date.now() - last.at < 20000 ? last.text : "" };
 }

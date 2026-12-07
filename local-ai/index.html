@@ -421,9 +421,11 @@ sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart local-ai-gate</pr
 <pre>curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/package-lock.json -o /opt/local-ai-gate/minecraft/package-lock.json</pre>
 <pre>curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/bedrock.mjs -o /opt/local-ai-gate/minecraft/bedrock.mjs</pre>
 <pre>curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/player.mjs -o /opt/local-ai-gate/minecraft/player.mjs</pre>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/bedrock-eyes.mjs -o /opt/local-ai-gate/minecraft/bedrock-eyes.mjs</pre>
+<pre>curl -fsSL https://tavernworks.dev/local-ai/gate/minecraft/eyes.js -o /opt/local-ai-gate/minecraft/eyes.js</pre>
 <pre>npm ci --omit=dev --ignore-scripts --prefix /opt/local-ai-gate/minecraft</pre>
 <pre>systemctl restart local-ai-gate</pre>
-        <p class="note">If npm says git is missing, run <code>apt-get install -y git</code> and the npm line again. Then in Rosin, <b>⋯ → Stream → Rosin's Minecraft</b>: pick where Rosin plays, tap <b>Save</b> and tick <b>Rosin plays</b>, or say "Rosin, play Minecraft". <b>Copy the Minecraft link</b> gives an OBS Browser Source (1280 x 720) with a map of Rosin's surroundings and its hearts.</p>
+        <p class="note">If npm says git is missing, run <code>apt-get install -y git</code> and the npm line again. Then in Rosin, <b>⋯ → Stream → Rosin's Minecraft</b>: pick where Rosin plays, tap <b>Save</b> and tick <b>Rosin plays</b>, or say "Rosin, play Minecraft". <b>Copy the Minecraft link</b> gives an OBS Browser Source (1280 x 720) with Rosin's view of its world in 3D, close to the real game: sky, its hand and hotbar, hearts and food. Under <b>View</b> you can pick behind Rosin, or a map from above.</p>
       </li>
       <li>
         <h4>Optional: Claude Code, for me only</h4>
