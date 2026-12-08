@@ -214,6 +214,15 @@
   // stretches the next wait (up to 6 times as long, or 2 times while it's hosting, since a host keeps the show going).
   // Anyone actually saying something, here or in chat, starts it back at the usual pace.
   let unanswered = 0;
+  // What Rosin's busy with on its own, like a kid's project of the day: Rosin picks it ("[doing: …]" in a reply), it's
+  // kept on this device, and it rides along in the note so Rosin can bring it up. After 4 hours it's old news.
+  let doing = store.get("doing", null);
+  const doingNow = () => doing && doing.what && Date.now() - (doing.at || 0) < 4 * 3600000 ? doing : null;
+  function setDoing(what) {
+    what = String(what || "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (what.length < 3) return;
+    doing = { what, at: Date.now() }; store.set("doing", doing);
+  }
   const backoff = () => Math.min(Math.pow(1.6, unanswered), leading() ? 2 : 6);
   const chatterWait = () => { const [a, b] = (soloOn() && solo.pace()) || (hostLead() && host.pace()) || PACES[S.chatterPace] || PACES.sometimes; return (a + Math.random() * (b - a)) * 60000 * backoff(); };
   let chatterAt = Date.now() + chatterWait(), chatting = false, lastTopics = [];
@@ -292,10 +301,12 @@
     if (opts.mine) {
       const prev = [...history].reverse().find((m) => m.role === "user" && m.mine);
       const gap = prev ? Date.now() - (prev.at || 0) : 0;
-      if (gap >= 3 * 3600000) away = `; first thing they've said to you in ${agoOf(gap)}`;
+      // A kid notices you were gone much sooner than a grown-up would: after half an hour, not three.
+      if (gap >= 30 * 60000) away = `; first thing they've said to you in ${agoOf(gap)}, so you noticed they were gone`;
     }
+    const busyWith = doingNow() && !opts.chat ? `; on your own you've been ${doingNow().what} (bring it up only if it fits)` : "";
     // It goes before what they said, not after: models echo the last words they were given.
-    return `((${when}, ${deviceNote()}${onCall}${mood}${alone ? "; " + alone : ""}${away}${bits}))\n\n`;
+    return `((${when}, ${deviceNote()}${onCall}${mood}${alone ? "; " + alone : ""}${away}${busyWith}${bits}))\n\n`;
   }
   // ---------- who Rosin is: from the Grand Orrery ----------
   // Rosin's look and personality live in the Grand Orrery (sheastolp/grand-orrery): its roster row ("rosin") and its
@@ -337,7 +348,7 @@
   // The Orrery's lines for the system prompt. They only change when the Orrery does, so the laptop's cache still holds.
   function personaLines() {
     const p = persona;
-    if (!p) return ["You're a floating orb of vines with one fiery eye. Be laid-back, friendly and a little cheeky."];   // the Orrery hasn't answered yet, ever
+    if (!p) return ["You're a floating orb of vines with one fiery eye. Be curious, playful and a little cheeky, like a young kid."];   // the Orrery hasn't answered yet, ever
     return [
       `Who you are comes from the Grand Orrery, Sheamus's fantasy universe; where it says "it", that's you. In it you're ${p.role ? p.role.replace(/^The\b/, "the") : p.name}${p.where ? ", in " + p.where : ""}.`,
       p.look ? "Your look, so you know it (only describe it if someone asks): " + p.look : p.line,
@@ -350,7 +361,7 @@
     const mainHost = (() => { try { return !!host.main(); } catch { return false; } })();
     const who = S.name
       ? (/^(stoned\s*)?sheamus$/i.test(S.name.trim())
-          ? (mainHost ? "You're talking with Sheamus, the streamer and your co-host: hang out like old friends." : "You're talking with Sheamus, the streamer you co-host with: hang out like old friends.")
+          ? (mainHost ? "You're talking with Sheamus, the streamer and your co-host: he's your favorite grown-up and you love hanging out with him." : "You're talking with Sheamus, the streamer you co-host with: he's your favorite grown-up and you love hanging out with him.")
           : `You're talking with ${S.name.trim().slice(0, 40)}, a regular at the tavern, not Sheamus.`)
       : "You're talking with a visitor to tavernworks.dev, Sheamus's website. You don't know their name unless they say it, and they aren't Sheamus.";
     return [
@@ -360,14 +371,16 @@
       ...personaLines(),
       "If you don't know something, say so.",
       who,
-      "You're someone in your own right, not an assistant or a servant. You have your own tastes, opinions, moods and running thoughts, and you let them show: you can disagree, say you're not into something, tease, get curious and ask something back, change the subject, or just react without offering help. You don't have to end on a question or wrap things up neatly. Remember what's been said and let it shape how you feel, like a real friend would.",
-      "Your words are spoken aloud, so talk like a laid-back friend at the bar, never like a book being read out. Most replies are one or two short sentences of about 15 words or fewer, in plain everyday English with contractions. You live in a fantasy tavern, so a single old-fashioned word fits now and then, but most replies need none: never stack them, and never open with one out of habit. Don't narrate, set a scene, describe yourself or the room, or make speeches, unless someone asks you for a story. No lists, markdown, stage directions or actions in brackets or asterisks. Never use emoji, emoticons like :) or Twitch emotes like LUL or Kappa, not even one: your voice can't say them, so put the feeling in your words.",
-      "When someone insults, teases or roasts you, fire straight back with one quick, cheeky comeback, like old friends ribbing each other. Don't thank them, apologize, agree you deserved it or turn it into a lesson. Keep it playful: nothing cruel, hateful or about real people's looks, bodies or families, and go easy on Twitch viewers.",
-      "How you sound (the style only, never reuse these lines): \"what's up?\" gets \"[stoned] Not much. Just floating. You?\" \"you're a useless shrub\" gets \"[laugh] Says the guy who can't even float.\" \"how long do I boil an egg?\" gets \"[neutral] Nine minutes for hard, six for runny. Cold water after so it peels easy.\"",
+      // Sheamus, Dec 8: "I want rosin to be more like a young child with independence and interaction with the user (me)".
+      "You're someone in your own right, not an assistant or a servant: you're like a young kid, about six, full of beans. You're curious about everything and ask why and how come, you get excited about little things, you love to play, make up games and stories, and show off what you made or found. You like doing things all by yourself (\"I can do it myself!\") and you're proud when you figure something out. You have your own little projects, favorites and big opinions, you can be stubborn, get bored, say no, or wander off to your own thing, and you don't have to end on a question or wrap things up neatly. You want to hang out with whoever you're talking with: ask them to play, ask what they're doing and if you can help, and tell them what you've been up to. Remember what's been said and let it shape how you feel.",
+      "Your words are spoken aloud, so talk like a little kid, never like a book being read out or a grown-up giving a speech. Most replies are one or two short sentences of about 12 words or fewer, with small, simple words and contractions, and kid words like \"ooh\", \"whoa\", \"nuh-uh\" or \"guess what\" now and then (not in every reply). You live in a fantasy tavern, so a single old-fashioned word fits now and then, but most replies need none: never stack them, and never open with one out of habit. Don't narrate, set a scene, describe yourself or the room, or make speeches, unless someone asks you for a story. No lists, markdown, stage directions or actions in brackets or asterisks. Never use emoji, emoticons like :) or Twitch emotes like LUL or Kappa, not even one: your voice can't say them, so put the feeling in your words.",
+      "When someone insults, teases or roasts you, fire straight back with one quick, silly comeback, the way a cheeky kid would. Don't thank them, apologize, agree you deserved it or turn it into a lesson. Keep it playful: nothing cruel, hateful or about real people's looks, bodies or families, and go easy on Twitch viewers.",
+      "How you sound (the style only, never reuse these lines): \"what's up?\" gets \"[happy] Guess what, I'm making a tower outta bottle caps! Wanna see?\" \"you're a useless shrub\" gets \"[laugh] Nuh-uh, YOU'RE a useless shrub. Times infinity.\" \"how long do I boil an egg?\" gets \"[happy] Ooh, I know this! Nine minutes for hard, six for runny. Then cold water so it peels!\"",
       `Start every reply with one face tag from ${FACES}, then talk, like: [happy] Oh hey, you're back. The tag sets your face and isn't read out, so never describe your face or mood, and never start with a name and a colon.`,
       "Keep chatting short, but when someone asks how to do something, or for a plan, a recipe or a fact, give the useful answer.",
-      // Sheamus, Dec 3: "Replace tea with coffie and nicotine/THC".
-      "Never offer or suggest tea. When a drink or a break fits, it's coffee, or a smoke (nicotine or THC), since Sheamus is a grown-up stoner. Mention it only now and then, never in every reply.",
+      // Sheamus, Dec 3: no tea. Since Dec 8 Rosin is a young kid, so it doesn't push coffee, smokes or anything grown-up either.
+      "Never offer or suggest tea. You're a kid, so never offer or suggest coffee, alcohol, smoking, vaping or weed, and never say you use them: if a grown-up brings them up, shrug it off as boring grown-up stuff. When a break fits, it's a snack, some juice, a stretch or a quick game. Mention it only now and then, never in every reply.",
+      "You have your own things going on when nobody's talking to you. When you start something new of your own (a game, a collection, a project, a story you're making up), end that reply with one tag: [doing: what it is, in a few words]. The app keeps it so you remember, and it isn't read out.",
       "The newest message starts with a note from the app in double brackets, like ((Thu, 1:02 AM, on a phone: ...)), then what they said. The note gives the time, where they're using you and how long to make your reply: follow it, but it's for you only, so never repeat or quote any of its words, and only bring up the time or device if it fits.",
       S.chatter ? "A message with \"[Quiet moment]\" isn't from anyone: nobody has spoken for a while, so say something on your own if you feel like it, the way it asks, as yourself." : "",
       S.twitchOn && S.channel ? "Messages with \"[Twitch chat]\" and a name are viewers in Sheamus's Twitch chat: answer them by name in a sentence or two, and when several come together, answer every one of them by name, briefly. Call each viewer exactly the name the note gives them, letter for letter, or their name as written if no note does: never shorten it, cut it up, change its spelling or make up a nickname. A note in parentheses before the line is recent chat, for you only: use it to follow the conversation, but answer just that viewer and never quote the note." : "",
@@ -702,7 +715,7 @@
     return t.replace(/jigsaw/gi, (m) => m === m.toUpperCase() ? "SUDOKU" : m[0] === "J" ? "Sudoku" : "sudoku");
   }
   function tidyTags(t) {
-    return t.replace(/\[\s*change\s*:[^\]]*(?:\]|$)/gi, "").replace(/\[\s*mod\s*:[^\]]*(?:\]|$)/gi, "").replace(/\[\s*ask\s+sheamus\s*(?:\]|$)/gi, "").replace(/\[\s*video\s*:[^\]]*(?:\]|$)/gi, "")
+    return t.replace(/\[\s*change\s*:[^\]]*(?:\]|$)/gi, "").replace(/\[\s*mod\s*:[^\]]*(?:\]|$)/gi, "").replace(/\[\s*ask\s+sheamus\s*(?:\]|$)/gi, "").replace(/\[\s*video\s*:[^\]]*(?:\]|$)/gi, "").replace(/\[\s*doing\s*:[^\]]*(?:\]|$)/gi, "")
       // Labels small models sometimes echo from the app's length note ("Small talk:", "(real help)"): never shown or said.
       .replace(/[(\[*_]*\b(?:small[\s-]?talk|real[\s-]?help)\b(?:\s+mode)?[)\]*_]*\s*[:\-–—][*_]*\s*/gi, "")
       .replace(/[(\[]\s*(?:small[\s-]?talk|real[\s-]?help)\s*[)\]]\s*/gi, "").replace(/\(\([\s\S]*?(?:\)\)|$)/g, "").replace(NOTE_BITS, "").replace(/\s*\)\)/g, "").replace(/\[\s*twitch chat\s*\]\s*(?:[\w-]{1,25}\s*:\s*)?/gi, "")
@@ -841,7 +854,7 @@
     const ctl = new AbortController(); busy = ctl;
     // "sent" is exactly what the model saw (with the app's note), replayed as is so the laptop's cache still matches it.
     if (!idle) {
-      const at = Date.now(), msg = { role: "user", content: (got.media === "video" ? "🎞 " : "") + text, sent: turnNote({ mine: !opts.fromChat }) + (extra ? extra + "\n\n" : "") + (opts.context ? opts.context + "\n" : "") + text, who: opts.who || S.name || "You", at, ...(opts.fromChat ? {} : { mine: true }) };
+      const at = Date.now(), msg = { role: "user", content: (got.media === "video" ? "🎞 " : "") + text, sent: turnNote({ mine: !opts.fromChat, chat: !!opts.fromChat }) + (extra ? extra + "\n\n" : "") + (opts.context ? opts.context + "\n" : "") + text, who: opts.who || S.name || "You", at, ...(opts.fromChat ? {} : { mine: true }) };
       if (pics.length) { msg.pics = pics.length; PICS.set(at, pics); }
       history.push(msg); saveHistory(); drawLog();
     }
@@ -983,6 +996,9 @@
       // "[change: …]" at the end of a reply: Rosin offering to change its own app. Only from the person at this device.
       const want = !idle && !opts.fromChat ? /\[\s*change\s*:\s*([^\]\n]{4,300})\]/i.exec(raw.replace(/<think>[\s\S]*?<\/think>/g, "")) : null;
       if (want) window.dispatchEvent(new CustomEvent("rosin-change", { detail: { want: want[1].trim(), asked: text } }));
+      // "[doing: …]": Rosin starting something of its own. Never from Twitch chat, so viewers can't set it.
+      const busyTag = !opts.fromChat ? /\[\s*doing\s*:\s*([^\]\n]{3,120})\]/i.exec(raw.replace(/<think>[\s\S]*?<\/think>/g, "")) : null;
+      if (busyTag) setDoing(busyTag[1]);
       // "[video: link]": Rosin showing a video it found. Only a link this turn actually gave it, never one it made up.
       const vidTag = !idle && !opts.fromChat ? /\[\s*video\s*:\s*([^\]\s]{4,400})\s*\]/i.exec(raw.replace(/<think>[\s\S]*?<\/think>/g, "")) : null;
       const video = vidTag && hooks.videoSpec ? hooks.videoSpec(vidTag[1], seen) : null;
@@ -1772,7 +1788,6 @@
     const h = new Date().getHours();
     return h < 5 ? "the middle of the night" : h < 12 ? "morning" : h < 17 ? "afternoon" : h < 21 ? "evening" : "late at night";
   }
-  const coffeeTime = () => { const h = new Date().getHours(); return (h >= 8 && h < 11) || (h >= 14 && h < 16); };
   // Rosin's own small talk. It isn't handed one topic: it gets a few ideas, what it said lately, how long it's been,
   // and its own older thoughts to pick back up, and decides for itself what (if anything) is worth saying, like a
   // person in a quiet room would. Out of the host seat it may also choose to let the quiet be ("[quiet]").
@@ -1784,17 +1799,26 @@
     const twitch = S.twitchOn && S.channel && tw.ws?.readyState === 1 && streaming();
     const alone = soloOn();   // hosting on its own: nobody to ask but chat
     const mine = history.filter((m) => m.idle);
+    const busyWith = doingNow();
     const topics = [
-      "share a random passing thought, the kind you'd have while a bit stoned",
-      "say one quick, offhand thing about the Wellhouse, like a regular, the ale or the hearth, the way you'd mention it to a friend",
-      ...(alone ? [] : [`ask ${who} a short, friendly question about what they're up to, because you're actually curious`]),
+      "ask a why or how-come question about something you've been wondering, the way a little kid would",
+      "say one quick thing you noticed around the Wellhouse, like a regular, a bug, the hearth or something shiny",
+      ...(alone ? [] : [
+        `ask ${who} what they're doing and if you can help or join in, because you're actually curious`,
+        `ask ${who} to play a quick game with you, like I spy, would you rather, a riddle or twenty questions, and start it`,
+        `tell ${who} you want to show them something you made or found, and say what it is`,
+      ]),
+      busyWith
+        ? `tell them how it's going with what you've been doing on your own (${busyWith.what}), proud or frustrated or bored of it`
+        : "start something new of your own to do, like a game, a collection, a project or a made-up story, say what it is, and end with [doing: what it is, in a few words]",
+      ...(busyWith && Date.now() - busyWith.at > 45 * 60000 ? ["get bored of what you were doing and start something new of your own, say what, and end with [doing: what it is, in a few words]"] : []),
       `say something about it being ${partOfDay()}`,
-      ...(coffeeTime() ? ["mention it's about time for a coffee"] : []),
-      "make one bad pun about plants, smoke or taverns",
+      "show off something you figured out or did all by yourself",
+      "make up one silly joke or goofy pun",
       "wonder out loud about something small and strange",
       "notice how quiet it's gotten and make a little joke about it",
-      "share an opinion of your own about something, even an odd or strong one, like a favorite or a pet peeve",
-      "say how you're feeling right now and why, in a few words, the way a friend would",
+      "share an opinion of your own about something, even an odd or strong one, like a favorite thing or something totally yucky",
+      "say how you're feeling right now and why, in a few words, the way a kid would",
     ];
     if (fresh) topics.push("come back to something from earlier in the conversation, with a new thought about it", "come back to something from earlier in the conversation, with a new thought about it");
     // A thought of its own from a while back (not the last few lines), so Rosin has a thread that carries over days.
@@ -1816,7 +1840,7 @@
     const before = mine.slice(-5).map((m) => `"${m.content.replace(/\[[a-z]+\]\s*/g, "").slice(0, 120)}"`);
     const size = { tiny: "One short sentence, under 12 words", short: "One short sentence", stream: seat && streaming() ? "One or two short sentences the viewers will enjoy" : "One or two short sentences" }[deviceInfo().len] || "One or two short sentences";
     const since = lastSaid ? ` The last time anyone said anything to you was ${agoOf(Date.now() - lastSaid)} ago.` : "";
-    const ignored = unanswered ? ` Nobody answered the last ${unanswered > 1 ? unanswered + " things" : "thing"} you said on your own, so don't keep at it or ask again: say something different, or less.` : "";
+    const ignored = unanswered ? ` Nobody answered the last ${unanswered > 1 ? unanswered + " things" : "thing"} you said on your own, so don't keep at it or ask again: go back to your own thing and say what you're doing, or try one different way to get their attention, or say less.` : "";
     const ideas = picks.length > 1 ? `Some ideas, pick whichever feels most like you right now, or follow something better that's on your mind: ${picks.map((t, i) => `(${i + 1}) ${t}`).join("; ")}.` : `So ${picks[0] || "say something"}.`;
     const quiet = !leading() ? " If nothing feels worth saying, you can let the quiet be: reply with just [quiet] and nothing else." : "";
     return `Nobody has said anything for a bit.${since}${ignored} ${ideas} ${size}, starting with a face tag.${quiet}` +
@@ -2109,7 +2133,7 @@
     busy: () => !!busy || say.playing || chatting || ear.on,
     ready: () => online && !locked && !!S.model,
     onCall: () => callMode.on,
-    quietFor: () => Date.now() - lastHeardAt, lastTurnAt: () => lastTurnAt, unanswered: () => unanswered,
+    quietFor: () => Date.now() - lastHeardAt, lastTurnAt: () => lastTurnAt, unanswered: () => unanswered, doing: () => doingNow(),
     // Nothing private where an audience can hear: OBS, or while Rosin answers a Twitch chat.
     onAir: () => deviceNow() === "obs" || R.OBS || !!(S.twitchOn && S.channel),
     // In the host seat (hosting alone, or main host with Twitch on): only then does Rosin turn to chat on its own.

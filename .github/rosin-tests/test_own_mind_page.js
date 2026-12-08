@@ -6,7 +6,10 @@
 //  - Each line of its own that nobody answers makes the next wait longer and the next cue says so; anyone talking starts
 //    it back at the usual pace.
 //  - It picks back up its own older thoughts, so a thread carries over.
-//  - After 3 hours or more away, Sheamus's next message tells Rosin how long it's been.
+//  - After half an hour or more away, Sheamus's next message tells Rosin how long it's been.
+//  - Since Dec 8 Rosin is like a young kid (Sheamus: "more like a young child with independence and interaction with
+//    the user"): its prompt says so, its small talk asks him to play or join in, and it keeps a project of its own
+//    ("[doing: …]", never read out) that rides along in the note and comes back up in its small talk.
 //  - The system prompt says Rosin is someone in its own right, and the stray "notification sounds" line is gone.
 // Run like test_sync.js (gate on 127.0.0.1:18900, repo root on 127.0.0.1:8099): node test_own_mind_page.js
 require("./phones_standalone.js");   // phones here run Rosin themselves, not as a Windows remote
@@ -130,6 +133,35 @@ const notBusy = (page) => until(() => hooks(page, "!H.busy()"), 10000);
       ok(/You're someone in your own right, not an assistant or a servant/.test(sys), `${N}: the system prompt says Rosin is someone in its own right`);
       ok(!/notification sounds/i.test(sys), `${N}: the stray notification-sounds line is gone`);
       ok(/say something on your own if you feel like it/.test(sys), `${N}: quiet moments are Rosin's choice`);
+
+      ok(/you're like a young kid, about six/.test(sys) && /I can do it myself/.test(sys), `${N}: the system prompt says Rosin is a young kid who likes doing things itself`);
+      ok(/\[doing: what it is, in a few words\]/.test(sys), `${N}: and tells it how to start something of its own`);
+      ok(!/nicotine|THC|stoned\] Not much/.test(sys), `${N}: and has no smokes or stoner lines`);
+
+      // ---------- a kid's small talk: play with me, and things of its own ----------
+      const kid = await p.evaluate(() => Array.from({ length: 150 }, () => window.RosinBrain._hooks.chatterCue()));
+      ok(kid.some((c) => /to play a quick game with you/.test(c)), `${N}: small talk can ask him to play`);
+      ok(kid.some((c) => /if you can help or join in/.test(c)), `${N}: or ask to join in what he's doing`);
+      ok(kid.some((c) => /start something new of your own/.test(c)), `${N}: or start something of its own`);
+      ok(!kid.some((c) => /stoned|coffee/i.test(c)), `${N}: no stoned thoughts or coffee in any cue`);
+
+      // ---------- "[doing: …]": Rosin picks a project, it's kept, not said, and comes back up ----------
+      reply.text = "[happy] Guess what, I'm counting every crack in the floor! [doing: counting the cracks in the floor]";
+      ok((await hooks(p, "H.speakUp(H.chatterCue())")) === true, `${N}: a line with a project of its own is said`);
+      await notBusy(p);
+      ok((await hooks(p, "H.doing() && H.doing().what")) === "counting the cracks in the floor", `${N}: the project is kept`);
+      const kept = await hooks(p, "H.history().filter((m) => m.idle).pop().content");
+      ok(/counting every crack/.test(kept) && !/\[doing/.test(kept), `${N}: and the tag isn't shown`, kept);
+      const subs2 = await p.evaluate(() => document.getElementById("subs")?.textContent || "");
+      ok(!/\[doing|doing:/.test(subs2), `${N}: or in the subtitles`, subs2);
+      const after = await p.evaluate(() => Array.from({ length: 150 }, () => window.RosinBrain._hooks.chatterCue()));
+      ok(after.some((c) => /how it's going with what you've been doing on your own \(counting the cracks in the floor\)/.test(c)), `${N}: small talk comes back to it`);
+      reply.text = "[happy] Okay.";
+      const before3 = asks.length;
+      await p.evaluate(() => window.RosinBrain.say("hey rosin"));
+      ok(await until(() => { got = asks.slice(before3).find((b) => lastUser(b).includes("hey rosin")); return !!got; }), `${N}: his message reaches the model`);
+      ok(got && /on your own you've been counting the cracks in the floor/.test(lastUser(got)), `${N}: and the note says what Rosin's been up to`, got && lastUser(got).slice(0, 300));
+      await notBusy(p);
 
       ok(!p.errors.length, `${N}: no page errors`, p.errors.join(" | "));
       await ctx.close();

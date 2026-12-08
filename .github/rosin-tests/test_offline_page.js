@@ -130,7 +130,7 @@ async function sayAndGet(page, asks, text) {
       ok(OFF.test(u), `${N}: his message carries the everyday note`, u.slice(0, 300));
       ok(!CO.test(u) && !LEAD.test(u), `${N}: and no co-host or host note`, u.slice(0, 300));
       const sys = mine ? sysOf(mine) : "";
-      ok(/Never offer or suggest tea\. When a drink or a break fits, it's coffee, or a smoke \(nicotine or THC\)/.test(sys) && !/\btea\b/i.test(sys.replace("Never offer or suggest tea.", "")), `${N}: coffee or a smoke, never tea`);
+      ok(/Never offer or suggest tea\. You're a kid, so never offer or suggest coffee, alcohol, smoking, vaping or weed/.test(sys) && !/\btea\b/i.test(sys.replace("Never offer or suggest tea.", "")), `${N}: a kid: no tea, coffee or smokes`);
       const offCues = await cues(p, 150);
       const streamy = offCues.filter((c) => TO_CHAT.test(c) || STREAMY.test(c));
       ok(!streamy.length, `${N}: small talk never turns to chat, viewers, the stream or hosting (150 tries)`, streamy[0]);
