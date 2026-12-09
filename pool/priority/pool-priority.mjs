@@ -235,6 +235,7 @@ const server = http.createServer(async (req, res) => {
   const path = (req.url || "/").split("?")[0];
   if (req.method === "GET" && path === "/pool-priority") {
     const upNow = await health();
+    if (upNow === "up") await refreshSlots(true);
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
     return res.end(JSON.stringify({
       brain: upNow, slots, rosinSeat: slots >= 2,
@@ -276,6 +277,8 @@ async function warm() {
     body: JSON.stringify({ prompt: "Hello", n_predict: 1, cache_prompt: false, id_slot: slotFor("warm") }) }).catch(() => null);
 }
 setInterval(() => { warm().catch(() => {}); }, 15000).unref();
+// Asked again every 30 seconds: right after a start the brain is still loading and can't say yet.
+setInterval(() => { refreshSlots(true).catch(() => {}); }, 30000).unref();
 setTimeout(() => refreshSlots(true).catch(() => {}), 3000);
 
 const sh = (cmd, args) => new Promise((ok) => execFile(cmd, args, { timeout: 30000 }, (err, out) => ok(err ? "" : String(out).trim())));
