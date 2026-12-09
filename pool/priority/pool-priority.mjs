@@ -179,13 +179,15 @@ async function start(job) {
     for (;;) {
       const { value, done: end } = await reader.read();
       if (end) break;
-      if (!job.res.write(Buffer.from(value))) await new Promise((r) => job.res.once("drain", r));
+      if (job.gone) throw Object.assign(new Error("caller hung up"), { gone: true });
+      if (!job.res.write(Buffer.from(value))) await new Promise((r) => { job.res.once("drain", r); job.res.once("close", r); });
     }
     job.res.end();
     stats.served[HIGH.has(job.lane) ? job.lane : "other"]++;
     finish(job.high ? `answered (waited ${waited} ms, ${Date.now() - job.at} ms in all)` : "");
   } catch (e) {
-    try { reader?.cancel(); } catch {}
+    // cancel() answers with a promise that fails on an aborted stream: left uncaught, that took the whole door down.
+    try { reader?.cancel()?.catch(() => {}); } catch {}
     if (e.preempted || (job.preempting && !job.gotBytes && !job.gone)) {
       job.preempted++; stats.preempted++;
       running.delete(job); done = true;
@@ -204,6 +206,9 @@ async function start(job) {
     finish(`failed: ${String(e.message || e).slice(0, 120)}`);
   }
 }
+
+// One stray failed promise must never take the door down: log it and keep serving.
+process.on("unhandledRejection", (e) => log(`kept going after: ${String(e?.message || e).slice(0, 160)}`));
 
 // ── passing other requests straight through ──
 async function passThrough(req, res, buf) {
