@@ -34,6 +34,9 @@
   // through a reply, Rosin says what it has written so far.
   const LIM = window.ROSIN_TEST_LIMITS || {};   // tests shorten these
   const FIRST_WORD_MS = LIM.first || 60000, FIRST_WORD_IDLE_MS = LIM.idle || 40000, STALL_MS = LIM.stall || 20000;
+  // The AI Pool reads Rosin's whole start again after it restarts (about 9,000 tokens, close to 2 minutes on the FX705's
+  // CPU), then keeps it and answers in seconds. A question waits that out instead of being cut off at a minute.
+  const FIRST_WORD_POOL_MS = LIM.pool || 180000;
   // Other parts of the page (rosin-google.js) can give Rosin more tools: { def, run(args, signal, ctx), on() }.
   // prompt() lines go in the system prompt while their tools are on.
   const extraTools = [], extraPrompt = [];
@@ -880,7 +883,7 @@
     const watch = tick(1000, () => {
       if (!onModel || cut || ctl.signal.aborted) return;
       const now = Date.now();
-      if (visible().trim() ? now - wordAt > STALL_MS : now - lifeAt > (idle ? FIRST_WORD_IDLE_MS : FIRST_WORD_MS)) {
+      if (visible().trim() ? now - wordAt > STALL_MS : now - lifeAt > (idle ? FIRST_WORD_IDLE_MS : S.model === "pool" ? FIRST_WORD_POOL_MS : FIRST_WORD_MS)) {
         cut = visible().trim() ? "stall" : "slow"; ctl.abort();
       }
     });
