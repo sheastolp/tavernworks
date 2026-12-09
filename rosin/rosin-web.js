@@ -529,6 +529,7 @@
                               stop: ["\n[Twitch chat]", "\nYou:", "\nRosin:", "\nSheamus:", "\n[Quiet moment]", "<|im_end|>"] } };
     if (tools) body.tools = tools;
     body.cache_prompt = true;   // llama.cpp: reuse the part of the prompt it already read (the gate passes it on)
+    body.lane = "rosin";        // the AI Pool puts Rosin first and keeps it a slot of its own (pool/priority)
     let content = "", thought = 0, done = false, reason = "";
     const calls = [];
     const take = (line) => {

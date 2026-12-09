@@ -52,6 +52,22 @@ esac
 TS_IP="$(tailscale ip -4 2>/dev/null | head -1 || true)"
 [ -n "$TS_IP" ] || { echo "!! No tailnet IP — is tailscale up?"; exit 1; }
 
+# Behind the priority door (pool/priority): the drop-in moves llama-server to 127.0.0.1:8092 and
+# gives it POOL_SLOTS slots, so Rosin keeps a seat of its own. Unset, it runs as before.
+BRAIN_HOST="${POOL_BRAIN_HOST:-$TS_IP}"
+BRAIN_PORT="${POOL_BRAIN_PORT:-8090}"
+SLOT_ARGS=()
+if [ -n "${POOL_SLOTS:-}" ]; then
+  SLOT_HELP="$("$SERVER" --help 2>&1 || true)"
+  # Only with one shared context: without --kv-unified, 3 slots would each get a third of it.
+  if grep -q -- "--parallel" <<< "$SLOT_HELP" && grep -q -- "--kv-unified" <<< "$SLOT_HELP"; then
+    SLOT_ARGS+=(--parallel "$POOL_SLOTS" --kv-unified)
+  else
+    echo ">> This llama-server can't share one context between slots: one slot, as before."
+  fi
+fi
+
+
 RPC_LIST=""
 [ -f "$POOL_DIR/pool-chain-rpc.txt" ] && RPC_LIST="$(head -1 "$POOL_DIR/pool-chain-rpc.txt" | tr -d '[:space:]')"
 [ -n "$RPC_LIST" ] || { echo "!! No chain plan yet — press Start chain on the control page."; exit 1; }
@@ -113,7 +129,8 @@ run_brain() {
     -ngl 99 -fit off \
     -c "$1" \
     ${DRAFT_ARGS[@]+"${DRAFT_ARGS[@]}"} \
-    --host "$TS_IP" --port 8090
+    ${SLOT_ARGS[@]+"${SLOT_ARGS[@]}"} \
+    --host "$BRAIN_HOST" --port "$BRAIN_PORT"
 }
 wait_for_workers() {
   local deadline=$((SECONDS + $1)) ep ok
@@ -127,7 +144,7 @@ wait_for_workers() {
   done
   return 1
 }
-echo ">> Starting the chain at http://$TS_IP:8090 (context $CTX_WANT)"
+echo ">> Starting the chain at http://$BRAIN_HOST:$BRAIN_PORT (context $CTX_WANT)"
 START=$SECONDS
 CODE=0
 run_brain "$CTX_WANT" || CODE=$?

@@ -67,6 +67,8 @@ if HOME == "~":
 POOL_DIR = os.environ.get("POOL_DIR", os.path.join(HOME, "ai-pool"))
 CONFIG_PATH = os.path.join(POOL_DIR, "pool-config.json")
 CURRENT_MODEL_PATH = os.path.join(POOL_DIR, "current-model.txt")
+# While this file exists the priority door (pool/priority) leaves the brain off; Stop makes it, Start removes it.
+POOL_OFF_PATH = os.path.join(POOL_DIR, "pool-off")
 SPLIT_PATH = os.path.join(POOL_DIR, "pool-split.txt")
 RPC_PATH = os.path.join(POOL_DIR, "pool-rpc.txt")
 DRAFT_PATH = os.path.join(POOL_DIR, "pool-draft.txt")
@@ -680,7 +682,18 @@ def chain_plan(st=None):
                            relay_info=pool_chain.live_relay_info(), draft=draft)
 
 
+def pool_off(off):
+    try:
+        if off:
+            open(POOL_OFF_PATH, "w").close()
+        elif os.path.exists(POOL_OFF_PATH):
+            os.remove(POOL_OFF_PATH)
+    except OSError:
+        pass
+
+
 def start_chain(restart=False):
+    pool_off(False)
     st = pool_state()
     if not st["devices"]:
         return "No live machine to chain with — nothing started."
@@ -757,6 +770,7 @@ def act(name, fields):
         _METER_CACHE.clear()
         return pool_meter.board_set_hidden((fields.get("id") or [""])[0], name == "bench_board_hide")
     if name == "start_solo":
+        pool_off(False)
         sh(["systemctl", "start", "ai-pool-solo"], timeout=30)
         return "Starting the solo brain — loading takes a few minutes."
     if name == "start_split":
@@ -773,6 +787,7 @@ def act(name, fields):
             f.write(st["rpc_list"] + "\n")
         with open(SPLIT_PATH, "w") as f:
             f.write(st["split"] + "\n")
+        pool_off(False)
         sh(["systemctl", "start", "ai-pool-host"], timeout=30)
         return ("Starting the split pool across " + st["rpc_list"] +
                 " + this card, tensor split " + st["split"] +
@@ -782,6 +797,7 @@ def act(name, fields):
         # start does nothing when the unit is already up).
         return start_chain(restart=unit_state("ai-pool-chain") == "active")
     if name == "stop":
+        pool_off(True)
         sh(["systemctl", "stop", "ai-pool-solo", "ai-pool-host"] +
            (["ai-pool-chain"] if pool_chain else []), timeout=60)
         return "Brain stopped. Burn's AI is paused until a brain starts again."

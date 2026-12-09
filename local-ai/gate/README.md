@@ -53,7 +53,10 @@ delete models. This server only lets the chat through:
   Replies are kept in memory for 10 minutes after they end.
 - Only tavernworks.dev is allowed in from a browser. Each address gets 60
   replies per 10 minutes (400 for everyone together) and 120 searches; at
-  most 4 replies wait for the GPU at once.
+  most 4 replies wait for the GPU at once. Rosin is never turned away as busy.
+- Rosin goes first on the AI Pool: its requests reach the pool with an `X-Pool-Lane` header (`rosin`,
+  `rosin-discord`, `rosin-job`) that the [priority door](../../pool/priority/) puts ahead of everything
+  else and gives a llama-server slot of its own.
 
 The Claude Code bridge does **not** go through here. It can run commands on
 the laptop, so it stays on the tailnet behind its token.

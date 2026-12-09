@@ -115,7 +115,10 @@ const MAX_IMAGES = 8;                 // images across the whole conversation
 const MAX_IMAGE = 8 * 1024 * 1024;    // characters of base64 per image
 const MAX_CTX = Number(process.env.GATE_MAX_CTX || 32768);
 const MAX_REPLY_TOKENS = 4096;
-const MAX_WAITING = 4;                // the GPU writes one reply at a time; past this many, say busy
+const MAX_WAITING = 4;                // the GPU writes one reply at a time; past this many, say busy (Rosin is never turned away)
+// Rosin's requests carry a lane the AI Pool's priority door (pool/priority) puts first: the page sends "rosin",
+// Discord replies are "rosin-discord", its side jobs (looking at OBS, lore write-ups) "rosin-job". Sent to the pool as the X-Pool-Lane header.
+const LANES = new Set(["rosin", "rosin-discord", "rosin-job"]);
 // The key. Never logged or sent anywhere; only compared.
 function loadKey() {
   const files = [process.env.CREDENTIALS_DIRECTORY && join(process.env.CREDENTIALS_DIRECTORY, "gate-key"), process.env.GATE_KEY_FILE].filter(Boolean);
@@ -338,6 +341,8 @@ async function cleanChat(b) {
     if (stop.length) options.stop = stop;
   }
   const out = { model, messages, stream: true, keep_alive: "30m", options };
+  // Rosin goes first on the AI Pool (pool/priority): its page sends lane "rosin". Never sent to Ollama.
+  if (LANES.has(b.lane)) Object.defineProperty(out, "lane", { value: b.lane, enumerable: false });
   // Qwen3 thinks out loud by default and can spend the whole turn on it, which reads as no answer at all.
   if (/^qwen3(?!.*(instruct|coder))/i.test(model)) out.think = false;
   if (Array.isArray(b.tools) && b.tools.length) out.tools = pickTools(b.tools);
@@ -385,7 +390,7 @@ function startReply(tries, id) {
       const timer = isPool ? setTimeout(() => ac.abort(), POOL_WAIT_MS) : null;
       try {
         res = isPool
-          ? await fetch(t.base + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toOpenAI(t.body)), signal: ac.signal })
+          ? await fetch(t.base + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", ...(t.body.lane ? { "x-pool-lane": t.body.lane } : {}) }, body: JSON.stringify(toOpenAI(t.body)), signal: ac.signal })
           : await fetch(OLLAMA + "/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(t.body), signal: ac.signal });
       } catch (e) {
         res = null;
@@ -476,7 +481,7 @@ async function chat(req, res, origin) {
   const body = await cleanChat(await readJson(req));
   const id = replyId(req.headers["x-reply-id"]);
   if (id && REPLIES.has(id)) throw fail(409, "That reply id is already in use.");
-  if (waiting >= MAX_WAITING) throw fail(503, "The laptop is busy with other people's chats. Try again in a minute.");
+  if (waiting >= MAX_WAITING && !body.lane) throw fail(503, "The laptop is busy with other people's chats. Try again in a minute.");
   const r = startReply(await plan(body), id);
   const first = await r.ready;
   if (first.status !== 200) { if (id) REPLIES.delete(id); if (first.status === 499) return res.end(); throw fail(first.status, first.error); }
@@ -498,6 +503,7 @@ async function plan(body) {
   if (!p || p.state !== "up") return [() => backup(p?.state === "loading" ? "is still loading its model" : "is off")];
   // A pool started without its vision file can't take images (llama-server turns the whole chat away), so they stay behind.
   const poolBody = p.vision ? body : { ...body, messages: body.messages.map(({ images, ...m }) => m) };
+  if (body.lane && !poolBody.lane) Object.defineProperty(poolBody, "lane", { value: body.lane, enumerable: false });
   const note = images && !p.vision ? "The AI Pool can't see images yet, so it only read the text. Steps: tavernworks.dev/local-ai/#eyes" : "";
   return [{ kind: "pool", base: p.base, body: poolBody, note }, backup];
 }
@@ -3559,8 +3565,7 @@ function discordSystem(voice = false) {
 async function askModel(messages) {
   const model = poolUrl() ? "pool" : await poolFallback().catch(() => null);
   if (!model) throw fail(502, "Nothing on the laptop can answer: the AI Pool is off and Ollama has no model.");
-  const body = await cleanChat({ model, messages, options: { temperature: 0.8 } });
-  for (let i = 0; waiting >= MAX_WAITING && i < 60; i++) await new Promise((d) => setTimeout(d, 2000));
+  const body = await cleanChat({ model, messages, options: { temperature: 0.8 }, lane: "rosin-discord" });
   const r = startReply(await plan(body), null);
   const first = await r.ready;
   if (first.status !== 200) throw fail(first.status, first.error || "Nothing on the laptop could answer.");

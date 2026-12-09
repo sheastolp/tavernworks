@@ -249,7 +249,7 @@
   // The laptop's context size as Rosin's own questions use it (Ollama reloads the model when it changes).
   const ctxSize = () => H.noTools() ? 4096 : 8192;
   async function oneShot(messages, { temperature = 0.4, max = 900, signal, onText } = {}) {
-    const body = { model: B.settings.model, stream: true, think: false, cache_prompt: true, messages, options: { num_ctx: ctxSize(), temperature, num_predict: max } };
+    const body = { model: B.settings.model, stream: true, think: false, cache_prompt: true, lane: "rosin-job", messages, options: { num_ctx: ctxSize(), temperature, num_predict: max } };
     return (await streamJob(body, { onText, signal })).text;
   }
   // A job asked the way Sheamus's own questions are (rosin-web.js's start: the same system prompt, chat and tools), so the
@@ -257,7 +257,8 @@
   // with a tool call instead of the job.
   async function sideJob(job, { temperature = 0.4, signal, onText } = {}) {
     const st = H.start();
-    const body = { model: B.settings.model, stream: true, cache_prompt: true, messages: [...st.messages, { role: "user", content: job }], options: { ...st.options, temperature } };
+    const body = { model: B.settings.model, stream: true, cache_prompt: true, lane: "rosin",   // Rosin's own seat on the pool: its start is already read there
+      messages: [...st.messages, { role: "user", content: job }], options: { ...st.options, temperature } };
     if (st.tools) body.tools = st.tools;
     const r = await streamJob(body, { onText, signal });
     return r.text || !r.calls.length ? r.text.replace(/^\s*\[[a-z][a-z -]{1,20}\]\s*/i, "") : null;

@@ -314,7 +314,7 @@
   // Answers with the model's text, thinking left out.
   async function see(b64, question, { signal, max = 400 } = {}) {
     if (!H.eyes()) throw new Error("The laptop's model can't see pictures yet (tavernworks.dev/local-ai/#eyes).");
-    const body = { model: B.settings.model, stream: true, think: false, cache_prompt: false,
+    const body = { model: B.settings.model, stream: true, think: false, cache_prompt: false, lane: "rosin-job",
       messages: [{ role: "user", content: question, images: [b64] }], options: { num_ctx: 4096, temperature: 0.1, num_predict: max } };
     let text = "";
     await window.GateKey.stream(GATE, body, { signal: signal || H.timeout(90 * SEC), onLine: (line) => {

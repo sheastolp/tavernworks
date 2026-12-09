@@ -101,6 +101,21 @@ fi
 ALL="$(python3 "$HERE/solo_moe_fit.py" "$MODEL" 0 "$CTX" 2>/dev/null || echo 99)"
 case "$ALL" in ''|*[!0-9]*) ALL=99 ;; esac
 
+# Behind the priority door (pool/priority): the drop-in moves llama-server to 127.0.0.1:8092 and
+# gives it POOL_SLOTS slots, so Rosin keeps a seat of its own. Unset, it runs as before.
+BRAIN_HOST="${POOL_BRAIN_HOST:-$TS_IP}"
+BRAIN_PORT="${POOL_BRAIN_PORT:-8090}"
+SLOT_ARGS=()
+if [ -n "${POOL_SLOTS:-}" ]; then
+  SLOT_HELP="$("$SERVER" --help 2>&1 || true)"
+  # Only with one shared context: without --kv-unified, 3 slots would each get a third of it.
+  if grep -q -- "--parallel" <<< "$SLOT_HELP" && grep -q -- "--kv-unified" <<< "$SLOT_HELP"; then
+    SLOT_ARGS+=(--parallel "$POOL_SLOTS" --kv-unified)
+  else
+    echo ">> This llama-server can't share one context between slots: one slot, as before."
+  fi
+fi
+
 run_brain() {   # $1 = n-cpu-moe, $2 = 1 with draft
   local args=()
   if [ "$2" = 1 ] && [ -n "$DRAFT" ]; then
@@ -109,7 +124,7 @@ run_brain() {   # $1 = n-cpu-moe, $2 = 1 with draft
   else
     echo ">> Draft: off"
   fi
-  echo ">> Starting tuned SOLO at http://$TS_IP:8090 (context $CTX, --n-cpu-moe $1)"
+  echo ">> Starting tuned SOLO at http://$BRAIN_HOST:$BRAIN_PORT (context $CTX, --n-cpu-moe $1)"
   "$SERVER" -m "$MODEL" \
     --reasoning off \
     --chat-template-kwargs '{"enable_thinking":false}' \
@@ -117,7 +132,8 @@ run_brain() {   # $1 = n-cpu-moe, $2 = 1 with draft
     --n-cpu-moe "$1" \
     -c "$CTX" \
     ${args[@]+"${args[@]}"} \
-    --host "$TS_IP" --port 8090
+    ${SLOT_ARGS[@]+"${SLOT_ARGS[@]}"} \
+    --host "$BRAIN_HOST" --port "$BRAIN_PORT"
 }
 
 try() {   # returns 0 if the server ran past the load window and ended normally
