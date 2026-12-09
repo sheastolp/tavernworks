@@ -86,16 +86,16 @@ const notBusy = (page) => until(() => hooks(page, "!H.busy()"), 10000);
       let before = asks.length, got;
       await p.evaluate(() => window.RosinBrain.say("ugh wtf the stream keeps crashing again"));
       ok(await until(() => { got = asks.slice(before).find((b) => lastUser(b).includes("keeps crashing")); return !!got; }), `${N}: his message reaches the model`);
-      ok(got && /his tone just now: frustrated \(sounds annoyed\), short, typed/.test(lastUser(got)), `${N}: the note says he sounds frustrated, and how he wrote it`, got && lastUser(got).slice(300, 900));
-      ok(got && /meet him there: match his energy and pace/.test(lastUser(got)), `${N}: and to meet him there`);
-      ok(got && !/how he usually talks/.test(lastUser(got)), `${N}: no "usually" until it's heard him a few times`);
+      ok(got && /Sheamus's tone just now: frustrated \(sounds annoyed\), short, typed/.test(lastUser(got)), `${N}: the note says he sounds frustrated, and how he wrote it`, got && lastUser(got).slice(300, 900));
+      ok(got && /meet Sheamus there: match his energy and pace/.test(lastUser(got)), `${N}: and to meet him there`);
+      ok(got && !/how Sheamus usually talks/.test(lastUser(got)), `${N}: no "usually" until it's heard him a few times`);
       await notBusy(p);
       for (const line of ["LETS GOOO", "haha nice", "lol yes", "hell yes we won!!"]) { const b = asks.length; await p.evaluate((l) => window.RosinBrain.say(l), line); await until(() => asks.length > b); await notBusy(p); }
       got = asks[asks.length - 1];
-      ok(/his tone just now: excited \(lots of !, swearing casually\), very short, typed, quick-fire/.test(lastUser(got)), `${N}: an excited quick line reads as excited and quick-fire`, lastUser(got).slice(0, 300));
-      ok(/how he usually talks: usually [a-z]+.*talks in short bursts.*fires lines off quickly.*laughs a lot/.test(lastUser(got)), `${N}: after a few lines it knows how he usually talks`, lastUser(got).slice(300, 900));
+      ok(/Sheamus's tone just now: excited \(lots of !, swearing casually\), very short, typed, quick-fire/.test(lastUser(got)), `${N}: an excited quick line reads as excited and quick-fire`, lastUser(got).slice(0, 300));
+      ok(/how Sheamus usually talks: usually [a-z]+.*talks in short bursts.*fires lines off quickly.*laughs a lot/.test(lastUser(got)), `${N}: after a few lines it knows how he usually talks`, lastUser(got).slice(300, 900));
       ok((await hooks(p, "B.aware.profile().n")) === 5, `${N}: five lines in his profile`);
-      ok(!/his tone just now/.test(sysOf(got)), `${N}: it's in the note, never the system prompt (the laptop's cache holds)`);
+      ok(!/Sheamus's tone just now/.test(sysOf(got)), `${N}: it's in the note, never the system prompt (the laptop's cache holds)`);
 
       // ---------- not for Twitch chat, Rosin's own lines, or someone else ----------
       before = asks.length;
@@ -105,7 +105,7 @@ const notBusy = (page) => until(() => hooks(page, "!H.busy()"), 10000);
       await p.evaluate(() => { const i = [...document.querySelectorAll("#more input[type=text]")].find((x) => /who's talking/.test(x.placeholder)); i.value = "Ann"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); });
       await p.evaluate(() => window.RosinBrain.say("hi rosin, Ann here")); await until(() => asks.some((b) => lastUser(b).includes("Ann here"))); await notBusy(p);
       const annAsk = asks.find((b) => lastUser(b).includes("Ann here"));
-      ok((await hooks(p, "B.aware.profile().n")) === 5 && annAsk && !/his tone just now/.test(lastUser(annAsk)), `${N}: someone else talking isn't read as him`, annAsk && lastUser(annAsk).slice(0, 200));
+      ok((await hooks(p, "B.aware.profile().n")) === 5 && annAsk && !/Sheamus's tone just now/.test(lastUser(annAsk)), `${N}: someone else talking isn't read as him`, annAsk && lastUser(annAsk).slice(0, 200));
 
       // ---------- it remembers between visits ----------
       await p.reload(); await p.evaluate(() => document.getElementById("wake")?.click()); ok(await until(() => hooks(p, "H.ready()")), `${N}: ready again`);

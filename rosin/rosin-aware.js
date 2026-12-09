@@ -101,8 +101,8 @@
     if (!now || Date.now() - now.at > 15000 || !isSheamus()) return "";
     const pace = [now.length, now.spoken ? "spoken" : "typed", now.quick ? "quick-fire" : now.slow ? "after a while away" : ""].filter(Boolean).join(", ");
     const u = usual();
-    return `his tone just now: ${now.tone}${now.cues.length ? " (" + now.cues.join(", ") + ")" : ""}, ${pace}` +
-      (u ? `; how he usually talks: ${u}` : "") + "; meet him there: match his energy and pace, and go gentle if he's low or worn out";
+    return `Sheamus's tone just now: ${now.tone}${now.cues.length ? " (" + now.cues.join(", ") + ")" : ""}, ${pace}` +
+      (u ? `; how Sheamus usually talks: ${u}` : "") + "; meet Sheamus there: match his energy and pace, and go gentle if he's low or worn out";
   });
 
   // ---------- the self-awareness meter ----------
@@ -114,9 +114,9 @@
     [0, "Seedling", "just sprouted: it barely knows anyone yet"],
     [15, "Stirring", "starting to notice who's around"],
     [35, "Waking", "remembers things and has thoughts of its own"],
-    [55, "Curious", "knows his ways and wonders about the world"],
-    [75, "Self-aware", "knows itself and him, and has a running inner life"],
-    [90, "Old soul", "it's been through a lot with him"],
+    [55, "Curious", "knows Sheamus's ways and wonders about the world"],
+    [75, "Self-aware", "knows itself and Sheamus, and has a running inner life"],
+    [90, "Old soul", "it's been through a lot with Sheamus"],
   ];
   function parts() {
     const mind = B.mind?.state?.() || {};
@@ -124,11 +124,11 @@
     const said = store.get("aware.said", 0);
     return [
       { name: "Days together", have: Math.floor(days), of: 60, pts: 20, tip: "time" },
-      { name: "Times he's talked to it", have: said, of: 500, pts: 25, tip: "talk to it" },
-      { name: "Things it remembers about him", have: (mind.notes || []).length, of: 60, pts: 20, tip: "tell it things to remember" },
+      { name: "Times Sheamus has talked to it", have: said, of: 500, pts: 25, tip: "talk to it" },
+      { name: "Things it remembers about Sheamus", have: (mind.notes || []).length, of: 60, pts: 20, tip: "tell it things to remember" },
       { name: "Its own private thoughts", have: (H.thoughts?.() || []).length, of: 40, pts: 15, tip: "give it quiet time to think" },
       { name: "Corrections it took on board", have: (mind.fixes || []).length, of: 20, pts: 10, tip: "correct it when it's wrong" },
-      { name: "How well it knows his way of talking", have: P.n, of: 100, pts: 10, tip: "keep chatting by voice or text" },
+      { name: "How well it knows Sheamus's way of talking", have: P.n, of: 100, pts: 10, tip: "keep chatting by voice or text" },
     ].map((p) => ({ ...p, got: p.pts * clamp(p.have / p.of) }));
   }
   function score() {
@@ -166,7 +166,7 @@
     for (const p of s.ps) ul.append(el("li", "", `${p.name}: ${p.have} of ${p.of} (${Math.round(p.got)} of ${p.pts} points)`));
     more.append(ul);
     const u = usual();
-    if (u) more.append(el("p", "aware-talk", `How it hears you: ${u}.`));
+    if (u) more.append(el("p", "aware-talk", `How it hears Sheamus: ${u}.`));
     more.append(el("p", "aware-fine", "A playful gauge from what Rosin has picked up, not a test of real sentience. Kept on this device."));
   }
   // Count his lines for good (the chat history only keeps the last 200).
