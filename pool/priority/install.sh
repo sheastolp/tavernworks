@@ -21,7 +21,7 @@ command -v node >/dev/null || { echo "!! Node isn't installed (the gate needs it
 
 get() {   # $1 = path on the site, $2 = file to write; keeps a backup of what was there
   local tmp; tmp="$(mktemp)"
-  curl -fsSL "$SITE/$1?v=$STAMP" -o "$tmp" || { rm -f "$tmp"; echo "!! Couldn't download $SITE/$1"; exit 1; }
+  curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "$SITE/$1?v=$STAMP" -o "$tmp" || { rm -f "$tmp"; echo "!! Couldn't download $SITE/$1"; exit 1; }
   [ -s "$tmp" ] || { rm -f "$tmp"; echo "!! $SITE/$1 came back empty"; exit 1; }
   if [ -f "$2" ] && ! cmp -s "$tmp" "$2"; then cp -p "$2" "$2.bak-$STAMP"; fi
   install -m "${3:-644}" "$tmp" "$2"; rm -f "$tmp"
