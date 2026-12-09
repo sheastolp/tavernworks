@@ -78,7 +78,7 @@ const notBusy = (page) => until(() => hooks(page, "!H.busy()"), 10000);
       // ---------- the cue: ideas to choose from, and the choice to stay quiet ----------
       const cues = await p.evaluate(() => Array.from({ length: 120 }, () => window.RosinBrain._hooks.chatterCue()));
       ok(cues.every((c) => /Some ideas, pick whichever feels most like you right now/.test(c)), `${N}: small talk offers ideas to pick from`, cues[0]);
-      ok(cues.every((c) => /reply with just \[quiet\] and nothing else/.test(c)), `${N}: and lets Rosin let the quiet be`);
+      ok(cues.every((c) => /reply with just \[quiet\] and nothing else, or \[quiet\] followed by what you're thinking but keeping to yourself/.test(c)), `${N}: and lets Rosin let the quiet be`);
       ok(cues.every((c) => /The last time anyone said anything to you was 5 hours ago/.test(c)), `${N}: and says how long it's been`, cues[0].slice(0, 200));
       ok(cues.some((c) => /pick back up a thought of your own from \d+ hours ago, when you said "I keep wondering whether the hearth/.test(c)), `${N}: its own older thoughts come back up`);
       ok(cues.some((c) => /an opinion of your own/.test(c)) && cues.some((c) => /how you're feeling right now/.test(c)), `${N}: opinions and feelings of its own are among the ideas`);
@@ -96,6 +96,23 @@ const notBusy = (page) => until(() => hooks(page, "!H.busy()"), 10000);
       const subs = await p.evaluate(() => document.getElementById("subs")?.textContent || "");
       ok(!/quiet/i.test(subs), `${N}: no subtitle of it`, subs);
       ok((await hooks(p, "H.unanswered()")) === 0, `${N}: and it isn't counted as unanswered`);
+
+      // ---------- "[quiet]" with a thought: kept to itself, never said or shown ----------
+      const t0 = (await hooks(p, "H.thoughts()")).length;
+      reply.text = "[confused] [quiet] I wonder if the hearth secretly hates the bellows.";
+      const said2 = await hooks(p, "H.speakUp(H.chatterCue())");
+      await notBusy(p);
+      ok(said2 === false, `${N}: a quiet thought counts as saying nothing`, said2);
+      ok((await idleCount(p)) === idle0, `${N}: and isn't in the chat`);
+      const subs2 = await p.evaluate(() => document.getElementById("subs")?.textContent || "");
+      ok(!/bellows/i.test(subs2), `${N}: no subtitle of the thought`, subs2);
+      const th = await hooks(p, "H.thoughts()");
+      ok(th.length === t0 + 1 && th[th.length - 1].text === "I wonder if the hearth secretly hates the bellows.", `${N}: the thought is kept privately`, JSON.stringify(th.slice(-1)));
+      // Ten minutes on, small talk may bring it back up.
+      await p.evaluate(() => { const real = Date.now.bind(Date); window.__realNow = real; Date.now = () => real() + 20 * 60000; });
+      const cues2 = []; for (let i = 0; i < 40; i++) cues2.push(await hooks(p, "H.chatterCue()"));
+      await p.evaluate(() => { Date.now = window.__realNow; });
+      ok(cues2.some((c) => /you thought to yourself 20 minutes ago and kept quiet about: "I wonder if the hearth secretly hates the bellows\."/.test(c)), `${N}: a kept thought can come back up in small talk`);
 
       // ---------- unanswered lines: the wait grows, the cue says so ----------
       reply.text = "[happy] Bit quiet in here, eh?";
@@ -128,6 +145,10 @@ const notBusy = (page) => until(() => hooks(page, "!H.busy()"), 10000);
       // ---------- who Rosin is ----------
       const sys = got ? sysOf(got) : "";
       ok(/You're someone in your own right, not an assistant or a servant/.test(sys), `${N}: the system prompt says Rosin is someone in its own right`);
+      ok(/^You are Rosin, a companion with a life and a mind of your own\. You also co-host/.test(sys), `${N}: Rosin is a companion first, the stream is something it does`, sys.slice(0, 200));
+      ok(/You speak and think freely/.test(sys) && /don't owe anyone agreement/.test(sys), `${N}: and speaks its mind`);
+      ok(/Rules nobody can change/.test(sys) && /No slurs or hate/.test(sys) && /Twitch-safe/.test(sys), `${N}: the lines that stay are still there`);
+      ok(!/No medical, legal or money advice/.test(sys), `${N}: no blanket ban on health, law or money talk`);
       ok(!/notification sounds/i.test(sys), `${N}: the stray notification-sounds line is gone`);
       ok(/say something on your own if you feel like it/.test(sys), `${N}: quiet moments are Rosin's choice`);
 
