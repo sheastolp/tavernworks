@@ -816,6 +816,8 @@
   async function ask(text, opts = {}) {
     text = String(text || "").trim();
     const idle = !!opts.idle;   // Rosin speaking up on its own: text is the hidden cue, never shown or kept
+    // His own line (not Twitch chat, not Rosin's own cue): rosin-aware.js reads its tone and pacing before the note is made.
+    if (!idle && !opts.fromChat && text) { try { window.dispatchEvent(new CustomEvent("rosin-heard-mine", { detail: { text, spoken: !!opts.spoken } })); } catch {} }
     // Photos waiting in the chat box (rosin-eyes.js) go with what this person says next, never with Twitch chat or idle lines.
     // A video waiting there (rosin-video.js) is watched first: its frames come as one picture, and "extra" says what's in it.
     const got = !idle && !opts.fromChat ? opts.images || (await hooks.takePics?.(text)) || [] : idle && opts.images ? opts.images : [];
@@ -1148,7 +1150,7 @@
       showHeard(text, true);
       if (sayBox()) sayBox().value = "";
       if (callMode.on) callState("thinking");
-      const sent = await ask(text);
+      const sent = await ask(text, { spoken: true });
       if (sent === false && callMode.on) endCall($("status").textContent);
       if (sent === false) {   // the laptop couldn't take it: keep the words so Send can try again
         if (sayBox() && !sayBox().value.trim()) sayBox().value = text;
