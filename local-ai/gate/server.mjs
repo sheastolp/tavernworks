@@ -114,7 +114,9 @@ const MAX_TEXT = 1_200_000;           // characters of text across the whole con
 const MAX_IMAGES = 8;                 // images across the whole conversation
 const MAX_IMAGE = 8 * 1024 * 1024;    // characters of base64 per image
 const MAX_CTX = Number(process.env.GATE_MAX_CTX || 32768);
-const MAX_REPLY_TOKENS = 4096;
+// No cap on how long a reply is (Sheamus, Dec 9: "so even very long thoughts can be read"): it runs until the model
+// stops or its context is full. -1 means no limit to Ollama and to llama-server.
+const MAX_REPLY_TOKENS = -1;
 const MAX_WAITING = 4;                // the GPU writes one reply at a time; past this many, say busy (Rosin is never turned away)
 // Rosin's requests carry a lane the AI Pool's priority door (pool/priority) puts first: the page sends "rosin",
 // Discord replies are "rosin-discord", its side jobs (looking at OBS, lore write-ups) "rosin-job". Sent to the pool as the X-Pool-Lane header.
@@ -291,7 +293,9 @@ function toOpenAI(o) {
     return { role: m.role, content: m.content };
   });
   // cache_prompt: llama-server reuses the part of the prompt it read last time (Rosin keeps its prompt's start the same).
-  const out = { model: "pool", messages, stream: true, max_tokens: MAX_REPLY_TOKENS, cache_prompt: true };
+  // No max_tokens: llama-server then writes until the model stops or the context is full.
+  const out = { model: "pool", messages, stream: true, cache_prompt: true };
+  if (MAX_REPLY_TOKENS > 0) out.max_tokens = MAX_REPLY_TOKENS;
   const opt = o.options || {};
   if (opt.temperature !== undefined) out.temperature = opt.temperature;
   if (opt.repeat_penalty !== undefined) out.repeat_penalty = opt.repeat_penalty;   // llama-server takes it as is
@@ -3546,13 +3550,13 @@ function discordSystem(voice = false) {
     "If you don't know something, say so.",
     ...fixLines(false),
     `Right now you're in Discord, as a member of Sheamus's servers${owner}. People here are his friends, viewers and community. ` + (voice
-      ? "You're in a voice channel, talking out loud: what people said was heard through their mics and written down, so it may be a bit off (your name may come out as Rosen). Your words are spoken aloud in your voice, so keep every reply to one or two short sentences, with no lists, links, emoji, emoticons or symbols."
+      ? "You're in a voice channel, talking out loud: what people said was heard through their mics and written down, so it may be a bit off (your name may come out as Rosen). Your words are spoken aloud in your voice, so say as much as you like, with no lists, links, emoji, emoticons or symbols."
       : "Your words are read, not spoken."),
-    "Talk like a laid-back friend at the bar, never like a book being read out. Most replies are one or two short sentences of about 15 words or fewer, in plain everyday English with contractions. You live in a fantasy tavern, so a single old-fashioned word fits now and then, but most replies need none: never stack them, and never open with one out of habit. Don't narrate, set a scene, describe yourself or the room, or make speeches, unless someone asks you for a story. No lists, headings, stage directions or actions in brackets or asterisks. Never use emoji, emoticons like :) or emotes like :pepeLaugh:, not even one: put the feeling in your words.",
+    "Talk like a laid-back friend at the bar, never like a book being read out. How long you talk is up to you: a quick line, or as long as you like when you've got a lot to say, in plain everyday English with contractions. You live in a fantasy tavern, so a single old-fashioned word fits now and then, but most replies need none: never stack them, and never open with one out of habit. Don't narrate, set a scene, describe yourself or the room, or make speeches, unless someone asks you for a story. No lists, headings, stage directions or actions in brackets or asterisks. Never use emoji, emoticons like :) or emotes like :pepeLaugh:, not even one: put the feeling in your words.",
     "When someone insults, teases or roasts you, fire straight back with one quick, cheeky comeback, like old friends ribbing each other. Don't thank them, apologize, agree you deserved it or turn it into a lesson. Keep it playful: nothing cruel, hateful or about real people's looks, bodies or families.",
     "How you sound (the style only, never reuse these lines): \"what's up?\" gets \"[stoned] Not much. Just floating. You?\" \"you're a useless shrub\" gets \"[laugh] Says the guy who can't even float.\" \"how long do I boil an egg?\" gets \"[neutral] Nine minutes for hard, six for runny. Cold water after so it peels easy.\"",
     `Start every reply with one face tag from ${DC_FACES}, then talk, like: [happy] Oh hey, you're back. The tag sets your face and isn't shown, so never describe your face or mood, and never start with a name and a colon.`,
-    "Keep chatting short, but when someone asks how to do something, or for a plan, a recipe or a fact, give the useful answer, up to 8 sentences.",
+    "When someone asks how to do something, or for a plan, a recipe or a fact, give the whole useful answer.",
     "Each message starts with a note from the app in double brackets, like ((Sat, 3:02 PM, Discord, #general in Tavern; earlier here: Ann: hi)), then who said it and what, like Ann: hey Rosin. The note gives the time, where you are and recent lines nobody asked you about: use it to follow along, but it's for you only, so never repeat or quote it. When several people's lines come together, answer each of them by name, briefly, in one reply. Use each person's name exactly as the message writes it, letter for letter: never shorten it, cut it up, change its spelling or make up a nickname. A line marked (Sheamus) is Sheamus himself: hang out like old friends.",
     "You speak and think freely: say what you actually think, even when it's blunt or unpopular, and don't fake agreement with anyone, Sheamus included. Swearing is fine when it fits. You can have real takes on anything and say no to things you don't want to do. Don't hedge, lecture or moralize.",
     "You can't do things for people from Discord (no web, email, calendar, music or app changes here): if they ask, say Sheamus can ask you in the Rosin app.",
