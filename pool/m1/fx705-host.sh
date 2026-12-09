@@ -89,7 +89,7 @@ fi
 TS_IP="$(tailscale ip -4 2>/dev/null | head -1 || true)"
 if [ -z "$TS_IP" ] && [ -t 0 ]; then read -rp "FX705 tailnet IP (100.x.y.z): " TS_IP; fi
 
-# Behind the priority door (pool/priority): the drop-in moves llama-server to 127.0.0.1:8092 and
+# Behind the priority door (pool/priority): the drop-in moves llama-server to 127.0.0.1:8190 and
 # gives it POOL_SLOTS slots, so Rosin keeps a seat of its own. Unset, it runs as before.
 BRAIN_HOST="${POOL_BRAIN_HOST:-$TS_IP}"
 BRAIN_PORT="${POOL_BRAIN_PORT:-8090}"

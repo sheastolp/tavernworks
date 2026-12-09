@@ -4,7 +4,7 @@ Sheamus, Dec 9: "Rosin needs to respond much faster. Ensure that Rosin has alway
 AI server. Quicken its response times. And ensure the pool model is always loaded and ready for Rosin."
 
 `pool-priority.mjs` takes over the brain's address (the FX705's tailnet IP, port 8090) and llama-server
-moves behind it to `127.0.0.1:8092`. Nobody changes an address: the gate, the Verrowen narrator, the
+moves behind it to `127.0.0.1:8190`. Nobody changes an address: the gate, the Verrowen narrator, the
 burn bot and SwarmBench all keep using `:8090`.
 
 ## What it does

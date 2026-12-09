@@ -101,7 +101,7 @@ fi
 ALL="$(python3 "$HERE/solo_moe_fit.py" "$MODEL" 0 "$CTX" 2>/dev/null || echo 99)"
 case "$ALL" in ''|*[!0-9]*) ALL=99 ;; esac
 
-# Behind the priority door (pool/priority): the drop-in moves llama-server to 127.0.0.1:8092 and
+# Behind the priority door (pool/priority): the drop-in moves llama-server to 127.0.0.1:8190 and
 # gives it POOL_SLOTS slots, so Rosin keeps a seat of its own. Unset, it runs as before.
 BRAIN_HOST="${POOL_BRAIN_HOST:-$TS_IP}"
 BRAIN_PORT="${POOL_BRAIN_PORT:-8090}"

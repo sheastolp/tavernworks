@@ -1,5 +1,5 @@
 [Unit]
-Description=AI Pool priority door — Rosin first, the brain kept loaded (tailnet :8090 -> llama-server 127.0.0.1:8092)
+Description=AI Pool priority door — Rosin first, the brain kept loaded (tailnet :8090 -> llama-server 127.0.0.1:8190)
 After=network-online.target tailscaled.service
 Wants=network-online.target
 StartLimitIntervalSec=0

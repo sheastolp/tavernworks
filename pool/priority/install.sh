@@ -6,7 +6,7 @@
 #  2. updates the repo's start scripts in /opt/ai-pool (solo-moe, host, chain) so llama-server can
 #     move behind the door; the hand-edited fx705-solo.sh only gets its --host/--port line patched;
 #     and the control page, whose Stop now keeps the brain off until a Start
-#  3. adds the brain-behind-door drop-in to every pool service (port 8092, 4 slots, restart always,
+#  3. adds the brain-behind-door drop-in to every pool service (port 8190, 4 slots, restart always,
 #     first call on the CPU, last for the OOM killer)
 #  4. updates the Local AI gate, which marks Rosin's requests, and restarts it
 #  5. restarts the running pool service behind the door and enables it at boot

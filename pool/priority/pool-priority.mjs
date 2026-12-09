@@ -2,7 +2,7 @@
 // AI Pool priority door: Rosin first, always.
 //
 // Sits where the pool's brain used to be (this laptop's tailnet address, port 8090) and passes
-// everything on to llama-server, which moves behind it to 127.0.0.1:8092. Every caller keeps the
+// everything on to llama-server, which moves behind it to 127.0.0.1:8190. Every caller keeps the
 // address it already has: the gate, the Verrowen narrator, the burn bot, SwarmBench.
 //
 // What it does (Sheamus, Dec 9: "Ensure that Rosin has always top priority for the AI server"):
@@ -28,7 +28,7 @@
 // No dependencies; Node 18+. Settings (environment):
 //   POOL_PRIORITY_HOST      address to listen on (default: `tailscale ip -4`)
 //   POOL_PRIORITY_PORT      default 8090
-//   POOL_PRIORITY_UPSTREAM  llama-server (default http://127.0.0.1:8092)
+//   POOL_PRIORITY_UPSTREAM  llama-server (default http://127.0.0.1:8190)
 //   POOL_LOW_AT_ONCE        other callers' requests running at once (default 1)
 //   POOL_ROSIN_HOLD_MS      the others wait this long after Rosin's last reply (default 4000)
 //   POOL_LOW_MAX_WAIT_MS    the longest anyone else waits (default 60000)
@@ -43,7 +43,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 
 const env = process.env;
 const num = (v, d) => (v !== undefined && v !== "" && Number.isFinite(+v) ? +v : d);
-const UP = String(env.POOL_PRIORITY_UPSTREAM || "http://127.0.0.1:8092").replace(/\/+$/, "");
+const UP = String(env.POOL_PRIORITY_UPSTREAM || "http://127.0.0.1:8190").replace(/\/+$/, "");
 const PORT = num(env.POOL_PRIORITY_PORT, 8090);
 const LOW_AT_ONCE = Math.max(1, num(env.POOL_LOW_AT_ONCE, 1));
 const HOLD_MS = Math.max(0, num(env.POOL_ROSIN_HOLD_MS, 4000));
