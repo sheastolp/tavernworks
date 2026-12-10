@@ -106,7 +106,7 @@ const POOL_FALLBACK = String(process.env.GATE_POOL_FALLBACK || "").trim();
 const VIDEO_URL = /^https?:\/\//.test(String(process.env.GATE_VIDEO_URL || "").trim()) ? String(process.env.GATE_VIDEO_URL).trim().replace(/\/+$/, "") : "";
 const VIDEO_WAIT_MS = Number(process.env.GATE_VIDEO_WAIT_MS || 20 * 60000);   // a video model can take many minutes
 const MAX_VIDEO_OUT = 200 * 1024 * 1024;
-const POOL_WAIT_MS = 300000;          // how long the pool may take to start answering before Ollama steps in (a 14B on the CPU is slow over a long first prompt)
+const POOL_WAIT_MS = 300000;          // how long the pool may take to start answering before Ollama steps in (the 35B-A3B with its experts in RAM is slow over a long first prompt)
 
 const MAX_BODY = 32 * 1024 * 1024;   // bytes per chat request (images ride along as base64)
 const MAX_MESSAGES = 200;
@@ -259,7 +259,7 @@ async function pool(fresh = false) {
     vision = !!(props?.modalities?.vision || (j?.models || []).some((m) => (m.capabilities || []).includes("multimodal")));
   } else if (state === "off") vision = false;
   const name = file.replace(/\.gguf$/i, "");
-  // Quant suffix off first (".Q4_K_M", "-Q4_K_M"), then an "org_" prefix: Qwen2.5-14B-Instruct-abliterated, Qwen3-14B-abliterated.
+  // Quant suffix off first (".Q4_K_M", "-Q4_K_M"), then an "org_" prefix: Huihui-Qwen3.5-35B-A3B-abliterated.
   const short = name.replace(/[-_.](I?Q\d\w*|F16|BF16|F32)$/i, "").replace(/^[A-Za-z0-9-]+?_(?=[A-Za-z])/, "");
   const params = (name.match(/(?:^|[-_.])(\d+(?:\.\d+)?)B(?![a-z])/i) || [])[1];
   poolCache = { at: Date.now(), s: { base, state, file, vision, label: short || "the pool's model", params: params ? params + "B" : "" } };

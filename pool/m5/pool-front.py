@@ -114,7 +114,7 @@ RELAY_PUBLIC_PATH = "/relay"
 # download must be that same file (workers check its size).
 CURRENT_MODEL_PATH = os.path.join(POOL_DIR, "current-model.txt")
 MODEL_SOURCES_PATH = os.path.join(POOL_DIR, "model-sources.json")
-DEFAULT_MODEL = "Qwen2.5-14B-Instruct-abliterated.Q4_K_M.gguf"
+DEFAULT_MODEL = "Huihui-Qwen3.5-35B-A3B-abliterated.IQ4_XS.gguf"  # the 35B-A3B brain Rosin and Burn use
 BUILTIN_MODEL_SOURCES = {
     "huihui-ai_Qwen3-14B-abliterated-Q4_K_M.gguf": {
         "url": "https://huggingface.co/bartowski/huihui-ai_Qwen3-14B-abliterated-GGUF/resolve/main/huihui-ai_Qwen3-14B-abliterated-Q4_K_M.gguf",

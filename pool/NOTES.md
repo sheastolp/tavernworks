@@ -139,3 +139,8 @@ context ceiling, NO retries against the pool (busy/over-budget → bot
 falls back to its local model for that round), bots never trigger
 model reloads, per-consumer usage metered on the pool page. Reserved
 lane protects bots from the pool; these protect the pool from bots.
+
+2026-12-10 (Shea): Rosin runs on the pool's Qwen3.5 35B-A3B brain, not
+the 14B. Coordinator/front DEFAULT_MODEL (used when current-model.txt
+is missing) is now Huihui-Qwen3.5-35B-A3B-abliterated.IQ4_XS.gguf; the
+pool page and Rosin's comments say 35B-A3B.

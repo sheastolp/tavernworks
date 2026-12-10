@@ -68,9 +68,9 @@
   <p class="tagline">One AI model, split across a pool of ordinary PCs — bigger than any one of them could run alone.</p>
 
   <p>Most home PCs top out around a 4-billion-parameter AI model. The pool links
-  machines together so a single much larger model — today a <strong>14B</strong> — can be
-  spread across all of them, each PC carrying part of it. Next up: Qwen3.5's 35B
-mixture-of-experts model, which only works ~3B of its weights per word and so runs
+  machines together so a single much larger model — today Qwen3.5's <strong>35B</strong> — can be
+  spread across all of them, each PC carrying part of it. It's a
+mixture-of-experts model that only works ~3B of its weights per word, so it runs
 far faster than its size suggests. It's the mining-pool idea,
   pointed at AI instead of coins.</p>
 
@@ -78,13 +78,13 @@ far faster than its size suggests. It's the mining-pool idea,
   <div class="card">
     <div class="status-grid">
       <div class="stat"><div class="k">Brain</div><div class="v"><span class="dot"></span><span id="st-brain">Online — running on the FX705</span></div></div>
-      <div class="stat"><div class="k">Model</div><div class="v" id="st-model">Qwen2.5-14B abliterated (Q4_K_M)</div></div>
-      <div class="stat"><div class="k">Currently serving</div><div class="v" id="st-serving">UndercoverBurn, the Twitch roast bot</div></div>
+      <div class="stat"><div class="k">Model</div><div class="v" id="st-model">Qwen3.5-35B-A3B abliterated (IQ4_XS)</div></div>
+      <div class="stat"><div class="k">Currently serving</div><div class="v" id="st-serving">Rosin and UndercoverBurn, the Twitch roast bot</div></div>
       <div class="stat"><div class="k">Split mode (2 PCs)</div><div class="v"><span class="dot idle"></span><span id="st-split">Standby — proven, currently off</span></div></div>
       <div class="stat"><div class="k">Enrollment</div><div class="v" id="st-enrollment">Open — worker app available; operator approves each machine</div></div>
       <div class="stat"><div class="k">Measured speed</div><div class="v" id="st-speed">3.3 tokens/sec (solo) · 0.9 split</div></div>
     </div>
-    <p class="fine" style="margin-top:.8rem">Status as of <span id="st-updated">16 Nov 2026</span>. Milestone 1 (proof) completed 16 Nov 2026: the 14B loaded split across two laptops and answered; the same model now runs solo on the host and writes Burn's roasts live.</p>
+    <p class="fine" style="margin-top:.8rem">Status as of <span id="st-updated">16 Nov 2026</span>. Milestone 1 (proof) completed 16 Nov 2026: a 14B loaded split across two laptops and answered. The pool has since moved up to Qwen3.5 35B-A3B, which is Rosin's brain and writes Burn's roasts live.</p>
   </div>
 
   <h2>The roster</h2>
@@ -114,9 +114,9 @@ far faster than its size suggests. It's the mining-pool idea,
 
   <div class="totals">
     <div class="total"><div class="n">2</div><div class="k">PCs in the pool</div></div>
-    <div class="total"><div class="n">14B</div><div class="k">model size (about 9 GB)</div></div>
+    <div class="total"><div class="n">35B</div><div class="k">model size (about 19 GB, ~3B active per word)</div></div>
     <div class="total"><div class="n">3.3</div><div class="k">tokens/sec, measured</div></div>
-    <div class="total"><div class="n">1</div><div class="k">bot live on the pool</div></div>
+    <div class="total"><div class="n">2</div><div class="k">bots live on the pool</div></div>
   </div>
 
   <h2>How it works</h2>
