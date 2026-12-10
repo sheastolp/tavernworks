@@ -1003,7 +1003,7 @@
       const want = !idle && !opts.fromChat ? /\[\s*change\s*:\s*([^\]\n]{4,300})\]/i.exec(raw.replace(/<think>[\s\S]*?<\/think>/g, "")) : null;
       if (want) window.dispatchEvent(new CustomEvent("rosin-change", { detail: { want: want[1].trim(), asked: text } }));
       // Rosin offered to draft a change but forgot the tag (short, snappy replies drop it): offer what they asked for.
-      else if (!idle && !opts.fromChat && selfReady && /\b(?:draft|make|do) (?:that|it|this|one|the change)\b[^.!?\n]{0,40}\?/i.test(answer)) {
+      else if (!idle && !opts.fromChat && selfReady && /\bdraft (?:that|it|this|one|the change)\b[^.!?\n]{0,40}\?/i.test(answer)) {
         const asked = String(text).replace(/\(\([\s\S]*?\)\)\s*/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
         if (asked.length >= 4) window.dispatchEvent(new CustomEvent("rosin-change", { detail: { want: asked, asked: text } }));
       }
