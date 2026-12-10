@@ -1,4 +1,4 @@
-// The window picker (picker.html) can only list the windows and hand back the one Sheamus taps.
+// preload for the window picker
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("picker", {
   list: () => ipcRenderer.invoke("rosin-picker-list"),

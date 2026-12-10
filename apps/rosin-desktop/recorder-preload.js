@@ -1,4 +1,4 @@
-// The hidden recorder window (recorder.html, replay.js): hands its pieces of recording to the app, and nothing else.
+// preload for the hidden recorder window
 const { ipcRenderer, contextBridge } = require("electron");
 contextBridge.exposeInMainWorld("RosinRec", {
   state: (s) => ipcRenderer.send("rosin-rec-state", s),

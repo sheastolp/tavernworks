@@ -1,13 +1,7 @@
-// Runs before tavernworks.dev/rosin/ loads in the Rosin app window (Rosin's brain).
-//
-// The app window is a normal, solid, resizable window with the full Rosin page and its controls. Closing or
-// minimising it, Esc, or the ▾ button goes back to just Rosin on the desktop (buddy.html), and this page keeps
-// running hidden: it does the thinking, the chatter and the talking, and tells the buddy what Rosin is doing.
+// preload for the main app window (tavernworks.dev/rosin)
 const { ipcRenderer, webFrame, contextBridge } = require("electron");
 
-// Electron has no speech-to-text service behind the browser's recogniser (it always fails with "network"),
-// so take it away before the page looks. The page then records and asks the laptop's Whisper instead.
-// The page also counts as showing while the window is hidden, so Rosin keeps chatting from the desktop.
+// electron has no speech-to-text service behind the browser's recogniser
 webFrame.executeJavaScript(`try {
   window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined;
   Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => false });
@@ -15,62 +9,91 @@ webFrame.executeJavaScript(`try {
   window.RosinDevice = "windows-app";   // so Rosin fits its replies to the Windows app (also ?device=windows-app)
 } catch (e) {}`);
 
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !document.querySelector(".tray:not([hidden])")) ipcRenderer.send("rosin-desktop", "buddy");
-}, true);
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key === "Escape" && !document.querySelector(".tray:not([hidden])"))
+      ipcRenderer.send("rosin-desktop", "buddy");
+  },
+  true,
+);
 
-// ⋯ → Stream window (rosin-mirror.js): open the app's own stream window for OBS.
+// ⋯ -> Stream window (rosin-mirror.js): open the app's own stream window for OBS
 window.addEventListener("message", (e) => {
   if (e.source !== window || !e.data || e.data.__rosinDesk !== "stream") return;
   ipcRenderer.send("rosin-desktop", "stream");
 });
 
-// Fortnite and Minecraft (main.js reads Windows' list of running programs), the chest hotkeys and the Minecraft
-// clip hotkey, passed to the page (rosin/rosin-fortnite.js, rosin/rosin-minecraft.js) as window messages.
-// Any other game too (main.js and games.js: a program started from Steam, Epic, GOG, the Xbox app, itch.io…), by name.
+// Fortnite and Minecraft
 ipcRenderer.on("rosin-game", (_e, g) => {
   const minecraft = g?.minecraft === "bedrock" || g?.minecraft === "java" ? g.minecraft : "";
-  const a = g?.any && typeof g.any.name === "string" ? { name: g.any.name.slice(0, 60), store: String(g.any.store || "").slice(0, 20), exe: String(g.any.exe || "").slice(0, 60) } : null;
-  window.postMessage({ __rosinGame: true, game: { fortnite: !!g?.fortnite, epic: !!g?.epic, minecraft, mcLauncher: !!g?.mcLauncher, any: a } }, location.origin);
+  const a =
+    g?.any && typeof g.any.name === "string"
+      ? {
+          name: g.any.name.slice(0, 60),
+          store: String(g.any.store || "").slice(0, 20),
+          exe: String(g.any.exe || "").slice(0, 60),
+        }
+      : null;
+  window.postMessage(
+    {
+      __rosinGame: true,
+      game: { fortnite: !!g?.fortnite, epic: !!g?.epic, minecraft, mcLauncher: !!g?.mcLauncher, any: a },
+    },
+    location.origin,
+  );
 });
 ipcRenderer.on("rosin-clip", (_e, what) => {
   if (what === "minecraft" || what === "game") window.postMessage({ __rosinClip: what }, location.origin);
 });
-// A clip saved from ⋯ → Clips landed in Videos\Rosin Clips (main.js), for rosin-clips.js to say so.
+// A clip saved from ⋯ -> Clips landed in Videos\Rosin Clips
 ipcRenderer.on("rosin-clip-saved", (_e, d) => {
-  window.postMessage({ __rosinClipSaved: true, ok: !!d?.ok, file: String(d?.file || ""), dir: String(d?.dir || "") }, location.origin);
+  window.postMessage(
+    { __rosinClipSaved: true, ok: !!d?.ok, file: String(d?.file || ""), dir: String(d?.dir || "") },
+    location.origin,
+  );
 });
 ipcRenderer.on("rosin-chest", (_e, what) => {
   if (["add", "undo", "match"].includes(what)) window.postMessage({ __rosinChest: what }, location.origin);
 });
 
-// ⋯ → Settings → General → Minimize Rosin (rosin-web.js): just-Rosin as a small orb that still listens and talks.
-// The page reads it with RosinDesk.minimized() and hears "rosin-mini" when it changes (tray, Ctrl+Alt+M, the orb).
+// ⋯ -> Settings -> General -> Minimize Rosin (rosin-web.js)
 let mini = false;
 const miniChanged = () => webFrame.executeJavaScript(`window.dispatchEvent(new Event("rosin-mini"))`).catch(() => {});
 contextBridge.exposeInMainWorld("RosinDesk", {
-  // ⋯ → Clips → Open clips folder: Videos\Rosin Clips in File Explorer. Answers { ok, msg }.
+  // ⋯ -> Clips -> Open clips folder: Videos\Rosin Clips in File Explorer
   openClips: () => ipcRenderer.invoke("rosin-open-clips"),
   clipsDir: () => ipcRenderer.invoke("rosin-clips-dir"),
   minimized: () => mini,
-  // While Minecraft or Fortnite runs (rosin/rosin-minecraft.js, rosin/rosin-fortnite.js): the next share ask takes that
-  // game's own window, no picker. Answers true/false.
+  // while Minecraft or Fortnite runs (rosin/rosin-minecraft.js, rosin/rosin-fortnite.js)
   autoShare: (what) => ipcRenderer.invoke("rosin-auto-share", String(what || "")),
-  // Off-stream clips (apps/rosin-desktop/replay.js, rosin/rosin-replay.js): this PC's short rolling recording of games.
+  // off-stream clips (apps/rosin-desktop/replay.js, rosin/rosin-replay.js)
   replay: {
     state: () => ipcRenderer.invoke("rosin-replay-state"),
     want: (on) => ipcRenderer.invoke("rosin-replay-want", !!on),
     parts: (from, to) => ipcRenderer.invoke("rosin-replay-parts", Number(from), Number(to)),
     part: (name) => ipcRenderer.invoke("rosin-replay-part", String(name || "")),
   },
-  setMinimized: (on) => { mini = !!on; ipcRenderer.send("rosin-desktop", mini ? "mini-on" : "mini-off"); },
+  setMinimized: (on) => {
+    mini = !!on;
+    ipcRenderer.send("rosin-desktop", mini ? "mini-on" : "mini-off");
+  },
 });
-ipcRenderer.invoke("rosin-desktop-state").then((s) => { if (s && !!s.mini !== mini) { mini = !!s.mini; miniChanged(); } }).catch(() => {});
-ipcRenderer.on("rosin-mini", (_e, on) => { mini = !!on; miniChanged(); });
+ipcRenderer
+  .invoke("rosin-desktop-state")
+  .then((s) => {
+    if (s && !!s.mini !== mini) {
+      mini = !!s.mini;
+      miniChanged();
+    }
+  })
+  .catch(() => {});
+ipcRenderer.on("rosin-mini", (_e, on) => {
+  mini = !!on;
+  miniChanged();
+});
 
-// OBS's see-through Rosin (main.js, "Rosin for an OBS browser source"): what the page tells a stream window over its
-// "rosin-mirror" channel (rosin/rosin-mirror.js) goes to main.js too, which passes it to an OBS browser source on this
-// PC. A browser source can't hear the channel itself (it's another browser), but it can show a see-through page.
+// OBS's see-through Rosin (main.js, "Rosin for an OBS browser source")
 webFrame.executeJavaScript(`try { (() => {
   if (typeof BroadcastChannel !== "function") return;
   const ch = new BroadcastChannel("rosin-mirror");
@@ -84,17 +107,20 @@ window.addEventListener("message", (e) => {
 });
 ipcRenderer.on("rosin-mirror-hello", () => window.postMessage({ __rosinMirrorHello: true }, location.origin));
 
-// What Rosin is doing, posted by the page (below) and passed on to just-Rosin on the desktop.
+// what Rosin is doing, posted by the page (below) and passed on to just-Rosin on the desktop
 window.addEventListener("message", (e) => {
   if (e.source !== window || !e.data || e.data.__rosinState !== true) return;
   ipcRenderer.send("rosin-state", e.data.state);
 });
 
 window.addEventListener("DOMContentLoaded", () => {
-  document.documentElement.classList.add("rosin-desktop", "in-app", "desk-stream");   // desk-stream: this app has the stream window
-  // No "Click to wake" screen: the app may play sound without a click.
+  document.documentElement.classList.add("rosin-desktop", "in-app", "desk-stream"); // desk-stream: this app has the stream window
+  // No "Click to wake" screen: the app may play sound without a click
   const wake = document.getElementById("wake");
-  if (wake) { wake.remove(); webFrame.executeJavaScript(`window.Rosin && window.Rosin.audio && window.Rosin.audio()`); }
+  if (wake) {
+    wake.remove();
+    webFrame.executeJavaScript(`window.Rosin && window.Rosin.audio && window.Rosin.audio()`);
+  }
 
   webFrame.executeJavaScript(`(() => {
     const R = window.Rosin; if (!R || R.__desk) return; R.__desk = true;
@@ -136,14 +162,21 @@ window.addEventListener("DOMContentLoaded", () => {
     post();
   })()`);
 
-  // A small bar in the top corner of the app: menu, pin on top, back to just Rosin.
+  // A small bar in the top corner of the app: menu, pin on top, back to just Rosin
   const bar = document.createElement("div");
   bar.id = "desk-bar";
   const btn = (label, title, what) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title);
-    b.addEventListener("click", () => { ipcRenderer.send("rosin-desktop", what); setTimeout(sync, 150); });
-    bar.append(b); return b;
+    b.type = "button";
+    b.textContent = label;
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.addEventListener("click", () => {
+      ipcRenderer.send("rosin-desktop", what);
+      setTimeout(sync, 150);
+    });
+    bar.append(b);
+    return b;
   };
   btn("☰", "Rosin menu", "menu");
   const pin = btn("📌", "Keep the app on top", "pin");
