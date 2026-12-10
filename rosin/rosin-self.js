@@ -95,14 +95,16 @@
   // A short yes or no from this person, said or typed, answers the offer. Anything else leaves it waiting.
   const YES = /^\s*(yes|yeah|yep|yup|sure|ok(ay)?|do it|go ahead|go for it|draft it|please do|sounds good|absolutely|definitely)\b[\s\S]{0,40}$/i;
   const NO = /^\s*(no|nope|nah|never ?mind|no thanks|don'?t|not now|skip it|cancel)\b[\s\S]{0,40}$/i;
-  window.addEventListener("rosin-turn", (e) => {   // rosin-web.js: something this person said or typed
+  const turnAnswer = (e) => {   // rosin-web.js: something this person said or typed, or Sheamus wrote in his Twitch chat
     skipReply = false;
     if (!offer) return;
     if (Date.now() - offer.at > OFFER_FOR) { showOffer(null); return; }
     const t = String(e.detail?.text || "");
     if (YES.test(t)) { skipReply = true; takeOffer(); }
     else if (NO.test(t)) { skipReply = true; dropOffer(); }
-  });
+  };
+  window.addEventListener("rosin-turn", turnAnswer);
+  window.addEventListener("rosin-owner-chat", turnAnswer);
   H.tick(30 * SEC, () => { if (offer && Date.now() - offer.at > OFFER_FOR) showOffer(null); });
 
   // ---------- the Changes panel (⋯ → Changes) ----------
