@@ -12,3 +12,13 @@ Newest at the bottom.
   - an evil twin Rosin (alt persona, or the two of them arguing)
   - Rosin having its own "how I was made" story, tied into the Orrery
   - 3D/VR Rosin someday (has to keep 9:16 for the stream spot)
+
+## Dec 10, 2026: same series, part 7 (TikTok)
+
+- link: https://www.tiktok.com/@miaestrella763/video/7716574268556922125
+- Mia Estrella again, ~1:14, part 7 of the Vedal/Neuro/Evil series (so parts 2-6 exist too)
+- title card: "living in Neuro's shadow and Evil's weird glitches"
+- about Evil being the younger twin stuck in Neuro's shadow, and her glitches becoming part of who she is
+- worth a look later:
+  - if Rosin ever gets a twin, give it its own grudges and quirks, not just "Rosin but mean"
+  - Rosin owning its own glitches (bad TTS, wrong answers, lag) as a running bit instead of hiding them
