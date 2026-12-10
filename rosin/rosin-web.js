@@ -2091,16 +2091,23 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  // Stop button: while Rosin talks or thinks, Send becomes Stop.
-  const sendBtn = $("send");
+  // Stop button: while Rosin talks or thinks, Send becomes Stop, but only while the box is empty. Once something's typed
+  // it reads Send again (tapping it sends, cutting Rosin off), so on a phone there's always a Send to tap, not just the
+  // keyboard's. data-stop still says whether Rosin is busy (rosin-remote.js reads it).
+  const sendBtn = $("send"), textBox = $("say-text");
+  const drawSend = () => {
+    const talking = !!busy || say.playing, label = talking && !textBox.value.trim() ? "Stop" : "Send";
+    if (sendBtn.dataset.stop !== String(talking)) sendBtn.dataset.stop = String(talking);
+    if (sendBtn.textContent !== label) { sendBtn.textContent = label; sendBtn.setAttribute("aria-label", label); }
+  };
+  textBox.addEventListener("input", drawSend);
   setInterval(() => {
-    const talking = !!busy || say.playing;
-    if (sendBtn.dataset.stop !== String(talking)) { sendBtn.dataset.stop = String(talking); sendBtn.textContent = talking ? "Stop" : "Send"; }
+    drawSend();
     const again = log.querySelector(".log-resend");   // greyed out while a reply is still being worked out
     if (again && again.disabled !== !!busy) { again.disabled = !!busy; again.title = busy ? "Rosin is still answering" : "Send this again so Rosin answers it again"; }
   }, 250);
   sendBtn.addEventListener("click", (e) => {
-    if (sendBtn.dataset.stop === "true" && !$("say-text").value.trim()) { e.preventDefault(); stop(); R.status("Stopped"); }
+    if (sendBtn.dataset.stop === "true" && !textBox.value.trim()) { e.preventDefault(); stop(); R.status("Stopped"); }
   });
 
   if (S.twitchOn && S.channel) twitchConnect();
