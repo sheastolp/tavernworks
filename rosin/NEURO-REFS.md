@@ -22,3 +22,9 @@ Newest at the bottom.
 - worth a look later:
   - if Rosin ever gets a twin, give it its own grudges and quirks, not just "Rosin but mean"
   - Rosin owning its own glitches (bad TTS, wrong answers, lag) as a running bit instead of hiding them
+
+## Dec 10, 2026: same series, part 3 (TikTok)
+
+- link: https://www.tiktok.com/@miaestrella763/video/7716023533616368910
+- Mia Estrella, ~1:18, part 3 of the Vedal/Neuro/Evil series
+- haven't pulled notes from this one yet (TikTok wall hid the title card), fill in after watching
