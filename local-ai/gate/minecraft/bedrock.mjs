@@ -517,7 +517,9 @@ client.on("spawn", () => {
   startView();
   setTimeout(() => { if (!L.job) pickNext("just joined"); }, 4 * SEC);
 });
-client.on("kick", (p) => { const why = String(p.message || "kicked").replace(/§./g, "").slice(0, 200); say("kicked:", why); send({ t: "kicked", why }); });
+client.on("kick", (p) => { const why = String(p.message || "kicked").replace(/§./g, "").slice(0, 200); say("kicked:", why);
+  try { say("[join] kick packet:", require("node:util").inspect(p, { depth: 3, breakLength: Infinity }).slice(0, 400)); } catch {}
+  send({ t: "kicked", why }); });
 client.on("error", (e) => { say("error:", e.message); send({ t: "error", why: plainWhy(e) }); });
 client.on("close", (why) => {
   if (closing) return; closing = true;
