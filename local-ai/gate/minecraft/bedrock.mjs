@@ -92,6 +92,7 @@ if (mode === "friend") opts.nethernet = { signallingConnectTimeout: 30 * SEC, we
 // log the connection steps (signalling, ICE, WebRTC state) to the gate's journal. switched off once Rosin's in
 const dbg = require("debug");
 let joinLog = false, lastConnErr = "";
+const host = { nid: "", pmsg: "" };   // the world Rosin is joining: its NetherNet number and its messaging GUID
 if (mode === "friend") {
   try { require("@roamhq/wrtc"); say("webrtc: wrtc"); } catch { say("webrtc: werift (wrtc not installed)"); }
   // Dec 11: String() throws on objects with no prototype ("Cannot convert object to primitive value"), and the
@@ -111,11 +112,23 @@ if (mode === "friend") {
       try { if (m && m.id !== undefined && !this._pendingRequests?.has(m.id) && !m.method) say("[join] reply", JSON.stringify(m.error || (m.result ?? null)).slice(0, 300)); } catch {}
       return onRpc.call(this, m);
     };
+    // Dec 11 log: the JSON-RPC service turned down everything Rosin sent ("toPlayerId ... could not be converted to
+    // System.Guid"). bedrock-protocol addresses the world by its NetherNet number, but this service wants the GUID the
+    // world advertises beside it (PmsgId). so send to that GUID, and treat what comes back from it as from the world
     const write = NethernetSignal.prototype.write;
     let shown = 0;
     NethernetSignal.prototype.write = function (sig) {
-      try { if (shown++ < 2) say("[join] sending", String(sig?.type), "to", String(sig?.networkId), "as", String(this.networkId)); } catch {}
-      return write.call(this, sig);
+      const swap = this._protocol === "jsonrpc" && host.pmsg && sig && String(sig.networkId) === host.nid;
+      try { if (shown++ < 2) say("[join] sending", String(sig?.type), "to", swap ? `${host.nid} (as ${host.pmsg})` : String(sig?.networkId), "as", String(this.networkId)); } catch {}
+      if (!swap) return write.call(this, sig);
+      const was = sig.networkId;
+      sig.networkId = host.pmsg;
+      try { return write.call(this, sig); } finally { sig.networkId = was; }
+    };
+    const emit = NethernetSignal.prototype.emit;
+    NethernetSignal.prototype.emit = function (name, sig, ...rest) {
+      if (name === "signal" && host.pmsg && sig && String(sig.networkId).toLowerCase() === host.pmsg.toLowerCase()) sig.networkId = host.nid;
+      return emit.call(this, name, sig, ...rest);
     };
   } catch (e) { say("[join] couldn't hook the signalling log:", e.message); }
   opts.conLog = (...a) => { try { if (/connecterror:\d+/.test(String(a[0]))) lastConnErr = String(a[0]); say("[join]", ...a); } catch {} };
@@ -170,6 +183,8 @@ if (mode === "friend") {
         const seen = rows.map((r) => `${r.world || "a world"}${r.host ? " (" + r.host + ")" : ""}`).slice(0, 5).join(", ");
         throw new Error(`NOMATCH ${seen}`);
       }
+      const conn = (hit.s.customProperties?.SupportedConnections || []).find((c) => c?.NetherNetId) || {};
+      host.nid = String(conn.NetherNetId || ""); host.pmsg = /^[0-9a-f-]{36}$/i.test(String(conn.PmsgId || "")) ? String(conn.PmsgId) : "";
       say(`joining "${hit.world}" hosted by ${hit.host}`);
       send({ t: "picked", world: hit.world.slice(0, 60), host: hit.host.slice(0, 40) });
       return hit.s;
