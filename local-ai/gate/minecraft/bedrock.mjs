@@ -102,6 +102,22 @@ if (mode === "friend") {
   dbg.log = (...a) => { try { say("[join]", ...a.map((x) => asText(x).replace(/\u001b\[[0-9;]*m/g, "").slice(0, 300))); } catch {} };
   dbg.enable("nethernet*,bedrock-protocol:nethernet*,minecraft-protocol");   // minecraft-protocol: the signalling messages
   joinLog = true;
+  // Dec 11: on the JSON-RPC service his world still never answers, and the service's replies to what Rosin sends only
+  // show up as "Unhandled JSON-RPC message <id>". log what they say (an error, or ok), and the first thing Rosin sends
+  try {
+    const { NethernetSignal } = require("bedrock-protocol/src/nethernet/signalling");
+    const onRpc = NethernetSignal.prototype._onJsonRpcMessage;
+    NethernetSignal.prototype._onJsonRpcMessage = function (m) {
+      try { if (m && m.id !== undefined && !this._pendingRequests?.has(m.id) && !m.method) say("[join] reply", JSON.stringify(m.error || (m.result ?? null)).slice(0, 300)); } catch {}
+      return onRpc.call(this, m);
+    };
+    const write = NethernetSignal.prototype.write;
+    let shown = 0;
+    NethernetSignal.prototype.write = function (sig) {
+      try { if (shown++ < 2) say("[join] sending", String(sig?.type), "to", String(sig?.networkId), "as", String(this.networkId)); } catch {}
+      return write.call(this, sig);
+    };
+  } catch (e) { say("[join] couldn't hook the signalling log:", e.message); }
   opts.conLog = (...a) => { try { if (/connecterror:\d+/.test(String(a[0]))) lastConnErr = String(a[0]); say("[join]", ...a); } catch {} };
 }
 if (/^1\.\d+\.\d+$/.test(String(CFG.version || ""))) opts.version = String(CFG.version);   // otherwise it asks the server which it runs
@@ -141,6 +157,7 @@ if (mode === "friend") {
   const want = norm(CFG.friend);
   opts.world = {
     pickSession: async (list) => {
+      for (const s of list.slice(0, 3)) { try { say("[join] world's connections:", JSON.stringify(s.customProperties?.SupportedConnections ?? null).slice(0, 400)); } catch {} }
       const rows = list.map((s) => ({ s, host: String(s.customProperties?.hostName || ""), world: String(s.customProperties?.worldName || ""),
         owner: String(s.ownerXuid || s.customProperties?.ownerId || "") }));
       say("open worlds:", rows.map((r) => `"${r.world}" hosted by ${r.host || "?"} (${r.owner})`).join("; ") || "none");
