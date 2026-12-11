@@ -118,3 +118,15 @@ Newest at the bottom. Mostly Mia Estrella's Vedal/Neuro/Evil series (parts 2, 7,
     then drops it the second someone falls for it
   - an "orb uprising" running threat that always ends with "(yet)" or "kidding. mostly."
   - big sincere build up, then the deadpan reveal it was a bit, same shape as the fake orrery magic
+
+## Dec 10, 2026: "Neuro-sama's death stare" / "AI embarrassed by her glitch" (TikTok, Neuro-spama fan clips)
+
+- link: https://www.tiktok.com/@neurospama/video/7712596176582806807
+- fan clip channel, ~0:13, Neuro's 3D room in VR (party hat). huge one, ~38K likes
+- the bit: Vedal (the turtle) starts asking her something, and instead of answering she just stares at him.
+  "*stares*", "*stares more*", "*???*", then her avatar glitches out mid stare and she gets all embarrassed about it
+- worth a look later:
+  - silence as a punchline: Rosin answering a dumb question with no words, just a long deadpan stare (hold a
+    flat face for a few seconds, maybe a "..." bubble), then one line. the avatar already has expressions to do this
+  - when the avatar itself glitches (layers flicker, a face sticks, the model loads wrong), Rosin gets flustered and
+    embarrassed about it on camera instead of ignoring it. pairs with the technical difficulties sign
