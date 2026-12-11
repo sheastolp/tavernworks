@@ -91,7 +91,7 @@ let joinLog = false;
 if (mode === "friend") {
   try { require("@roamhq/wrtc"); say("webrtc: wrtc"); } catch { say("webrtc: werift (wrtc not installed)"); }
   dbg.log = (...a) => say("[join]", ...a.map((x) => String(x).replace(/\u001b\[[0-9;]*m/g, "").slice(0, 300)));
-  dbg.enable("nethernet*,bedrock-protocol:nethernet*");
+  dbg.enable("nethernet*,bedrock-protocol:nethernet*,minecraft-protocol");   // minecraft-protocol: the signalling messages
   joinLog = true;
   opts.conLog = (...a) => say("[join]", ...a);
 }
