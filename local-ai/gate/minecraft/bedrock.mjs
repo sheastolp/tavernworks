@@ -90,10 +90,15 @@ const dbg = require("debug");
 let joinLog = false;
 if (mode === "friend") {
   try { require("@roamhq/wrtc"); say("webrtc: wrtc"); } catch { say("webrtc: werift (wrtc not installed)"); }
-  dbg.log = (...a) => say("[join]", ...a.map((x) => String(x).replace(/\u001b\[[0-9;]*m/g, "").slice(0, 300)));
+  // Dec 11: String() throws on objects with no prototype ("Cannot convert object to primitive value"), and the
+  // signalling messages are those. the throw came out of the join itself, so the log was what kept Rosin out. inspect
+  // copes with anything, and the log never gets to stop a join again
+  const { inspect } = require("node:util");
+  const asText = (x) => (typeof x === "string" ? x : inspect(x, { depth: 3, breakLength: Infinity }));
+  dbg.log = (...a) => { try { say("[join]", ...a.map((x) => asText(x).replace(/\u001b\[[0-9;]*m/g, "").slice(0, 300))); } catch {} };
   dbg.enable("nethernet*,bedrock-protocol:nethernet*,minecraft-protocol");   // minecraft-protocol: the signalling messages
   joinLog = true;
-  opts.conLog = (...a) => say("[join]", ...a);
+  opts.conLog = (...a) => { try { say("[join]", ...a); } catch {} };
 }
 if (/^1\.\d+\.\d+$/.test(String(CFG.version || ""))) opts.version = String(CFG.version);   // otherwise it asks the server which it runs
 if (auth === "microsoft") {
