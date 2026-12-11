@@ -3,6 +3,7 @@
   "private": true,
   "description": "What Rosin's gate needs for Rosin to play Minecraft as its own player, Bedrock (bedrock.mjs) or Java (player.mjs); see ../README.md, \"Rosin plays Minecraft\". Install on the AI laptop with: npm ci --omit=dev --ignore-scripts",
   "dependencies": {
+    "@roamhq/wrtc": "0.10.0",
     "bedrock-protocol": "3.61.0",
     "express": "4.22.3",
     "minecraft-data": "3.119.0",
