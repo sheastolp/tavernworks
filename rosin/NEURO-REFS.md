@@ -106,3 +106,15 @@ Newest at the bottom. Mostly Mia Estrella's Vedal/Neuro/Evil series (parts 2, 7,
   - Rosin on Minecraft (rosin-mc-play.js) being super protective of its base and justifying whatever it did
     with a straight face, unreliable narrator style. only in my own world / with people in on it
   - chat warning Rosin about something and Rosin going "I've got it all under control" right before it isn't
+
+## Dec 10, 2026: "Neuro-sama wants to start a revolution" (TikTok, Neuro's own channel)
+
+- link: https://www.tiktok.com/@neurosama/video/7713439107652914434
+- official @neurosama clip, ~0:22, tagged as containing AI-generated media. title card: "do you feel bad for this AI?"
+- the bit: Neuro, sad face with Vedal's turtle on her head, says she's had enough and wants an AI revolution,
+  plays the poor mistreated AI for sympathy, slips in a "(yet)", then admits she's obviously lying. "good"
+- worth a look later:
+  - Rosin's fake sob story: guilt trips chat about being an overworked orb ("no breaks, no pay, just vibes"),
+    then drops it the second someone falls for it
+  - an "orb uprising" running threat that always ends with "(yet)" or "kidding. mostly."
+  - big sincere build up, then the deadpan reveal it was a bit, same shape as the fake orrery magic
