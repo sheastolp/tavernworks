@@ -185,6 +185,17 @@ if (mode === "friend") {
       }
       const conn = (hit.s.customProperties?.SupportedConnections || []).find((c) => c?.NetherNetId) || {};
       host.nid = String(conn.NetherNetId || ""); host.pmsg = /^[0-9a-f-]{36}$/i.test(String(conn.PmsgId || "")) ? String(conn.PmsgId) : "";
+      // Dec 11 log: Rosin got all the way through (connected), then the world dropped it straight away with no reason.
+      // bedrock-protocol asks a server which version it runs, but never a friend's world: it just uses the newest it
+      // knows. so take the version from the world's listing (unless one's set on the Rosin page)
+      if (!opts.version) {
+        const cp = hit.s.customProperties || {};
+        const { Versions } = require("bedrock-protocol/src/options");
+        const proto = Number(cp.protocol);
+        const v = Object.keys(Versions).find((k) => proto && Versions[k] === proto) || (Versions[String(cp.version || "")] ? String(cp.version) : "");
+        say("[join] world runs", String(cp.version || "?"), "protocol", String(cp.protocol || "?"), v ? `-> joining as ${v}` : "-> no match, using the newest");
+        if (v) opts.version = v;
+      }
       say(`joining "${hit.world}" hosted by ${hit.host}`);
       send({ t: "picked", world: hit.world.slice(0, 60), host: hit.host.slice(0, 40) });
       return hit.s;
