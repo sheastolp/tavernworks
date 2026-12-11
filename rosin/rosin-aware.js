@@ -118,17 +118,56 @@
     [75, "Self-aware", "knows itself and Sheamus, and has a running inner life"],
     [90, "Old soul", "it's been through a lot with Sheamus"],
   ];
+  // ---------- across devices ----------
+  // Sheamus, Dec 10: "Rosin's self awareness meter needs to be a cumulation of the devices not just 1".
+  // each device shares its own counts through the laptop (rosin-sync.js, key aware.d.<device id>) and every device
+  // adds them all up. Mind notes + corrections already live on the laptop, so they're shared as is.
+  const AW = /^aware\.d\.([\w-]{8,32})$/;
+  const myId = () => store.get("sync.id", "");
+  let others = store.get("aware.others", {});
+  const num = (v) => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
+  window.addEventListener("rosin-synced", (e) => {
+    const m = AW.exec(e.detail?.k || "");
+    if (!m || m[1] === myId()) return;
+    const v = e.detail.v;
+    if (v && typeof v === "object") others[m[1]] = { since: num(v.since), said: num(v.said), talk: num(v.talk), thoughts: num(v.thoughts), at: num(v.at) };
+    else delete others[m[1]];
+    store.set("aware.others", others);
+    draw();
+  });
+  const mine = () => ({ since: store.get("aware.since", Date.now()), said: store.get("aware.said", 0), talk: P.n, thoughts: (H.thoughts?.() || []).length });
+  let shared = "", shareT = 0;
+  function share() {
+    const id = myId();
+    if (!id || R.OBS) return;
+    const m = mine(), k = JSON.stringify(m);
+    if (k === shared) return;
+    shared = k;
+    store.set("aware.d." + id, { ...m, at: Date.now() });
+  }
+  const shareSoon = () => { clearTimeout(shareT); shareT = setTimeout(share, 20000); };
+  function totals() {
+    const m = mine(), list = Object.values(others);
+    return {
+      since: Math.min(m.since, ...list.map((o) => o.since || Infinity)),
+      said: m.said + list.reduce((a, o) => a + o.said, 0),
+      talk: m.talk + list.reduce((a, o) => a + o.talk, 0),
+      thoughts: m.thoughts + list.reduce((a, o) => a + o.thoughts, 0),
+      devices: 1 + list.length,
+    };
+  }
+
   function parts() {
     const mind = B.mind?.state?.() || {};
-    const days = (Date.now() - store.get("aware.since", Date.now())) / DAY;
-    const said = store.get("aware.said", 0);
+    const t = totals();
+    const days = (Date.now() - t.since) / DAY;
     return [
       { name: "Days together", have: Math.floor(days), of: 60, pts: 20, tip: "time" },
-      { name: "Times Sheamus has talked to it", have: said, of: 500, pts: 25, tip: "talk to it" },
+      { name: "Times Sheamus has talked to it", have: t.said, of: 500, pts: 25, tip: "talk to it" },
       { name: "Things it remembers about Sheamus", have: (mind.notes || []).length, of: 60, pts: 20, tip: "tell it things to remember" },
-      { name: "Its own private thoughts", have: (H.thoughts?.() || []).length, of: 40, pts: 15, tip: "give it quiet time to think" },
+      { name: "Its own private thoughts", have: t.thoughts, of: 40, pts: 15, tip: "give it quiet time to think" },
       { name: "Corrections it took on board", have: (mind.fixes || []).length, of: 20, pts: 10, tip: "correct it when it's wrong" },
-      { name: "How well it knows Sheamus's way of talking", have: P.n, of: 100, pts: 10, tip: "keep chatting by voice or text" },
+      { name: "How well it knows Sheamus's way of talking", have: t.talk, of: 100, pts: 10, tip: "keep chatting by voice or text" },
     ].map((p) => ({ ...p, got: p.pts * clamp(p.have / p.of) }));
   }
   function score() {
@@ -167,14 +206,16 @@
     more.append(ul);
     const u = usual();
     if (u) more.append(el("p", "aware-talk", `How it hears Sheamus: ${u}.`));
-    more.append(el("p", "aware-fine", "A playful gauge from what Rosin has picked up, not a test of real sentience. Kept on this device."));
+    const n = totals().devices;
+    more.append(el("p", "aware-fine", `A playful gauge from what Rosin has picked up, not a test of real sentience. Added up across ${n === 1 ? "this device (others join in once they've synced)" : "your " + n + " Rosin devices"}.`));
   }
   // Count his lines for good (the chat history only keeps the last 200).
   if (store.get("aware.said", null) === null) store.set("aware.said", (H.history?.() || []).filter((m) => m.mine).length);
-  window.addEventListener("rosin-heard-mine", () => { if (isSheamus()) { store.set("aware.said", store.get("aware.said", 0) + 1); draw(); } });
+  window.addEventListener("rosin-heard-mine", () => { if (isSheamus()) { store.set("aware.said", store.get("aware.said", 0) + 1); draw(); shareSoon(); } });
   draw();
-  H.tick?.(60000, draw);
+  H.tick?.(60000, () => { draw(); share(); });
+  setTimeout(share, 8000);   // once sync's up
   setTimeout(draw, 5000);   // once Mind has loaded its notes
 
-  B.aware = { read, profile: () => ({ ...P, tones: { ...P.tones } }), usual, score, draw, note: () => now };
+  B.aware = { read, profile: () => ({ ...P, tones: { ...P.tones } }), usual, score, draw, note: () => now, totals, share };
 })();

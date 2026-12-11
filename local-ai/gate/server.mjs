@@ -1936,6 +1936,8 @@ const SYNC_KEYS = new Set(["name", "modelv", "model", "voice", "rate", "pitch", 
   "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
   "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce", "host.main", "host.on", "host.powers",
   "wos.play", "wos.pace", "wos.most", "wos.long", "marbles.on", "mind.on", "mind.learn", "mind.follow"]);
+// each device's own self-awareness counts (rosin-aware.js adds them all up): "aware.d.<device id>", at most 16 devices
+const AWARE_KEY = /^aware\.d\.[\w-]{8,32}$/, AWARE_MAX = 16;
 const SYNC_PER_IP = { n: 900, ms: 10 * 60 * 1000 };     // a few devices waiting and posting their Twitch status
 const TWITCH_SAY = { n: 40, ms: 10 * 60 * 1000 };       // lines posted in Twitch chat
 const sync = { rev: 1, values: {}, site: { rev: 0, at: 0 } };
@@ -2022,12 +2024,16 @@ async function syncRoute(req, url, res, origin) {
   let changed = 0;
   for (const [k0, v] of Object.entries(set).slice(0, 60)) {
     const k = cleanKey(k0);
-    if (!SYNC_KEYS.has(k)) continue;
+    if (!SYNC_KEYS.has(k) && !AWARE_KEY.test(k)) continue;
     const val = syncValue(v), old = sync.values[k];
+    if (AWARE_KEY.test(k) && (!val || typeof val !== "object" || Array.isArray(val) || JSON.stringify(val).length > 400)) continue;
     if (old && JSON.stringify(old.v) === JSON.stringify(val)) continue;
     sync.values[k] = { v: val, at: Date.now(), by: from };
     changed++;
   }
+  // too many devices: the ones not heard from longest drop off
+  const aw = Object.keys(sync.values).filter((k) => AWARE_KEY.test(k)).sort((a, b) => sync.values[b].at - sync.values[a].at);
+  for (const k of aw.slice(AWARE_MAX)) { delete sync.values[k]; changed++; }
   if (changed) { saveSync(); bump(); }
   return send(res, 200, { rev: sync.rev, changed }, origin);
 }

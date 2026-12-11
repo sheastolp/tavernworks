@@ -32,8 +32,11 @@
     "spotify.duck", "compass.calUrl", "compass.track", "compass.things", "compass.suggest", "compass.remind", "compass.pace",
     "ear.words", "update.auto", "solo.auto", "solo.now", "solo.after", "solo.announce", "host.main", "host.on", "host.powers",
   "wos.play", "wos.pace", "wos.most", "wos.long", "marbles.on", "mind.on", "mind.learn", "mind.follow"]);
+  // plus each device's self-awareness counts (rosin-aware.js), one key per device
+  const AWARE_KEY = /^aware\.d\.[\w-]{8,32}$/;
+  const syncable = (k) => KEYS.has(k) || AWARE_KEY.test(k);
   // A device voice's name only means something in the browser that has it; "" (automatic) and the laptop's voices go everywhere.
-  const shareable = (k, v) => KEYS.has(k) && !(k === "voice" && typeof v === "string" && v && !v.startsWith("laptop:"));
+  const shareable = (k, v) => syncable(k) && !(k === "voice" && typeof v === "string" && v && !v.startsWith("laptop:"));
   // The OBS overlay takes its settings from its link (?channel=…), so it follows along but never changes the others.
   const SEND = !OBS && !ALONE;
 
@@ -71,7 +74,7 @@
     sync.snap = snap; sync.persist = !!snap.persist;
     const vals = snap.values || {}, seed = {};
     for (const [k, e] of Object.entries(vals)) {
-      if (!KEYS.has(k) || !e || queue.has(k)) continue;   // a change made here that's still on its way wins
+      if (!syncable(k) || !e || queue.has(k)) continue;   // a change made here that's still on its way wins
       if (sync.known[k] === e.at) continue;
       sync.known[k] = e.at;
       if (first || e.by !== id) apply(k, e.v);
