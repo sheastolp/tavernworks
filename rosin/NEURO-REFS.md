@@ -1,7 +1,7 @@
 # neuro refs for rosin
 
 Neuro-sama stuff I'm using as reference for Rosin. Just notes, nothing here is built yet.
-Newest at the bottom. All from Mia Estrella's Vedal/Neuro/Evil series so far (parts 2, 7, 3).
+Newest at the bottom. Mostly Mia Estrella's Vedal/Neuro/Evil series (parts 2, 7, 3), plus clips from Neuro's own channel.
 
 ## Dec 10, 2026: same series, part 2 (TikTok)
 
@@ -40,3 +40,15 @@ Newest at the bottom. All from Mia Estrella's Vedal/Neuro/Evil series so far (pa
   - Rosin's Minecraft stream bits (rosin-mc-play.js) can swing from dumb chaos to a sincere moment and back, that's the vibe
   - a holiday special stream with Rosin, decorated world and all
   - the "leaking credit cards" bit is a joke, Rosin never touches real account stuff on stream
+
+## Dec 10, 2026: "Neuro stands on business" (TikTok, Neuro's own channel)
+
+- link: https://www.tiktok.com/@neurosama/video/7717767078039653654
+- official @neurosama clip, ~0:21, tagged as containing AI-generated media
+- the bit: Vedal says he wants Neuro to be real so she can make him pancakes and pastries. Neuro, deadpan
+  in a blanket hood, flips it: fine, but then he's doing his own laundry and picking up his socks.
+  ends on fan art of her holding up a stinky sock over him on the couch
+- worth a look later:
+  - Rosin flipping my "wouldn't it be cool if you were real" type stuff back on me with terms and conditions
+  - Rosin nagging me about real chores (smoke breaks, dishes, laundry) as a running bit, not a lecture
+  - fast setup/punchline shape: I say a thing, Rosin turns it around in one line. good clip material
