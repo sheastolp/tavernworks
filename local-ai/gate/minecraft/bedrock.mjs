@@ -82,7 +82,19 @@ const opts = {
   // signalling socket (its default is 15)
   viewDistance: 4, connectTimeout: (mode === "friend" ? 60 : 7) * SEC, conLog: null,
 };
-if (mode === "friend") opts.nethernet = { signallingConnectTimeout: 30 * SEC };
+// webrtc: "auto" uses @roamhq/wrtc (libwebrtc, better at getting through NAT/TURN) when it's installed, else werift
+if (mode === "friend") opts.nethernet = { signallingConnectTimeout: 30 * SEC, webrtcBackend: "auto" };
+// Sheamus, Dec 10: it finds the world, then "left" ~20 s later with no error. so while joining a friend's world,
+// log the connection steps (signalling, ICE, WebRTC state) to the gate's journal. switched off once Rosin's in
+const dbg = require("debug");
+let joinLog = false;
+if (mode === "friend") {
+  try { require("@roamhq/wrtc"); say("webrtc: wrtc"); } catch { say("webrtc: werift (wrtc not installed)"); }
+  dbg.log = (...a) => say("[join]", ...a.map((x) => String(x).replace(/\u001b\[[0-9;]*m/g, "").slice(0, 300)));
+  dbg.enable("nethernet*,bedrock-protocol:nethernet*");
+  joinLog = true;
+  opts.conLog = (...a) => say("[join]", ...a);
+}
 if (/^1\.\d+\.\d+$/.test(String(CFG.version || ""))) opts.version = String(CFG.version);   // otherwise it asks the server which it runs
 if (auth === "microsoft") {
   opts.profilesFolder = CFG.profiles || undefined;
@@ -414,6 +426,7 @@ client.on("text", (p) => {
 });
 
 client.on("spawn", () => {
+  if (joinLog) { joinLog = false; dbg.disable(); say("in the world"); }
   up = true; ME.spawned = true;
   say(`joined ${mode === "server" ? `${opts.host}:${opts.port}` : mode} as ${client.username} (Minecraft Bedrock ${client.options.version})`);
   send({ t: "up", name: client.username, version: "Bedrock " + client.options.version });
@@ -423,7 +436,7 @@ client.on("spawn", () => {
 });
 client.on("kick", (p) => { const why = String(p.message || "kicked").replace(/§./g, "").slice(0, 200); say("kicked:", why); send({ t: "kicked", why }); });
 client.on("error", (e) => { say("error:", e.message); send({ t: "error", why: plainWhy(e) }); });
-client.on("close", () => { if (closing) return; closing = true; say("left"); send({ t: "end", why: "" }); setTimeout(() => process.exit(0), 200); });
+client.on("close", (why) => { if (closing) return; closing = true; say("left", why ? String(why?.reason || why).slice(0, 200) : ""); send({ t: "end", why: "" }); setTimeout(() => process.exit(0), 200); });
 
 function hurt() {
   const by = near(isHostile, 6)[0] || near((x) => x.player, 5)[0];
