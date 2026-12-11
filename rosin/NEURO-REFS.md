@@ -1,6 +1,11 @@
 # neuro refs for rosin
 
-Neuro-sama stuff I'm using as reference for Rosin. Just notes, nothing here is built yet.
+Neuro-sama stuff I'm using as reference for Rosin.
+
+Built (Dec 10, rosin-bits.js): [FILTERED] bleep + card, technical difficulties sign, SHEAMUS!! when stuff breaks,
+joking about its own glitches, plus prompt bits: one line flips, terms and conditions for being real, chore nags,
+fake orrery magic that fizzles, fake innocent "golly gosh", edgy jokes punch up. switches in ⋯ → Settings → Running gags.
+Everything else below is still just notes.
 Newest at the bottom. Mostly Mia Estrella's Vedal/Neuro/Evil series (parts 2, 7, 3), a similar series from kimakylie35, plus clips from Neuro's own channel.
 
 ## Dec 10, 2026: same series, part 2 (TikTok)

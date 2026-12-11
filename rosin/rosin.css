@@ -1165,3 +1165,27 @@ body.obs .mind-ping, body.mirror .mind-ping { display: none !important; }
 .aware-more p { margin: 4px 0; } .aware-list { margin: 4px 0; padding-left: 18px; } .aware-fine { opacity: .65; font-size: 11px; }
 body.obs #aware, body.hide-ui #aware, html.remote #aware { display: none; }
 @media (max-height: 480px) { #controls #aware .aware-head { min-height: 20px; } }
+
+/* ---------- running gags (rosin-bits.js): [FILTERED], technical difficulties, SHEAMUS!! ---------- */
+#bitcard {
+  position: fixed; left: 50%; top: 42%; z-index: 30; pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.6) rotate(-4deg); opacity: 0;
+  max-width: 86vw; text-align: center; white-space: nowrap;
+  font: 900 clamp(26px, 8vmin, 72px)/1 system-ui, sans-serif; letter-spacing: 0.04em;
+  transition: opacity 0.15s, transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+#bitcard.on { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-4deg); }
+#bitcard.filtered { padding: 0.25em 0.5em; background: #000; color: #fff; border: 0.08em solid #fff; }
+#bitcard.glitch {
+  white-space: normal; width: min(70vw, 520px); padding: 0.4em 0.5em; font-size: clamp(22px, 6vmin, 52px);
+  background: #e9d6a6; color: #3a2414; border: 0.12em solid #6b4423; border-radius: 0.15em;
+  box-shadow: 0 0.2em 0.6em rgba(0, 0, 0, 0.6); text-transform: uppercase;
+}
+#bitcard.glitch.on { animation: bit-shake 0.5s steps(2) 3; }
+#bitcard.blame { color: #ff3b2f; font-size: clamp(34px, 11vmin, 110px); text-shadow: 0 0.05em 0 #000, 0 0 0.3em #000; }
+#bitcard.blame.on { animation: bit-shake 0.12s linear 12; }
+@keyframes bit-shake {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-4deg); }
+  50% { transform: translate(calc(-50% + 4px), calc(-50% - 3px)) rotate(-2deg); }
+}
+body.lite #bitcard { animation: none !important; transition: none; }

@@ -26,7 +26,7 @@
     // ---------- the normal window: tell any stream view what Rosin is doing ----------
     const last = {};
     const send = (m, a) => { try { ch.postMessage({ m, a }); } catch {} };
-    for (const m of ["setExpression", "blink", "talking", "setMood", "thinking", "loading", "subs"]) {
+    for (const m of ["setExpression", "blink", "talking", "setMood", "thinking", "loading", "subs", "card"]) {
       const f = R[m];
       if (typeof f !== "function") continue;
       R[m] = function (...a) { const r = f.apply(this, a); a = a.map((x) => (typeof x === "number" || typeof x === "string" || typeof x === "boolean" || x == null ? x : String(x))); if (m !== "blink") last[m] = a; send(m, a); return r; };
@@ -98,7 +98,7 @@
       R.thinking(!!s.thinking); R.loading?.(!!s.loading); R.subs(s.subs); R.talking(!!s.talking); lit(s.song);
     } else if (m === "song") lit(a[0]);
     else if (m === "pulse") R.pulse(a[0]);
-    else if (["setExpression", "blink", "talking", "setMood", "thinking", "loading", "subs"].includes(m) && typeof R[m] === "function") R[m](...(a || []));
+    else if (["setExpression", "blink", "talking", "setMood", "thinking", "loading", "subs", "card"].includes(m) && typeof R[m] === "function") R[m](...(a || []));
   };
   let hello;
   if (FROM_APP) {

@@ -654,6 +654,7 @@
       clipWarnedAt = Date.now();
       const detail = why && !/abort|fetch|answering|timed? ?out/i.test(why) ? ` (${why.replace(/[.\s]+$/, "").slice(0, 120)})` : "";
       R.status(`The voice server isn't answering, so Rosin's words show as text until it's back${detail}.`, true);
+      glitch("voice");
     }
     return null;
   }
@@ -671,7 +672,9 @@
     if (rest) out.push(rest);
     return out;
   }
-  function unlock() { R.audio(); }   // phones only let a page play sound after a tap: the first tap opens it up
+  function unlock() { R.audio(); }
+  // something broke (rosin-bits.js does the sign + blaming me)
+  const glitch = (kind, more = {}) => { try { window.dispatchEvent(new CustomEvent("rosin-glitch", { detail: { kind, ...more } })); } catch {} };   // phones only let a page play sound after a tap: the first tap opens it up
   document.addEventListener("pointerdown", unlock, { once: true, capture: true });
   document.addEventListener("keydown", unlock, { once: true, capture: true });
 
@@ -723,7 +726,7 @@
       .replace(/[(\[*_]*\b(?:small[\s-]?talk|real[\s-]?help)\b(?:\s+mode)?[)\]*_]*\s*[:\-–—][*_]*\s*/gi, "")
       .replace(/[(\[]\s*(?:small[\s-]?talk|real[\s-]?help)\s*[)\]]\s*/gi, "").replace(/\(\([\s\S]*?(?:\)\)|$)/g, "").replace(NOTE_BITS, "").replace(/\s*\)\)/g, "").replace(/\[\s*twitch chat\s*\]\s*(?:[\w-]{1,25}\s*:\s*)?/gi, "")
       .replace(/(^|\]\s*|\n\s*)(?:rosin|name)\s*:\s*/gi, "$1")
-      .replace(/\[([^\]\n]{0,30})\]/g, (m, w) => KNOWN.includes(w.trim().toLowerCase()) ? `[${w.trim().toLowerCase()}]` : "");
+      .replace(/\[([^\]\n]{0,30})\]/g, (m, w) => KNOWN.includes(w.trim().toLowerCase()) ? `[${w.trim().toLowerCase()}]` : /^filtered$/i.test(w.trim()) ? "[FILTERED]" : "");
   }
   // How the voice says words it gets wrong. Only the spoken copy changes: the subtitles and chat show what Rosin wrote.
   // rosin-say.js has the list: Pokemon is "pokey mon" (Sheamus's call), plus every pronunciation he's corrected
@@ -754,6 +757,15 @@
     R.subs(text);
   }
   function speakLine(raw) {
+    // [FILTERED] = rosin bleeping itself. a bleep + the card (rosin-bits.js) between the words around it
+    if (/\[filtered\]/i.test(raw) && hooks.bleep) {
+      raw.split(/\[filtered\]/i).forEach((bit, i) => {
+        if (i) { say.queue.push({ bleep: true, text: "", face: "" }); if (!say.playing) nextLine(); }
+        if (/[a-z0-9]/i.test(bit.replace(TAG_RE, "")) || TAG_RE.test(bit)) speakLine(bit);
+        TAG_RE.lastIndex = 0;
+      });
+      return;
+    }
     const face = [...raw.matchAll(TAG_RE)].map((m) => m[1].toLowerCase()).find((t) => KNOWN.includes(t));
     const text = forSpeech(raw);
     if (!text && !face) return;
@@ -776,6 +788,13 @@
     }
     say.playing = true;
     R.thinking(false);
+    if (item.bleep) {
+      showSubs("[FILTERED]"); R.talking(false);
+      const g = say.gen; let ms = 700;
+      try { ms = hooks.bleep() || ms; } catch {}
+      later(ms, () => { if (g === say.gen) nextLine(); });
+      return;
+    }
     if (item.face) R.setExpression(item.face, 8000);
     if (!item.text) { nextLine(); return; }
     showSubs(item.text, item.stamp);
@@ -1015,6 +1034,8 @@
       history.push(idle ? { role: "assistant", content: answer, ...meta, idle: true } : { role: "assistant", content: answer, ...meta });
       saveHistory(); drawLog();
       R.status(cut === "stall" ? "The laptop went quiet partway through, so Rosin said what it had." : lastNote || `Ready · ${modelName()}`);
+      if (!idle && cut === "stall") glitch("stall");
+      else if (!idle && tookMs > 20000) glitch("slow", { took: tookMs });
       if (vidTag && !video && hooks.videoSpec && !idle) R.status("Rosin named a video it didn't actually find, so there's nothing to play. Ask it to search for one.", true);
     } catch (e) {
       R.thinking(false);
@@ -1023,6 +1044,7 @@
       else {
         const msg = e instanceof TypeError ? "Lost the connection to the AI laptop." : (e.message || "Something went wrong talking to the AI laptop.");
         R.status(msg, true); showSubs(R.OBS ? "" : msg); R.setExpression("confused", 4000);
+        glitch(e instanceof TypeError ? "lost" : "error");
         if (!R.OBS) later(9000, () => { if (!busy && !say.playing) showSubs(""); });
       }
       if (!idle && history.length && history[history.length - 1].role === "user" && visible().trim()) {
