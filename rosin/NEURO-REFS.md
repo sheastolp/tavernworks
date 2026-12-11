@@ -27,4 +27,10 @@ Newest at the bottom.
 
 - link: https://www.tiktok.com/@miaestrella763/video/7716023533616368910
 - Mia Estrella, ~1:18, part 3 of the Vedal/Neuro/Evil series
-- haven't pulled notes from this one yet (TikTok wall hid the title card), fill in after watching
+- title card: "leaking credit cards to a deep Christmas talk"
+- clips: Neuro getting into a game, Vedal's turtle sitting on her head, a fan-made pokemon style battle animation,
+  then her Minecraft Christmas stream (Dec 2024) going from chaos to a real heart to heart
+- worth a look later:
+  - Rosin's Minecraft stream bits (rosin-mc-play.js) can swing from dumb chaos to a sincere moment and back, that's the vibe
+  - a holiday special stream with Rosin, decorated world and all
+  - the "leaking credit cards" bit is a joke, Rosin never touches real account stuff on stream
