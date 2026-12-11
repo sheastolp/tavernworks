@@ -130,3 +130,17 @@ Newest at the bottom. Mostly Mia Estrella's Vedal/Neuro/Evil series (parts 2, 7,
     flat face for a few seconds, maybe a "..." bubble), then one line. the avatar already has expressions to do this
   - when the avatar itself glitches (layers flicker, a face sticks, the model loads wrong), Rosin gets flustered and
     embarrassed about it on camera instead of ignoring it. pairs with the technical difficulties sign
+
+## Dec 11, 2026: "How are these AI so funny" / mod log reading (TikTok, Neuro-spama fan clips)
+
+- link: https://www.tiktok.com/@neurospama/video/7715721537172589846
+- fan clip channel, ~0:23. Neuro and Evil (in a clown outfit) going through the channel's mod logs
+- the bit: one chatter has spammed the same crude question about Vedal over and over for months: every message
+  deleted, timed out, banned, then an unban request. the AIs scroll through it deadpan and treat it like research,
+  "he records this", "should be quite the data set by now", wanting a graph and an average
+- worth a look later:
+  - "mod log roundup": Rosin already moderates my chat (rosin-host.js), so now and then it reads out its own mod
+    stats like a serious report: how many timeouts, the repeat offender of the week, "the data is concerning".
+    never repeats what was actually deleted, that part gets [FILTERED]
+  - deadpan "analysis" of something dumb: Rosin treating a silly chat habit as a scientific study with graphs
+  - only names chatters who are in on it / regulars, never piles on someone for real
