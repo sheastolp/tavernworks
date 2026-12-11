@@ -5775,19 +5775,26 @@ function mcStart() {
     if (m.t === "up") { mcPlay.up = true; mcPlay.tries = 0; mcPlay.code = null; mcPlay.why = ""; mcPlay.version = String(m.version || ""); bump(); }
     else if (m.t === "state") { mcPlay.state = m.s; mcPlay.stateAt = Date.now(); if (mcPlay.state?.doing?.what !== mcPlay.lastDoing) { mcPlay.lastDoing = mcPlay.state?.doing?.what; bump(); } }
     else if (m.t === "event" && m.e) mcEvent(m.e);
+    // the code's been used: drop it from the page right away, not when Rosin's finally in the world
+    else if (m.t === "signedin") { mcPlay.code = null; mcPlay.signedIn = true; mcPlay.why = "Signed in. Joining " + mcWhere() + "…"; bump(); }
     else if (m.t === "code") { mcPlay.code = { code: String(m.code || "").slice(0, 20), url: /^https:\/\/(www\.)?microsoft\.com\/link$/i.test(String(m.url || "")) ? m.url : "https://www.microsoft.com/link", until: Date.now() + (Number(m.expires) || 900) * 1000 }; mcPlay.why = "Waiting for the Microsoft sign-in."; bump(); }
     else if (m.t === "view") { mcPlay.view = !!m.on; bump(); }
-    else if (m.t === "kicked" || m.t === "error" || m.t === "end") { if (m.why) mcPlay.why = String(m.why).slice(0, 200); bump(); }
+    else if (m.t === "kicked" || m.t === "error" || m.t === "end") { if (m.why) mcPlay.why = String(m.why).slice(0, 200); if (m.signin) mcPlay.signinFailed = true; bump(); }
   });
   child.on("exit", (code) => {
     if (mcPlay.child !== child) return;
     const ran = Date.now() - mcPlay.startedAt;
-    Object.assign(mcPlay, { child: null, up: false, view: false, state: null });
+    // a code belongs to the player that asked for it: once that one's gone, entering it does nothing
+    Object.assign(mcPlay, { child: null, up: false, view: false, state: null, code: null });
     if (ran > 5 * 60000) mcPlay.tries = 0;
+    const signin = mcPlay.signinFailed; mcPlay.signinFailed = false;
     console.log(new Date().toISOString(), `minecraft: the player stopped (${code ?? "signal"})`);
     if (mcPlay.cfg.on) {
-      const wait = Math.min(5 * 60000, 10000 * 2 ** Math.min(mcPlay.tries++, 5));
-      if (!mcPlay.why || mcPlay.why.startsWith("Joining")) mcPlay.why = "Rosin dropped out of the server.";
+      // a sign-in that ran out: a fresh code right away. a Realm or friend's world: at most a minute between tries,
+      // since it's usually just waiting for the world to be opened
+      const away = mcBedrock() && ["realm", "friend"].includes(mcPlay.cfg.join);
+      const wait = signin ? 5000 : Math.min(away ? 60000 : 5 * 60000, 10000 * 2 ** Math.min(mcPlay.tries++, 5));
+      if (!mcPlay.why || /^(Joining|Signed in)/.test(mcPlay.why)) mcPlay.why = "Rosin dropped out of the server.";
       mcPlay.why += ` Trying again in ${Math.round(wait / 1000)} s.`;
       mcPlay.timer = setTimeout(mcStart, wait);
     }

@@ -291,6 +291,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: BEDROCK_WORLD="$RUNNER_TEMP/bedrock-world" node test_mcplay_bedrock_gate.js
+      - name: Minecraft sign-in for a friend's world or a Realm (stand-in player)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_mcplay_signin_gate.js
       - name: Rosin plays Minecraft in the page and the OBS overlay
         if: always()
         working-directory: .github/rosin-tests

@@ -52,6 +52,19 @@ try { setPriority(10); } catch {}   // the AI model on this laptop comes first
 })();
 
 const bp = require("bedrock-protocol");
+
+// what went wrong, in words for the page (the raw message stays in the log)
+function plainWhy(e) {
+  const m = String(e?.message || e || "");
+  const whose = mode === "friend" ? (CFG.friend ? `${CFG.friend}'s world` : "your world") : mode === "realm" ? "the Realm" : "the server";
+  if (/Authentication failed, timed out/i.test(m)) return "The sign-in code ran out before Rosin got the go-ahead. A fresh code shows in a moment: enter that one, with Rosin's account.";
+  if (/device token|device code/i.test(m)) return "Microsoft didn't accept the sign-in. A fresh code shows in a moment: enter that one, with Rosin's account.";
+  if (/any sessions|session to connect/i.test(m)) return `Rosin's signed in, but it can't see ${whose} open. Open the world (multiplayer on, friends can join) and check Rosin's account is on your friends list.`;
+  if (/Nethernet ID/i.test(m)) return `Rosin found ${whose}, but it isn't taking friends right now. Check the world's multiplayer settings.`;
+  if (/Signalling/i.test(m)) return "Couldn't reach Minecraft's connection service in time. Rosin tries again shortly.";
+  if (/Connect timed out/i.test(m)) return `Rosin found ${whose} but connecting timed out. Keep the world open; Rosin tries again shortly.`;
+  return m.slice(0, 200) || "Something went wrong joining.";
+}
 const { Vec3 } = require("vec3");
 
 // ---------- joining ----------
@@ -63,12 +76,33 @@ const opts = {
   // Some servers (Dragonfly-based ones, for example) turn away about half of all joins from bots like this one, by the
   // random id RakNet picks, and block the address for 10 s. So give up on a join that hasn't even started after 7 s:
   // the gate tries again 10 s later with a fresh id. A friend's world goes over NetherNet and needs longer.
-  viewDistance: 4, connectTimeout: (mode === "friend" ? 20 : 7) * SEC, conLog: null,
+  // a friend's world: finding it through Xbox + the WebRTC handshake can take a while, so 60 s, and 30 s for the
+  // signalling socket (its default is 15)
+  viewDistance: 4, connectTimeout: (mode === "friend" ? 60 : 7) * SEC, conLog: null,
 };
+if (mode === "friend") opts.nethernet = { signallingConnectTimeout: 30 * SEC };
 if (/^1\.\d+\.\d+$/.test(String(CFG.version || ""))) opts.version = String(CFG.version);   // otherwise it asks the server which it runs
 if (auth === "microsoft") {
   opts.profilesFolder = CFG.profiles || undefined;
   opts.onMsaCode = (d) => send({ t: "code", code: d.user_code, url: d.verification_uri, expires: Date.now() + (d.expires_in || 900) * SEC });
+}
+// Sign in first, on its own, so the gate knows the moment the code's been used (and drops it from the page) instead
+// of the page showing the old code until Rosin's actually in the world. Same settings bedrock-protocol would use
+// (the Switch title, which is why microsoft.com/link says "Minecraft for Nintendo Switch"), so it reuses this sign-in.
+if (auth === "microsoft" && opts.profilesFolder) {
+  const { Authflow, Titles } = require("prismarine-auth");
+  Object.assign(opts, { authTitle: Titles.MinecraftNintendoSwitch, deviceType: "Nintendo", flow: "live" });
+  opts.authflow = new Authflow(opts.username, opts.profilesFolder, opts, opts.onMsaCode);
+  try {
+    await opts.authflow.getXboxToken();
+    say("signed in");
+    send({ t: "signedin" });
+  } catch (e) {
+    say("sign-in failed:", e.message);
+    send({ t: "error", why: plainWhy(e), signin: true });
+    await wait(300);
+    process.exit(1);
+  }
 }
 if (mode === "realm") {
   const r = String(CFG.realm || "").trim();
@@ -364,7 +398,7 @@ client.on("spawn", () => {
   setTimeout(() => { if (!L.job) pickNext("just joined"); }, 4 * SEC);
 });
 client.on("kick", (p) => { const why = String(p.message || "kicked").replace(/§./g, "").slice(0, 200); say("kicked:", why); send({ t: "kicked", why }); });
-client.on("error", (e) => { say("error:", e.message); send({ t: "error", why: String(e.message || e).slice(0, 200) }); });
+client.on("error", (e) => { say("error:", e.message); send({ t: "error", why: plainWhy(e) }); });
 client.on("close", () => { if (closing) return; closing = true; say("left"); send({ t: "end", why: "" }); setTimeout(() => process.exit(0), 200); });
 
 function hurt() {

@@ -195,6 +195,13 @@
   const head = el("p", "mp-h", "Rosin plays Minecraft as its own player in your world, and talks about what happens.");
   const nowP = el("p", "mp-now"); nowP.setAttribute("aria-live", "polite");
   const codeP = el("p", "mp-code"); codeP.hidden = true;
+  // while it's waiting to try again: go now instead
+  const retryBtn = el("button", "", "Try now"); retryBtn.type = "button"; retryBtn.hidden = true;
+  retryBtn.addEventListener("click", async () => {
+    retryBtn.disabled = true;
+    try { const j = await call("POST", "/api/mcplay/settings", { on: true }); M.now = j.now; } catch (e) { R.status(e.message, true); }
+    retryBtn.disabled = false; draw();
+  });
   const [onBox, onChk] = H.check("Rosin plays");
   const acts = el("div", "mp-acts");
   const ACT_BTNS = [["Wood", "wood"], ["Tools", "tools"], ["Mine", "mine"], ["Hunt", "hunt"], ["Explore", "explore"], ["Come to me", "come"], ["Stay", "stay"]].map(([label, what]) => {
@@ -233,7 +240,7 @@
   const F = { ed: H.field("Game", edSel), join: H.field("Join", joinSel), host: H.field("Server", hostIn), realm: H.field("Realm", realmIn),
     friend: H.field("Your gamertag", friendIn), name: H.field("Rosin's name in the game", nameIn), auth: H.field("Sign-in", authSel),
     view: H.field("Stream view", viewSel), ver: H.field("Version", verIn), me: H.field("You in the game", meIn) };
-  panel.append(head, nowP, codeP, onBox, acts, autoBox, paceF, setH, F.ed, F.join, F.host, F.realm, F.friend, acctP, F.name, F.auth,
+  panel.append(head, nowP, retryBtn, codeP, onBox, acts, autoBox, paceF, setH, F.ed, F.join, F.host, F.realm, F.friend, acctP, F.name, F.auth,
     F.view, F.ver, F.me, saveBtn, noteP, obsH, obsP, copyBtn, linkBox, closeBtn);
   // Only the fields that matter for what's picked: a Realm or a friend's world signs in with Rosin's own account.
   function shape() {
@@ -305,7 +312,8 @@
     nowP.textContent = stateLine();
     const c = n?.code && n.code.until > Date.now() ? n.code : null;
     codeP.hidden = !c;
-    if (c) codeP.textContent = `Sign Rosin's Microsoft account in: on any device, open microsoft.com/link and enter ${c.code}. Use Rosin's own account, not yours.`;
+    if (c) codeP.textContent = `Sign Rosin's Microsoft account in: on any device, open microsoft.com/link and enter ${c.code}. Use Rosin's own account, not yours. It'll say "Minecraft for Nintendo Switch": that's normal, it's how Rosin signs in.`;
+    retryBtn.hidden = !(n?.on && !n.up && /Trying again in/.test(n.why || ""));
     onChk.checked = !!n?.on;
     autoChk.checked = n ? n.auto !== false : true;
     paceSel.value = n?.chatty || "normal";
