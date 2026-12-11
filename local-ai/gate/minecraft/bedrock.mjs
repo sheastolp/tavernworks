@@ -52,6 +52,7 @@ try { setPriority(10); } catch {}   // the AI model on this laptop comes first
 })();
 
 const bp = require("bedrock-protocol");
+const { XboxClient } = require("prismarine-xbox-services");
 
 // what went wrong, in words for the page (the raw message stays in the log)
 function plainWhy(e) {
@@ -59,6 +60,7 @@ function plainWhy(e) {
   const whose = mode === "friend" ? (CFG.friend ? `${CFG.friend}'s world` : "your world") : mode === "realm" ? "the Realm" : "the server";
   if (/Authentication failed, timed out/i.test(m)) return "The sign-in code ran out before Rosin got the go-ahead. A fresh code shows in a moment: enter that one, with Rosin's account.";
   if (/device token|device code/i.test(m)) return "Microsoft didn't accept the sign-in. A fresh code shows in a moment: enter that one, with Rosin's account.";
+  if (/^NOMATCH/.test(m)) return `Rosin can't find a world for "${CFG.friend}". Open worlds it can see: ${m.slice(8) || "none"}. Put your gamertag or the world's name in the box.`;
   if (/any sessions|session to connect/i.test(m)) return `Rosin's signed in, but it can't see ${whose} open. Open the world (multiplayer on, friends can join) and check Rosin's account is on your friends list.`;
   if (/Nethernet ID/i.test(m)) return `Rosin found ${whose}, but it isn't taking friends right now. Check the world's multiplayer settings.`;
   if (/Signalling/i.test(m)) return "Couldn't reach Minecraft's connection service in time. Rosin tries again shortly.";
@@ -111,8 +113,30 @@ if (mode === "realm") {
   else opts.realms = { pickRealm: (list) => list.find((x) => String(x.name || "").toLowerCase() === r.toLowerCase()) || list.find((x) => r && String(x.name || "").toLowerCase().includes(r.toLowerCase())) || list[0] };
 }
 if (mode === "friend") {
-  const who = String(CFG.friend || "").toLowerCase();
-  opts.world = { pickSession: (list) => list.find((s) => who && JSON.stringify(s).toLowerCase().includes(who)) || list[0] };
+  // Sheamus, Dec 10: it was matching on the player name but the friends list goes by world names. so the box takes
+  // either: his gamertag (matched to the world's owner by xuid, or the host name) or the world's name. never grabs
+  // some other friend's world just because it's first in the list
+  const norm = (t) => String(t || "").toLowerCase().replace(/#\d+$/, "").replace(/[^\p{L}\p{N}]/gu, "");
+  const want = norm(CFG.friend);
+  opts.world = {
+    pickSession: async (list) => {
+      const rows = list.map((s) => ({ s, host: String(s.customProperties?.hostName || ""), world: String(s.customProperties?.worldName || ""),
+        owner: String(s.ownerXuid || s.customProperties?.ownerId || "") }));
+      say("open worlds:", rows.map((r) => `"${r.world}" hosted by ${r.host || "?"} (${r.owner})`).join("; ") || "none");
+      send({ t: "worlds", list: rows.slice(0, 8).map((r) => ({ world: r.world.slice(0, 60), host: r.host.slice(0, 40) })) });
+      let xuid = "";
+      try { xuid = (await new XboxClient(opts.authflow, {}).getProfile({ gamertag: String(CFG.friend).replace(/#\d+$/, "") })).xuid; } catch {}
+      const hit = rows.find((r) => xuid && r.owner === xuid) || rows.find((r) => norm(r.host) === want) || rows.find((r) => norm(r.world) === want)
+        || rows.find((r) => want && (norm(r.host).includes(want) || norm(r.world).includes(want)));
+      if (!hit) {
+        const seen = rows.map((r) => `${r.world || "a world"}${r.host ? " (" + r.host + ")" : ""}`).slice(0, 5).join(", ");
+        throw new Error(`NOMATCH ${seen}`);
+      }
+      say(`joining "${hit.world}" hosted by ${hit.host}`);
+      send({ t: "picked", world: hit.world.slice(0, 60), host: hit.host.slice(0, 40) });
+      return hit.s;
+    },
+  };
 }
 const client = bp.createClient(opts);
 

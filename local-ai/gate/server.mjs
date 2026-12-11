@@ -5743,7 +5743,7 @@ function mcWhere(c = mcPlay.cfg) {
 function mcPlayShared() {
   const s = mcPlay.state;
   return {
-    on: !!mcPlay.cfg.on, up: mcPlay.up, installed: mcInstalled(), why: mcPlay.why, code: mcPlay.code, view: mcPlay.view,
+    on: !!mcPlay.cfg.on, up: mcPlay.up, installed: mcInstalled(), why: mcPlay.why, code: mcPlay.code, view: mcPlay.view, worlds: mcPlay.worlds || [],
     server: mcWhere(), edition: mcBedrock() ? "bedrock" : "java", join: mcBedrock() ? mcPlay.cfg.join || "server" : "server",
     name: mcPlay.cfg.name, auto: !!mcPlay.cfg.auto, chatty: mcPlay.cfg.chatty, version: mcPlay.version,
     doing: s?.doing || null, health: s?.health ?? null, food: s?.food ?? null,
@@ -5762,7 +5762,7 @@ function mcStart() {
   if (mcPlay.child || !mcPlay.cfg.on) return;
   const c = mcPlay.cfg, how = mcBedrock() ? c.join || "server" : "server";
   if (how === "server" && !c.host) { mcPlay.why = "No server yet: add the server's address in ⋯ → Stream → Minecraft."; bump(); return; }
-  if (how === "friend" && !c.friend) { mcPlay.why = "Add your gamertag, so Rosin knows whose world to join."; bump(); return; }
+  if (how === "friend" && !c.friend) { mcPlay.why = "Add your gamertag or the world's name, so Rosin knows whose world to join."; bump(); return; }
   if (!mcInstalled()) { mcPlay.why = "The Minecraft player isn't installed on the laptop yet (see the gate's README, \"Rosin plays Minecraft\")."; bump(); return; }
   try { mkdirSync(MC_PROFILES, { recursive: true, mode: 0o700 }); } catch {}
   const env = { PATH: process.env.PATH || "/usr/bin:/bin", HOME: MC_PROFILES, NODE_ENV: "production",
@@ -5776,6 +5776,8 @@ function mcStart() {
     else if (m.t === "state") { mcPlay.state = m.s; mcPlay.stateAt = Date.now(); if (mcPlay.state?.doing?.what !== mcPlay.lastDoing) { mcPlay.lastDoing = mcPlay.state?.doing?.what; bump(); } }
     else if (m.t === "event" && m.e) mcEvent(m.e);
     // the code's been used: drop it from the page right away, not when Rosin's finally in the world
+    else if (m.t === "worlds") { mcPlay.worlds = Array.isArray(m.list) ? m.list.slice(0, 8).map((w) => ({ world: String(w.world || "").slice(0, 60), host: String(w.host || "").slice(0, 40) })) : []; bump(); }
+    else if (m.t === "picked") { mcPlay.why = `Joining "${String(m.world || "").slice(0, 60)}"${m.host ? " (" + String(m.host).slice(0, 40) + ")" : ""}…`; bump(); }
     else if (m.t === "signedin") { mcPlay.code = null; mcPlay.signedIn = true; mcPlay.why = "Signed in. Joining " + mcWhere() + "…"; bump(); }
     else if (m.t === "code") { mcPlay.code = { code: String(m.code || "").slice(0, 20), url: /^https:\/\/(www\.)?microsoft\.com\/link$/i.test(String(m.url || "")) ? m.url : "https://www.microsoft.com/link", until: Date.now() + (Number(m.expires) || 900) * 1000 }; mcPlay.why = "Waiting for the Microsoft sign-in."; bump(); }
     else if (m.t === "view") { mcPlay.view = !!m.on; bump(); }
@@ -5817,7 +5819,7 @@ function mcSettings(b) {
   }
   if ("join" in b) c.join = ["realm", "friend"].includes(b.join) ? b.join : "server";
   if ("realm" in b) { const r = String(b.realm || "").trim().replace(/\s+/g, " ").slice(0, 80); if (/[<>"\\]/.test(r)) throw fail(400, "Use the Realm's name, or its invite link or code."); c.realm = r; }
-  if ("friend" in b) { const f = String(b.friend || "").trim(); if (f && !/^[A-Za-z0-9 _#-]{2,32}$/.test(f)) throw fail(400, "A gamertag is up to 32 letters, numbers and spaces."); c.friend = f; }
+  if ("friend" in b) { const f = String(b.friend || "").trim(); if (f && !/^[\p{L}\p{N} _#'.!&()+,-]{2,40}$/u.test(f)) throw fail(400, "Use your gamertag or the world's name (up to 40 letters, numbers and spaces)."); c.friend = f; }
   if ("host" in b) { const h = String(b.host || "").trim().replace(/^[a-z]+:\/\//i, "").replace(/\/.*$/, ""); const m = /^(.*?)(?::(\d+))?$/.exec(h); if (m[1] && !mcHostOk(m[1])) throw fail(400, "That server address doesn't look right. Use its name or IP, like mc.example.com or 100.64.0.5."); c.host = m[1]; if (m[2]) c.port = Number(m[2]); }
   if ("port" in b && b.port !== "" && b.port != null) { const p = Math.floor(Number(b.port)); if (!(p >= 1 && p <= 65535)) throw fail(400, `The port is a number from 1 to 65535 (Minecraft ${c.edition === "java" ? "Java's is usually 25565" : "Bedrock's is usually 19132"}).`); c.port = p; }
   if ("name" in b) { const n = String(b.name || "").trim(); if (!/^\w{3,16}$/.test(n)) throw fail(400, "A Minecraft name is 3 to 16 letters, numbers or _."); c.name = n; }

@@ -58,7 +58,7 @@ const doing = async (what, extra = {}) => (await post("/api/mcplay/do", { what, 
     ok(r.j.settings.edition === "bedrock" && r.j.settings.join === "server" && r.j.settings.port === 19132 && r.j.settings.on === false, "Bedrock by default, on Bedrock's port, off at first", r.j.settings);
 
     ok((await post("/api/mcplay/settings", { realm: "Bad <realm>" })).status === 400, "a bad Realm name is refused");
-    ok((await post("/api/mcplay/settings", { friend: "x".repeat(40) })).status === 400, "a bad gamertag is refused");
+    ok((await post("/api/mcplay/settings", { friend: "x".repeat(41) })).status === 400, "a bad gamertag is refused");
     r = await post("/api/mcplay/settings", { join: "friend", on: true });
     ok(r.j.now && r.j.now.up === false && /gamertag/i.test(r.j.now.why), "a friend's world with no gamertag: it says to add one", r.j.now);
     r = await post("/api/mcplay/settings", { join: "realm", realm: "Tavern Realm", on: false });

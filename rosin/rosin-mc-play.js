@@ -222,7 +222,7 @@
   const edSel = el("select"); for (const [v, t] of [["bedrock", "Bedrock"], ["java", "Java"]]) edSel.append(new Option(t, v));
   const joinSel = el("select"); for (const [v, t] of [["server", "A Bedrock server"], ["realm", "Your Realm"], ["friend", "Your world, as your friend"]]) joinSel.append(new Option(t, v));
   const realmIn = Object.assign(el("input"), { type: "text", placeholder: "The Realm's name, or its invite link", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 80 });
-  const friendIn = Object.assign(el("input"), { type: "text", placeholder: "Your gamertag", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 32 });
+  const friendIn = Object.assign(el("input"), { type: "text", placeholder: "Your gamertag, or the world's name", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 40 });
   const acctP = el("p", "mp-dim", "Rosin needs its own Microsoft account for this, one that has Minecraft. The first time, a code shows here to enter at microsoft.com/link.");
   const hostIn = Object.assign(el("input"), { type: "text", placeholder: "Server address, like 100.64.0.5 or mc.example.com", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next" });
   const nameIn = Object.assign(el("input"), { type: "text", placeholder: "Rosin", autocomplete: "off", spellcheck: false, autocapitalize: "off", enterKeyHint: "next", maxLength: 16 });
@@ -238,7 +238,7 @@
   const linkBox = Object.assign(el("textarea"), { readOnly: true, rows: 2, spellcheck: false }); linkBox.hidden = true; linkBox.setAttribute("aria-label", "Minecraft link for OBS");
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
   const F = { ed: H.field("Game", edSel), join: H.field("Join", joinSel), host: H.field("Server", hostIn), realm: H.field("Realm", realmIn),
-    friend: H.field("Your gamertag", friendIn), name: H.field("Rosin's name in the game", nameIn), auth: H.field("Sign-in", authSel),
+    friend: H.field("Your world", friendIn), name: H.field("Rosin's name in the game", nameIn), auth: H.field("Sign-in", authSel),
     view: H.field("Stream view", viewSel), ver: H.field("Version", verIn), me: H.field("You in the game", meIn) };
   panel.append(head, nowP, retryBtn, codeP, onBox, acts, autoBox, paceF, setH, F.ed, F.join, F.host, F.realm, F.friend, acctP, F.name, F.auth,
     F.view, F.ver, F.me, saveBtn, noteP, obsH, obsP, copyBtn, linkBox, closeBtn);
@@ -302,7 +302,11 @@
     if (!n) return "Checking with the laptop…";
     if (!n.installed && n.on) return "The Minecraft player isn't installed on the laptop yet. The steps are on the Local AI page, under Rosin plays Minecraft.";
     if (!n.on) return "Rosin isn't playing. Tick Rosin plays to have it join your world.";
-    if (!n.up) return n.why || "Joining…";
+    if (!n.up) {
+      // the open worlds Rosin can see, so it's clear what to type in the box
+      const w = (n.worlds || []).map((x) => x.world + (x.host ? ` (${x.host})` : "")).join(", ");
+      return (n.why || "Joining…") + (w && !/Open worlds it can see/.test(n.why || "") ? ` Worlds Rosin can see: ${w}.` : "");
+    }
     const s = fresh();
     return `In ${n.server} as ${n.name}: ${n.doing?.label || "looking around"}.` + (s ? ` Health ${s.health}/20, food ${s.food}/20.` : "");
   }
