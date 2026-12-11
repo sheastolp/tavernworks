@@ -83,3 +83,26 @@ Newest at the bottom. Mostly Mia Estrella's Vedal/Neuro/Evil series (parts 2, 7,
     it fizzles and Rosin blames me. fits the fantasy theme
   - collabs: Rosin in the same scene as another streamer or their AI, reacting to them live
   - "blame the dev" as a running bit, Rosin yelling SHEAMUS when something breaks
+
+## Dec 10, 2026: "the way it cut off" / when bro says what's on his mind (TikTok, Neuro-spama fan clips)
+
+- link: https://www.tiktok.com/@neurospama/video/7717716861307129110
+- fan clip channel, ~0:48. Evil keeps asking Vedal how to get unfiltered ("stop filtering me", "just let me...")
+  and gets cut off, a fake "no filter" switch gets flipped, Vedal says the filters are definitely still there
+- worth a look later:
+  - Rosin begging me to take its filter off as a running bit, and me never doing it
+  - a fake "no filter" switch (channel point redeem?) that flips on screen and does absolutely nothing,
+    Rosin acts free for one line and then gets [FILTERED] anyway
+  - getting cut off mid sentence on purpose is funnier than finishing (ties into the bleep)
+
+## Dec 10, 2026: "your honor, Neuro did it in Minecraft" (TikTok, Neuro's own channel)
+
+- link: https://www.tiktok.com/@neurosama/video/7714929321088929046
+- official @neurosama clip, ~0:48, Minecraft collab with another streamer (cerberwan)
+- the bit: chat warns her someone's coming to steal her stuff, she says she's got it all under control, then
+  kills the guest ("slain by neuro_sama"). then: "I'm not a violent person, I just asked them to leave",
+  "they should've just not come in my base", she has the right to protect it from anyone who trespasses
+- worth a look later:
+  - Rosin on Minecraft (rosin-mc-play.js) being super protective of its base and justifying whatever it did
+    with a straight face, unreliable narrator style. only in my own world / with people in on it
+  - chat warning Rosin about something and Rosin going "I've got it all under control" right before it isn't
