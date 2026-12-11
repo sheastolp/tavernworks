@@ -52,6 +52,10 @@
   const byOf = (ctx = {}) => ctx.idle ? "rosin" : (H.name() && !/sheamus/i.test(H.name())) ? "rosin" : "sheamus";
   async function act(power, what, ctx) {
     const j = await call("do", { power, ...what, by: what.by || byOf(ctx) });
+    // a timeout/ban/delete that went through, for the mod log roundup (rosin-bits.js)
+    if (power === "mod" && j && j.ok !== false && what.do !== "unban") {
+      try { window.dispatchEvent(new CustomEvent("rosin-mod-did", { detail: { do: what.do, login: loginOf(what.user), secs: what.seconds || 0, by: what.by || byOf(ctx) } })); } catch {}
+    }
     return j;
   }
 

@@ -208,6 +208,8 @@
   function flag(f) {
     if (flags.some((x) => x.login === f.login && x.kind === f.kind && x.text === f.text)) return;
     flags.push({ ...f, text: clean(f.text, 300), at: Date.now() });
+    // for the mod log roundup (rosin-bits.js): who and why, never what they wrote
+    if (f.kind === "mod") { try { window.dispatchEvent(new CustomEvent("rosin-mod-flag", { detail: { login: f.login, user: f.user, why: f.why, action: f.action, secs: f.secs || 0 } })); } catch {} }
     if (flags.length > 20) flags.shift();
     ping(); drawCard();
     // Main host with moderation On its own: Rosin does it itself (on that line's own author only), and the card says so.

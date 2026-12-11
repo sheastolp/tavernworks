@@ -2,6 +2,7 @@
 // [filtered] in a reply = a bleep + [FILTERED] card + subtitle, and stays [FILTERED] in the chat. the stream window
 // gets the card too. when the laptop errors or drops: technical difficulties sign, then SHEAMUS!! (once per 2 min),
 // and the next turn's note tells rosin it glitched. the bits are in the prompt. each one can be switched off.
+// the mod log roundup counts timeouts/deletes and chat habits, names only regulars on the list, never keeps what anyone wrote.
 // phone + PC sizes. run with the repo root on 127.0.0.1:8099: node test_bits_page.js
 require("./phones_standalone.js");
 const https = require("https"), fs = require("fs"), path = require("path"), os = require("os"), { execFileSync } = require("child_process");
@@ -125,6 +126,30 @@ const setBit = (p, k, v) => p.evaluate(([k, v]) => window.RosinBrain._hooks.stor
     ok(await until(async () => (await get(P, "__cards")).includes("glitch"), 3000), "a dropped connection gets the sign" + tag);
     await wait(2500);
     ok(!(await get(P, "__subs")).some((t) => /SHEAMUS!!/.test(t)), "but no second SHEAMUS!! inside 2 minutes" + tag);
+
+    // mod log roundup: counts only, never what was written; only regulars on the list get named
+    await P.evaluate(() => {
+      const fire = (k, d) => dispatchEvent(new CustomEvent(k, { detail: d }));
+      window.RosinBrain._hooks.store.set("bits.inOnIt", "regular_rick, @Mod_Fan");
+      for (let i = 0; i < 3; i++) { fire("rosin-mod-flag", { login: "spammy99", user: "Spammy99", why: "posted a link", action: "timeout", secs: 1 }); fire("rosin-mod-did", { do: "delete", login: "spammy99", secs: 0, by: "rosin" }); }
+      fire("rosin-mod-flag", { login: "regular_rick", user: "Regular_Rick", why: "6 messages in 15 seconds", action: "timeout", secs: 60 });
+      fire("rosin-mod-did", { do: "timeout", login: "regular_rick", secs: 60, by: "rosin" });
+      fire("rosin-mod-did", { do: "timeout", login: "regular_rick", secs: 60, by: "rosin" });
+      for (let i = 0; i < 7; i++) fire("rosin-twitch", { kind: "chat", login: "regular_rick", user: "Regular_Rick", text: "o7", bot: false, flagged: false, quiet: false, tags: {}, badges: [] });
+      fire("rosin-twitch", { kind: "chat", login: "someone", user: "Someone", text: "super secret rude sentence here", bot: false, flagged: true, quiet: false, tags: {}, badges: [] });
+    });
+    const rep = await P.evaluate(() => window.RosinBits.report());
+    ok(rep.deletes === 3 && rep.timeouts === 2 && rep.n === 5, "the roundup counts timeouts and deletes" + tag, JSON.stringify(rep));
+    ok(/a certain chatter, 3 times/.test(rep.repeat), "someone not on the list isn't named" + tag, rep.repeat);
+    ok(/"o7" said 7 times \(biggest offender: regular_rick/.test(rep.habit), "the chat habit, with a regular on the list named" + tag, rep.habit);
+    ok(/links 3/.test(rep.reasons) && /spam 2/.test(rep.reasons), "reasons, sorted by kind" + tag, rep.reasons);
+    const stored = await P.evaluate(() => JSON.stringify(localStorage));
+    ok(!/super secret rude/.test(stored) && !/spammy99[^"]*text/.test(stored), "what anyone wrote is never stored" + tag);
+    mode = "ok"; bodies.length = 0;
+    await P.evaluate(() => window.RosinBrain.ask("Rosin, give me the mod report"));
+    const note2 = JSON.stringify(bodies[0]?.messages?.slice(-1) || "");
+    ok(/3 deleted messages/.test(note2) && /a certain chatter/.test(note2) && /\[filtered\]/.test(note2) && !/spammy/i.test(note2), "asking for the mod report gives Rosin the stats and the rules" + tag, note2.slice(-500));
+    ok(/scientific study/.test(await P.evaluate(() => window.RosinBrain._hooks.start().messages[0].content)), "the deadpan study bit is in the prompt" + tag);
 
     // switches
     await P.evaluate(() => { window.RosinBrain._hooks.store.set("bits.cards", false); });
