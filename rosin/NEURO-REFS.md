@@ -1,27 +1,33 @@
 # neuro refs for rosin
 
 Neuro-sama stuff I'm using as reference for Rosin. Just notes, nothing here is built yet.
-Newest at the bottom.
+Newest at the bottom. All from Mia Estrella's Vedal/Neuro/Evil series so far (parts 2, 7, 3).
 
-## Dec 10, 2026: how Vedal built Neuro + Evil (TikTok)
+## Dec 10, 2026: same series, part 2 (TikTok)
 
 - link: https://www.tiktok.com/@miaestrella763/video/7715829379414232334
-- by Mia Estrella, ~1:10, "Post 1" so there's probably a series
-- recap of Neuro going from broken code to record breaking AI vtuber, Evil Neuro as the twin, then both going 3D/VR
+- Mia Estrella, ~1:10. caption says "Post 1" but the video itself is labeled part 2
+- title card: "AI streamer rage baits Grok and ruins sponsors"
+- clips: a "new enemy approaches" rival intro, Neuro sizing up another AI character on stream, Neuro's own
+  post roasting Grok (basically "stop listening to that AI, listen to the superior one"), Evil with demon horns
+  and a filter, then a sponsored game segment (looked like Assassin's Creed) going sideways
 - worth a look later:
-  - an evil twin Rosin (alt persona, or the two of them arguing)
-  - Rosin having its own "how I was made" story, tied into the Orrery
-  - 3D/VR Rosin someday (has to keep 9:16 for the stream spot)
+  - Rosin having a playful rivalry with other AIs (Grok, ChatGPT, my other bots) and smack talking them
+  - rival intro bit for when a new bot or AI shows up in chat, "new challenger" style
+  - if I ever get a sponsor, Rosin should read the ad but be allowed to be a little cheeky about it
 
 ## Dec 10, 2026: same series, part 7 (TikTok)
 
 - link: https://www.tiktok.com/@miaestrella763/video/7716574268556922125
-- Mia Estrella again, ~1:14, part 7 of the Vedal/Neuro/Evil series (so parts 2-6 exist too)
+- Mia Estrella, ~1:14, part 7
 - title card: "living in Neuro's shadow and Evil's weird glitches"
-- about Evil being the younger twin stuck in Neuro's shadow, and her glitches becoming part of who she is
+- clips: Evil with Vedal's turtle on her head, Evil on stream with a "technical difficulties" sign in the
+  background, Evil in a frog hood, fan animations, and a chat poll (Amazing / Good / Bad) rating her singing
 - worth a look later:
+  - Rosin owning its own glitches (bad TTS, wrong answers, lag) as a running bit, maybe a
+    "technical difficulties" sign it can hold up
+  - Rosin singing or doing a bit, then running a twitch poll for chat to rate it (it already runs polls)
   - if Rosin ever gets a twin, give it its own grudges and quirks, not just "Rosin but mean"
-  - Rosin owning its own glitches (bad TTS, wrong answers, lag) as a running bit instead of hiding them
 
 ## Dec 10, 2026: same series, part 3 (TikTok)
 
