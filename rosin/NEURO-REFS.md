@@ -1,7 +1,7 @@
 # neuro refs for rosin
 
 Neuro-sama stuff I'm using as reference for Rosin. Just notes, nothing here is built yet.
-Newest at the bottom. Mostly Mia Estrella's Vedal/Neuro/Evil series (parts 2, 7, 3), plus clips from Neuro's own channel.
+Newest at the bottom. Mostly Mia Estrella's Vedal/Neuro/Evil series (parts 2, 7, 3), a similar series from kimakylie35, plus clips from Neuro's own channel.
 
 ## Dec 10, 2026: same series, part 2 (TikTok)
 
@@ -52,3 +52,29 @@ Newest at the bottom. Mostly Mia Estrella's Vedal/Neuro/Evil series (parts 2, 7,
   - Rosin flipping my "wouldn't it be cool if you were real" type stuff back on me with terms and conditions
   - Rosin nagging me about real chores (smoke breaks, dishes, laundry) as a running bit, not a lecture
   - fast setup/punchline shape: I say a thing, Rosin turns it around in one line. good clip material
+
+## Dec 10, 2026: "AI streamer starts beef and leaks credit card" (TikTok, kimakylie35)
+
+- link: https://www.tiktok.com/@kimakyliefrania35/video/7714267273929821453
+- kimakylie35, ~1:16, "Part 1" of another series on the same story (overlaps Mia Estrella's parts 2 + 3)
+- clips: Evil reading out a long roast post on stream, Neuro getting bleeped with a big [FILTERED] card,
+  Neuro deadpan "being mean", Neuro with Vedal's turtle on her head doing a fake driving bit, "oh gee, golly gosh!"
+  fake innocence, fan art of Neuro with the turtle
+- worth a look later:
+  - when Rosin's filter catches something, show a [FILTERED] card on stream instead of silently dropping it.
+    the bleep itself is the joke
+  - fake innocent "oh gee, golly gosh" voice right after saying something savage
+  - edgy is fine but punch at me, the bots, or the situation, not at groups of people (Rosin's rules already say this)
+
+## Dec 10, 2026: "AI goes past her programming" (TikTok, Neuro's own channel)
+
+- link: https://www.tiktok.com/@neurosama/video/7714441805894356246
+- official @neurosama clip, ~0:23. Neuro in a VR collab with another vtuber (white haired cat girl in a sailor uniform)
+- the bit: Neuro claims she can do things beyond her programming, "I can turn you..." into something with
+  "psychic powers", dramatic "rising..." build up, then "or does she?..." and it ends with Neuro yelling VEDAL!!
+  over a giant turtle
+- worth a look later:
+  - Rosin claiming fake orrery magic (reading your fate, "the stars say...") with a big dramatic build up, then
+    it fizzles and Rosin blames me. fits the fantasy theme
+  - collabs: Rosin in the same scene as another streamer or their AI, reacting to them live
+  - "blame the dev" as a running bit, Rosin yelling SHEAMUS when something breaks
