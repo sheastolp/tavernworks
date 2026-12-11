@@ -92,7 +92,8 @@ if (mode === "friend") opts.nethernet = { signallingConnectTimeout: 30 * SEC, we
 // log the connection steps (signalling, ICE, WebRTC state) to the gate's journal. switched off once Rosin's in
 const dbg = require("debug");
 let joinLog = false, lastConnErr = "";
-const host = { nid: "", pmsg: "" };   // the world Rosin is joining: its NetherNet number and its messaging GUID
+const host = { nid: "", pmsg: "" };
+const spoof = { proto: 0, version: "" };   // set when the world is newer than bedrock-protocol knows (see pickSession)   // the world Rosin is joining: its NetherNet number and its messaging GUID
 if (mode === "friend") {
   try { require("@roamhq/wrtc"); say("webrtc: wrtc"); } catch { say("webrtc: werift (wrtc not installed)"); }
   // Dec 11: String() throws on objects with no prototype ("Cannot convert object to primitive value"), and the
@@ -193,7 +194,13 @@ if (mode === "friend") {
         const { Versions } = require("bedrock-protocol/src/options");
         const proto = Number(cp.protocol);
         const v = Object.keys(Versions).find((k) => proto && Versions[k] === proto) || (Versions[String(cp.version || "")] ? String(cp.version) : "");
-        say("[join] world runs", String(cp.version || "?"), "protocol", String(cp.protocol || "?"), v ? `-> joining as ${v}` : "-> no match, using the newest");
+        // Dec 11: his world went to 1.26.70 before bedrock-protocol had it. a world newer than the newest it knows: join
+        // with the newest it knows but tell the world it's the world's version. works as long as the update didn't
+        // change the packets Rosin uses. take this out once bedrock-protocol supports the version (issue #848)
+        const newest = Object.keys(Versions).sort((a, b) => Versions[b] - Versions[a])[0];
+        if (!v && proto > Versions[newest]) { spoof.proto = proto; spoof.version = String(cp.version || ""); opts.version = newest; }
+        say("[join] world runs", String(cp.version || "?"), "protocol", String(cp.protocol || "?"),
+          v ? `-> joining as ${v}` : spoof.proto ? `-> newer than Rosin knows: joining as ${newest}, saying it's ${spoof.version || proto}` : "-> no match, using the newest");
         if (v) opts.version = v;
       }
       say(`joining "${hit.world}" hosted by ${hit.host}`);
@@ -203,6 +210,30 @@ if (mode === "friend") {
   };
 }
 const client = bp.createClient(opts);
+if (mode === "friend") {
+  // the world checks the version number Rosin sends before anything else: say the world's own (see spoof above)
+  const withVersion = (fn) => function (name, params, ...rest) {
+    if (spoof.proto && params && name === "request_network_settings") params = { ...params, client_protocol: spoof.proto };
+    if (spoof.proto && params && name === "login") params = { ...params, protocol_version: spoof.proto };
+    return fn.call(this, name, params, ...rest);
+  };
+  client.queue = withVersion(client.queue);
+  client.write = withVersion(client.write);
+  // and the version written into the login itself
+  let makeChain;
+  Object.defineProperty(client, "createClientUserChain", {
+    configurable: true,
+    get: () => makeChain,
+    set: (fn) => {
+      makeChain = (...a) => {
+        if (!spoof.version) return fn(...a);
+        const was = client.options.version;
+        client.options.version = spoof.version;
+        try { return fn(...a); } finally { client.options.version = was; }
+      };
+    },
+  });
+}
 
 let md = null, reg = null, Chunk = null, up = false, closing = false;
 const L = { job: null, saved: null, defending: null, lastAttack: null, lastHurtEv: 0, wasDay: null, rain: false, idleSince: Date.now(),
