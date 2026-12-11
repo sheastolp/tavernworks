@@ -83,11 +83,15 @@ const opts = {
   viewDistance: 4, connectTimeout: (mode === "friend" ? 60 : 7) * SEC, conLog: null,
 };
 // webrtc: "auto" uses @roamhq/wrtc (libwebrtc, better at getting through NAT/TURN) when it's installed, else werift
-if (mode === "friend") opts.nethernet = { signallingConnectTimeout: 30 * SEC, webrtcBackend: "auto" };
+// Dec 11 log: every message Rosin sent his world came back "Player not found." from the signalling service, then
+// connecterror:14 (no answer). bedrock-protocol talks to the old signalling service for friends' worlds and only moves
+// to the new JSON-RPC one if the old one won't connect at all. his world (Minecraft 1.26, NetherNetId) is only on the
+// new one, so go straight there, same as it already does for Realms
+if (mode === "friend") opts.nethernet = { signallingConnectTimeout: 30 * SEC, webrtcBackend: "auto", _signallingProtocol: "jsonrpc" };
 // Sheamus, Dec 10: it finds the world, then "left" ~20 s later with no error. so while joining a friend's world,
 // log the connection steps (signalling, ICE, WebRTC state) to the gate's journal. switched off once Rosin's in
 const dbg = require("debug");
-let joinLog = false;
+let joinLog = false, lastConnErr = "";
 if (mode === "friend") {
   try { require("@roamhq/wrtc"); say("webrtc: wrtc"); } catch { say("webrtc: werift (wrtc not installed)"); }
   // Dec 11: String() throws on objects with no prototype ("Cannot convert object to primitive value"), and the
@@ -98,7 +102,7 @@ if (mode === "friend") {
   dbg.log = (...a) => { try { say("[join]", ...a.map((x) => asText(x).replace(/\u001b\[[0-9;]*m/g, "").slice(0, 300))); } catch {} };
   dbg.enable("nethernet*,bedrock-protocol:nethernet*,minecraft-protocol");   // minecraft-protocol: the signalling messages
   joinLog = true;
-  opts.conLog = (...a) => { try { say("[join]", ...a); } catch {} };
+  opts.conLog = (...a) => { try { if (/connecterror:\d+/.test(String(a[0]))) lastConnErr = String(a[0]); say("[join]", ...a); } catch {} };
 }
 if (/^1\.\d+\.\d+$/.test(String(CFG.version || ""))) opts.version = String(CFG.version);   // otherwise it asks the server which it runs
 if (auth === "microsoft") {
@@ -441,7 +445,14 @@ client.on("spawn", () => {
 });
 client.on("kick", (p) => { const why = String(p.message || "kicked").replace(/§./g, "").slice(0, 200); say("kicked:", why); send({ t: "kicked", why }); });
 client.on("error", (e) => { say("error:", e.message); send({ t: "error", why: plainWhy(e) }); });
-client.on("close", (why) => { if (closing) return; closing = true; say("left", why ? String(why?.reason || why).slice(0, 200) : ""); send({ t: "end", why: "" }); setTimeout(() => process.exit(0), 200); });
+client.on("close", (why) => {
+  if (closing) return; closing = true;
+  const r = (why ? String(why?.reason || why) : lastConnErr).slice(0, 200);
+  say("left", r);
+  // connecterror:14: it sent its offer and the world never answered
+  send({ t: "end", why: !up && /connecterror:14/.test(r) ? "Rosin found the world but it never answered the join. Keep it open; Rosin tries again shortly." : "" });
+  setTimeout(() => process.exit(0), 200);
+});
 
 function hurt() {
   const by = near(isHostile, 6)[0] || near((x) => x.player, 5)[0];
