@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script>try { if (localStorage.getItem('numbersonstream.theme') !== 'tavernworks') document.documentElement.dataset.theme = 'indigo'; } catch { document.documentElement.dataset.theme = 'indigo'; }</script>
+  <script>try { const t = localStorage.getItem('numbersonstream.theme'); document.documentElement.dataset.theme = t === 'sugarplum' ? 'sugarplum' : ['tavernworks', 'grove', 'dragonfire', 'frost'].includes(t) ? 'tavernworks' : 'indigo'; } catch { document.documentElement.dataset.theme = 'indigo'; }</script>
   <style>
-    /* Tavernworks colours by default; View > Theme switches to the original indigo look. */
+    /* Tavernworks colours by default (also shown for the bonus themes); View > Theme picks Parchment (indigo) or Sugarplum. */
     :root {
       --bg: #15100c; --panel: #241a13; --line: #3a2a1d; --text: #f1e6d6; --muted: #b9a68f;
       --accent: #e0a84a; --accent2: #f5c873; --good: #7fb069; --bad: #d9663a; --on-accent: #15100c;
@@ -19,6 +19,13 @@
       --glow: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(224,168,74,.14), transparent 70%), radial-gradient(ellipse 60% 40% at 50% 110%, rgba(201,87,43,.10), transparent 70%);
       --font: Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
       --display: Cinzel, Georgia, serif;
+    }
+    :root[data-theme=sugarplum] {
+      --bg: #2a1430; --panel: #3a1c42; --line: #6e3c76; --text: #fdeef6; --muted: #d9b6d6;
+      --accent: #f49ac1; --accent2: #d7b4ff; --good: #8fd9b6; --bad: #ff7a9a; --on-accent: #2a1430;
+      --chrome: #3a1c42; --chrome2: #4e2658; --chrome-line: #6e3c76; --chrome-edge: #1f0d24; --chrome-text: #f6dcef;
+      --well: #1f0d24; --cell-focus: #4e2658; --cell-x: #44204c; --cell-x-focus: #5a2d64; --grid-line: #6e3c76; --box-line: #d9b6d6;
+      --glow: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(244,154,193,.22), transparent 70%), radial-gradient(ellipse 60% 40% at 50% 110%, rgba(167,120,255,.18), transparent 70%);
     }
     :root[data-theme=indigo] {
       --bg: #0f1020; --panel: #171a33; --line: #2e3463; --text: #eef0ff; --muted: #9aa0c8;
@@ -209,8 +216,8 @@
     <button type="button" data-go="play-card" data-focus="#chat-text"><span class="ic">💬</span>Play as streamer…<kbd></kbd></button>
   </div></div>
   <div class="menu"><button type="button"><u>V</u>iew</button><div class="drop">
-    <button type="button" data-theme-set="indigo"><span class="ic"></span>Theme: Indigo<kbd>default</kbd></button>
-    <button type="button" data-theme-set="tavernworks"><span class="ic"></span>Theme: Tavernworks<kbd></kbd></button>
+    <button type="button" data-theme-set="indigo"><span class="ic"></span>Theme: Parchment<kbd>default</kbd></button>
+    <button type="button" data-theme-set="sugarplum"><span class="ic"></span>Theme: Sugarplum<kbd></kbd></button>
     <hr>
     <button type="button" id="menu-roll"><span class="ic">—</span>Roll up window<kbd></kbd></button>
   </div></div>
@@ -741,13 +748,14 @@
     };
     // The theme is shared with the game source: changing it here (or in the game's View menu) changes both.
     function setTheme(t, save = true) {
-      t = t === 'tavernworks' ? 'tavernworks' : 'indigo';
-      if (t === 'indigo') document.documentElement.dataset.theme = 'indigo'; else delete document.documentElement.dataset.theme;
+      const look = t === 'sugarplum' ? 'sugarplum' : ['tavernworks', 'grove', 'dragonfire', 'frost'].includes(t) ? 'tavernworks' : 'indigo';
+      if (look !== 'sugarplum' && look !== 'tavernworks') t = 'indigo';
+      if (look === 'tavernworks') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = look;
       if (save) try { localStorage.setItem('numbersonstream.theme', t); } catch {}
       if (save && bc) bc.postMessage({ theme: t });
       menubar.querySelectorAll('[data-theme-set]').forEach((b) => { b.querySelector('.ic').textContent = b.dataset.themeSet === t ? '✓' : ''; });
     }
-    setTheme(document.documentElement.dataset.theme === 'indigo' ? 'indigo' : 'tavernworks', false);
+    setTheme((() => { try { return localStorage.getItem('numbersonstream.theme'); } catch { return null; } })() || 'indigo', false);
     window.addEventListener('storage', (e) => { if (e.key === 'numbersonstream.theme') setTheme(e.newValue, false); });
     $('#menu-roll').addEventListener('click', () => win.classList.toggle('rolled'));
     menubar.querySelectorAll('.drop button').forEach((b) => b.addEventListener('click', () => {

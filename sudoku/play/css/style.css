@@ -470,6 +470,66 @@ body.tw.transparent { background: transparent; }
 .tw button { color: var(--bg); }
 .tw button.ghost { color: var(--text); }
 
+/* ---------- Sugarplum (free theme, View > Theme): soft pink and lilac, a cute fairy-tale look ---------- */
+body.th-sugarplum {
+  --room: #2a1430;
+  --oak: #4a2352;
+  --oak-dark: #2f1636;
+  --oak-edge: #8c4f93;
+  --bg: #2a1430;
+  --bg2: #3a1c42;
+  --panel: rgba(58, 28, 66, 0.94);
+  --line: #6e3c76;
+  --line-strong: #f49ac1;
+  --text: #fdeef6;
+  --muted: #d9b6d6;
+  --accent: #f49ac1; /* rose pink */
+  --accent2: #d7b4ff; /* lilac */
+  --good: #8fd9b6;
+  --bad: #ff7a9a;
+  --b-empty: #fff6fa;
+  --b-given-bg: #f6dcef;
+  --b-given: #3d1447;
+  --b-claimed-bg: #fffafd;
+  --b-line: #e6c0da;
+  --b-line-strong: #7b3a86;
+  --b-coord: #b07fb0;
+  --b-note: #8a3f92;
+  --b-hint: #9a6aa0;
+  --b-mark: #d63f8c;
+  --chrome: #3a1c42; --chrome2: #4e2658; --chrome-line: #6e3c76; --chrome-edge: #1f0d24; --chrome-text: #f6dcef; --well: #1f0d24;
+  --grain: linear-gradient(160deg, rgba(255, 255, 255, 0.07), transparent 55%), repeating-linear-gradient(135deg, rgba(255, 182, 220, 0.035) 0 2px, transparent 2px 14px);
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(244, 154, 193, 0.22), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 50% 110%, rgba(167, 120, 255, 0.18), transparent 70%),
+    var(--bg);
+}
+body.th-sugarplum.transparent { background: transparent; }
+.th-sugarplum .board-wrap, .th-sugarplum .panel { border-radius: 1.4vh; }
+.th-sugarplum .lbl { color: var(--accent2); text-shadow: 0 0.2vh 0.6vh rgba(0, 0, 0, 0.35); }
+.th-sugarplum h1 span, .th-sugarplum h2 { color: var(--accent); }
+.th-sugarplum .how p.rule { border-bottom-color: rgba(244, 154, 193, 0.45); }
+.th-sugarplum .lb li, .th-sugarplum .how p.get-it { border-color: rgba(217, 182, 214, 0.25); }
+.th-sugarplum .cell.unit { animation-name: unit-sugarplum; }
+@keyframes unit-sugarplum { 0% { background: #ffc6e0; } }
+.th-sugarplum .cell.wrong { background: #ffd3df; }
+.th-sugarplum .cell.wrong .num { color: #c2185b !important; }
+.th-sugarplum .cell.x-diag, .th-sugarplum .cell.x-win, .th-sugarplum .cell.x-dot, .th-sugarplum .cell.x-star { box-shadow: inset 0 0 0 100vh rgba(215, 180, 255, 0.28); }
+.th-sugarplum #overlay { background: rgba(31, 13, 36, 0.78); }
+.th-sugarplum #paused-card { background: rgba(31, 13, 36, 0.84); }
+.th-sugarplum .ov-card { border-color: var(--accent); border-radius: 1.4vh; }
+.th-sugarplum .ov-title::before, .th-sugarplum .ov-title::after { content: " \2661 "; color: var(--accent2); font-size: 0.6em; vertical-align: middle; }
+.th-sugarplum button { border-radius: 999px; }
+
+.th-sugarplum.solo .cell.peer::before { background: rgba(214, 63, 140, 0.08); }
+.th-sugarplum.solo .cell.same::before { background: rgba(215, 180, 255, 0.45); }
+.th-sugarplum.solo .cell.sel::before { background: rgba(244, 154, 193, 0.35); }
+@media (hover: hover) {
+  .th-sugarplum.solo .cell.empty:not(.sel):hover::before { background: rgba(214, 63, 140, 0.14); }
+  .th-sugarplum .pad-d:hover { background: #ffe3f0; }
+}
+.th-sugarplum .pad.notes-on .pad-d.noted { background: #f6c6e4; }
+
 /* ---------- Window frame (default; ?window=0 turns it off) ----------
    A desktop media-player style window around the game, matching the control page. */
 #gwin > .gw { display: none; }

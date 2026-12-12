@@ -20,7 +20,7 @@
     frame: params.get('frame') === '1', // fills the Sudoku window of GuildScribe's full stream theme
     // One player in a browser: click/tap and type, no Twitch, no OBS. The offline zip's index.html sets SUDOKU_SOLO_ONLY.
     solo: params.get('solo') === '1' || window.SUDOKU_SOLO_ONLY === true,
-    theme: (params.get('theme') || '').toLowerCase(), // starting colours if none chosen yet: indigo (the parchment board, default) or tavernworks
+    theme: (params.get('theme') || '').toLowerCase(), // starting colours if none chosen yet: indigo (the parchment board, default) or sugarplum
     window: params.get('window') !== '0', // media-player style window around the game
     embed: params.get('embed') === '1', // the demo inside tavernworks.dev/sudoku: the page around it explains how to play
     rosin: params.get('rosin') === '1', // leaves an empty framed spot above the footer for Rosin (an OBS source placed on top)
@@ -35,17 +35,20 @@
   // Colours: the parchment board by default (stored as 'indigo', the name the control page uses for it).
   // View > Theme (here or on the control page) picks one and both pages remember it; ?theme= in the
   // link only sets the starting theme. GuildScribe's frame layout keeps its own look.
-  // Bonus themes (Moonlit Grove, Dragonfire, Frost Keep) build on the Tavernworks colours. Their
-  // stylesheet comes from the unlock server (sudoku.tavernworks.dev) only for accounts that have them;
-  // until then a chosen bonus theme shows as the parchment board and its menu entry has a lock.
+  // Free themes: Parchment and Sugarplum (pink and lilac). Bonus themes: Tavernworks, plus Moonlit Grove,
+  // Dragonfire and Frost Keep, which build on the Tavernworks colours. Their stylesheet comes from the
+  // unlock server (sudoku.tavernworks.dev) only for accounts that have them; until then a chosen bonus
+  // theme shows as the parchment board and its menu entry has a lock.
   const THEMES = {
     indigo: { name: 'Parchment' },
-    tavernworks: { name: 'Tavernworks' },
+    sugarplum: { name: 'Sugarplum' },
+    tavernworks: { name: 'Tavernworks', bonus: true },
     grove: { name: 'Moonlit Grove', bonus: true },
     dragonfire: { name: 'Dragonfire', bonus: true },
     frost: { name: 'Frost Keep', bonus: true },
   };
   const BONUS = Object.keys(THEMES).filter((k) => THEMES[k].bonus);
+  const STYLED = ['sugarplum', ...BONUS.filter((k) => k !== 'tavernworks')]; // themes with a th-<name> class on <body>
   // Solo play remembers its own look, so it never changes the stream's.
   const LS_THEME = cfg.solo ? 'numbersonstream.solo.theme' : 'numbersonstream.theme';
   const unlocks = { checked: false, signedIn: false, name: null, download: false, cosmetics: false, key: null };
@@ -55,7 +58,7 @@
     theme = THEMES[t] ? t : 'indigo';
     const shown = themeLocked(theme) ? 'indigo' : theme;
     document.body.classList.toggle('tw', (shown === 'tavernworks' || !!THEMES[shown].bonus) && !cfg.frame);
-    for (const b of BONUS) document.body.classList.toggle('th-' + b, shown === b && !cfg.frame);
+    for (const b of STYLED) document.body.classList.toggle('th-' + b, shown === b && !cfg.frame);
   }
   applyTheme(theme);
   window.addEventListener('storage', (e) => { if (e.key === LS_THEME && e.newValue) applyTheme(e.newValue); });
