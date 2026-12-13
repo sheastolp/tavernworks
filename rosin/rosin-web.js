@@ -54,6 +54,10 @@
   // A few words each for the turn note (rosin-fortnite.js: the chest count). They change from turn to turn, so they go in
   // the note and not the system prompt, which keeps the prompt's start the same for the cache.
   const turnBits = [];
+  // Notes that go along with a Twitch chat answer only (rosin-askchat.js: the question Rosin just asked chat).
+  // Each gets the chat lines being answered and returns a note or "".
+  const chatNotes = [];
+  const chatNotesFor = (lines) => chatNotes.map((f) => { try { return f(lines) || ""; } catch { return ""; } }).filter(Boolean);
   // Chat that goes first (rosin-redeem.js: a viewer who spent channel points to talk to Rosin). Each returns a job (an
   // async function that has Rosin answer) or null; the device that answers chat runs one ahead of the usual chat waits.
   const chatFirst = [];
@@ -1001,7 +1005,7 @@
       // What it was thinking instead (after the [quiet] tag) it keeps to itself, to bring up later if it wants to.
       if (idle && QUIET.test(bare())) { keepThought(bare().replace(QUIET, "")); R.thinking(false); R.status(`Ready · ${modelName()}`); return false; }
       const answer = visible().trim();
-      if (idle && answer) unanswered++;
+      if (idle && answer) { unanswered++; window.dispatchEvent(new CustomEvent("rosin-spoke-up", { detail: { answer } })); }
       if (opts.fromChat && answer) {
         tw.answered += opts.chat?.groups?.length || 1;
         tw.lastAnswer = { user: opts.chat?.user || (opts.chat?.users || []).join(", "), text: answer.slice(0, 200), at: Date.now() };
@@ -1782,6 +1786,7 @@
       const qn = quietNote(groups.map((g) => g.line)); if (qn) notes.push(qn);
       if (groups.length > 1) notes.push(`(${groups.length} viewers at once: answer each of them by name, a short line each, in one reply.)`);
       if (gameReady) { notes.push(gameNote); const gn = nickNote(gameReady.players || []); if (gn) notes.push(gn); }
+      notes.push(...chatNotesFor(groups.map((g) => g.line)));
       const text = groups.map((g) => `[Twitch chat] ${g.line.user}: ${g.line.text}`).join("\n") + (gameReady ? `\n[Twitch chat game] ${gameReady.text}` : "");
       const chat = groups.length === 1 && !gameReady ? { ...groups[0].line, earlier: groups[0].earlier, groups }
         : { user: "", users: names, text: text.slice(0, 400), groups };
@@ -1805,7 +1810,7 @@
     // Sheamus's own line gets the music tools (only those); a viewer's never does, and Rosin is told so when it's about music.
     const owner = !!line.owner;
     const musicNote = !owner && /\b(spotify|song|songs|track|music|playlist|album|queue|skip|play)\b/i.test(line.text) ? "[App: Twitch viewers can't change the music. Never say you played, skipped, paused or queued anything for them.]" : "";
-    await ask(`[Twitch chat] ${line.user}: ${line.text}`, { fromChat: true, owner, who: line.user + " (Twitch)", chat, context: [ctx, musicNote].filter(Boolean).join("\n") });
+    await ask(`[Twitch chat] ${line.user}: ${line.text}`, { fromChat: true, owner, who: line.user + " (Twitch)", chat, context: [ctx, musicNote, ...chatNotesFor([line])].filter(Boolean).join("\n") });
     await whenQuiet();
     tw.lastSent = Date.now();     // the wait starts when Rosin stops talking
   });
@@ -2186,7 +2191,7 @@
     quiet: { has: isQuiet, list: quietList, change: quietChange, login: quietLogin, shownAs: (l) => shownAs.get(l) || l },
     device: () => deviceNow(),
     videoSpec: null, tap: null,
-    extraTools, extraPrompt, extraContext, instant, instantTest, turnBits, answerGuards, chatFirst, cleanChat, noTools: () => noTools, history: () => history,
+    extraTools, extraPrompt, extraContext, instant, instantTest, turnBits, chatNotes, answerGuards, chatFirst, cleanChat, noTools: () => noTools, history: () => history,
     // How Sheamus's own questions start right now (system prompt, chat, tools, context size): a side job that starts the
     // same way (a lore write-up, rosin-lore.js) costs the laptop only its own new part, since it already read the rest.
     // from: the time of the oldest message in that chat.

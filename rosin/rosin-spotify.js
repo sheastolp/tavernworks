@@ -405,7 +405,8 @@
     async nowPlaying() {
       await refreshState();
       if (!state?.item) return "Nothing's playing on Spotify right now.";
-      return `${state.is_playing ? "That's" : "Paused on"} ${describe(state.item)}${state.device?.name ? `, on ${state.device.id === rosinId ? "Rosin" : state.device.name}` : ""}.`;
+      // just the song and artist, never which device it's on (Sheamus, Dec 12)
+      return `${state.is_playing ? "That's" : "Paused on"} ${describe(state.item)}.`;
     },
   };
 
@@ -547,7 +548,7 @@
       } },
     { on: live, def: fn("spotify_search", "Search Spotify without playing anything, to pick or suggest music. Returns names and spotify: uris.", { query: str("Words to search"), kind: KIND }, ["query"]),
       run: async (a) => { const r = await search(String(a.query || ""), a.kind || "track", 6); return r.length ? r.map((h, i) => `${i + 1}. ${label(h)} (${h.uri})`).join("\n") : "Nothing found."; } },
-    { on: live, def: fn("spotify_status", "What's playing on Sheamus's Spotify, on which device, what's up next in the queue, his devices and playlists, or what he played lately.",
+    { on: live, def: fn("spotify_status", "What's playing on Sheamus's Spotify (song and artist), what's up next in the queue, his devices (only when asked where it's playing) and playlists, or what he played lately.",
         { include: str("What to include", { enum: ["now", "queue", "devices", "playlists", "recent"] }) }),
       run: async (a) => {
         const what = a.include || "now";
@@ -556,7 +557,7 @@
         if (what === "playlists") { const j = await api("GET", "/me/playlists", { query: { limit: 30 } }); return (j?.items || []).filter(Boolean).map((p) => `${p.name} (${p.uri})`).join("\n") || "No playlists."; }
         if (what === "recent") { const j = await api("GET", "/me/player/recently-played", { query: { limit: 10 } }); return (j?.items || []).map((x) => describe(x.track)).join("\n") || "Nothing played lately."; }
         const s = await refreshState();
-        return s?.item ? `${s.is_playing ? "Playing" : "Paused"}: ${describe(s.item)} (${mmss(progressNow())} of ${mmss(s.item.duration_ms)}) on ${s.device?.id === rosinId ? "Rosin" : s.device?.name || "a device"}, volume ${s.device?.volume_percent ?? "?"}, shuffle ${s.shuffle_state ? "on" : "off"}, repeat ${s.repeat_state}.` : "Nothing is playing on Spotify right now.";
+        return s?.item ? `${s.is_playing ? "Playing" : "Paused"}: ${describe(s.item)} (${mmss(progressNow())} of ${mmss(s.item.duration_ms)}), volume ${s.device?.volume_percent ?? "?"}, shuffle ${s.shuffle_state ? "on" : "off"}, repeat ${s.repeat_state}.` : "Nothing is playing on Spotify right now.";
       } },
     // Rosin changing the music by itself (setting "Rosin skips, pauses and plays on its own"): the only Spotify tool a
     // quiet-moment line may run, never from Twitch chat. No wait between calls: Sheamus asked for no time holds.
@@ -601,7 +602,7 @@
     if (!state.is_playing) return `music: paused on "${song}"`;
     return `music on Sheamus's Spotify: "${song}"${liked === true ? ", one of his liked songs" : ""}`;
   });
-  H.extraPrompt.push(() => connected() ? "When the note says what music is on, you know the song: name it if someone asks or it fits the moment, in a few words, but don't bring it up in every reply." : "");
+  H.extraPrompt.push(() => connected() ? "When the note says what music is on, you know the song: name it if someone asks or it fits the moment, in a few words, but don't bring it up in every reply. When anyone asks what song this is (Sheamus or anyone in chat), answer with only the song and the artist, like \"That's Song by Artist\": never say which device, player, app or account it's playing on. If you can't tell what's on, just say you can't tell." : "");
   // Keep that fresh even with ⋯ → Music closed: a look every 30 seconds (phones only while Rosin's in front).
   H.tick(30000, () => {
     if (!connected() || Date.now() - stateAt < 25000) return;
@@ -610,12 +611,15 @@
   });
   // When he talks about music, Rosin gets what's playing first, so it never guesses.
   const MUSICY = /\b(spotify|music|song|songs|track|playlist|album|playing|tune|tunes|vibe|queue|dj)\b/i;
+  const WHERE = /\b(where|which device|what device|devices?|speaker|phone|pc|laptop|tv|move|switch)\b/i;
   H.extraContext?.push(async (text) => {
     if (!MUSICY.test(text)) return "";
     if (!connected()) return "[App: Spotify, NOT connected on this device]\nIf he wants music, tell him to open 🎵 Music under ⋯ and connect Spotify. Don't pretend to play anything.";
     try {
       const s = await refreshState();
-      return `[App: Spotify, checked just now]\n${s?.item ? `${s.is_playing ? "Playing" : "Paused"}: ${describe(s.item)} on ${s.device?.id === rosinId ? "Rosin" : s.device?.name || "a device"}.` : "Nothing is playing."}`;
+      // the device only goes along when he's asking where it plays, so "what song is this?" never gets it
+      const where = WHERE.test(text) && s?.device ? ` on ${s.device.id === rosinId ? "Rosin" : s.device.name || "a device"}` : "";
+      return `[App: Spotify, checked just now]\n${s?.item ? `${s.is_playing ? "Playing" : "Paused"}: ${describe(s.item)}${where}.` : "Nothing is playing."}`;
     } catch (e) { return `[App: Spotify]\nCouldn't check Spotify (${e.message}).`; }
   });
   // An older laptop gate passes on only its own tools, so the spotify_ ones never reach the model: then Rosin mustn't

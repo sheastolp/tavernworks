@@ -159,6 +159,7 @@ const say = (page, text) => page.evaluate((t) => window.RosinBrain.say(t), text)
     ok(await until(() => asks.some((a) => /what song is this/.test(lastUser(a))), 20000), "a viewer's question reaches the model");
     u = lastUser(asks.filter((a) => /what song is this/.test(lastUser(a))).pop());
     ok(/Tavern Song by The Bards/.test(u), "and Rosin knows the song for chat too", u);
+    ok(!/Tavern Song by The Bards,? on /.test(u) && /only the song and the artist/.test(sys), "and the answer is just the song and artist, never the device", u);
 
     // ---------- the ad coming up: a heads-up from the host ----------
     tw.ads = { ...tw.ads, next_ad_at: sec() + 50, duration: 30 };
