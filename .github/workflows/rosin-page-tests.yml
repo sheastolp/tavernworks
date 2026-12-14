@@ -1,6 +1,7 @@
 # Runs Rosin's page in Chrome against the real gate (local-ai/gate/server.mjs) on this runner: settings sync between
 # devices, the Twitch chip and ⋯ → Twitch panel, ⋯ → Discord against a stand-in Discord, the voice chat transcript page, the stream window, the mic picker, "Rosin, …" and ⋯ → Watch, at phone, Legion Go 2
-# and PC sizes, and Rosin playing Minecraft (Java against flying-squid, Bedrock against a small Dragonfly world). Twitch chat is faked; nothing leaves the runner. Screenshots are attached to the run.
+# and PC sizes, Rosin playing Minecraft (Java against flying-squid, Bedrock against a small Dragonfly world), and Rosin
+# playing Slay the Spire (its bridge and a stand-in game that speaks CommunicationMod's protocol). Twitch chat is faked; nothing leaves the runner. Screenshots are attached to the run.
 name: Rosin page tests
 
 on:
@@ -303,6 +304,18 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_mcplay_page.js
+      - name: Rosin plays Slay the Spire on the laptop, through its bridge (stand-in game)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_spire_gate.js
+      - name: Rosin plays Slay the Spire through the Windows bridge (PowerShell)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SPIRE_BRIDGE=ps1 node test_spire_gate.js
+      - name: Rosin plays Slay the Spire in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_spire_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

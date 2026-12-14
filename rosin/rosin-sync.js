@@ -86,7 +86,7 @@
     }
     siteCheck(snap.site);
     window.dispatchEvent(new CustomEvent("rosin-sync-state", { detail: { persist: sync.persist, spotify: snap.spotify || {}, twitch: snap.twitch || {}, discord: snap.discord || null, stage: snap.stage || null, chests: snap.chests || null,
-      minecraft: snap.minecraft || null, mcplay: snap.mcplay || null, playing: snap.playing || null, remote: snap.remote || null } }));
+      minecraft: snap.minecraft || null, mcplay: snap.mcplay || null, spire: snap.spire || null, playing: snap.playing || null, remote: snap.remote || null } }));
     drawTwitch();
   }
   let pulling = false, first = true;

@@ -981,6 +981,28 @@ body.obs #marbles, html.buddy #marbles, html.buddy #btn-marbles { display: none 
 #mcplay .mp-primary { min-height: 48px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
 @media (max-height: 500px) { #mcplay { width: 100%; } #mcplay button, #mcplay .chk, #mcplay input, #mcplay select { min-height: 40px; } }
 body.obs #mcplay, html.buddy #mcplay, html.buddy #btn-mcplay { display: none !important; }
+/* ⋯ → Stream → Rosin's Slay the Spire (rosin-spire.js): the same look as Rosin's Minecraft */
+#spire { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+       background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+       max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+       -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#spire > * { min-width: 0; flex-shrink: 0; }
+#spire[hidden], #spire [hidden] { display: none !important; }
+#spire p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#spire .mp-h { font-weight: 600; color: #e8c877; }
+#spire .mp-dim { opacity: 0.8; font-size: 14px; }
+#spire .mp-code { color: #ffe08a; font-weight: 600; }
+#spire .field { flex: 0 0 auto; }
+#spire input, #spire select, #spire textarea { min-height: 44px; font-size: 16px; box-sizing: border-box; width: 100%; }
+#spire .chk { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+#spire .chk input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: 0 0 auto; accent-color: #d0602a; }
+#spire .mp-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+#spire button { min-height: 44px; }
+#spire button:disabled { opacity: 0.5; }
+#spire a { color: #e8c877; font-size: 15px; }
+#spire .mp-primary { min-height: 48px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
+@media (max-height: 500px) { #spire { width: 100%; } #spire button, #spire .chk, #spire input, #spire select { min-height: 40px; } }
+body.obs #spire, html.buddy #spire, html.buddy #btn-spire { display: none !important; }
 
 /* ⋯ sorted into groups (rosin-menu.js): a top row of everyday buttons, then Stream, Rosin and Settings, one open at a
    time. Same button look as before; the open group's button is lit like any open tray's. */

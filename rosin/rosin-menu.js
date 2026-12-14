@@ -32,7 +32,7 @@
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
   const GROUPS = [
-    { key: "stream", label: "Stream", ids: ["btn-twitch", "btn-obsws", "btn-mcplay", "btn-discord"] },
+    { key: "stream", label: "Stream", ids: ["btn-twitch", "btn-obsws", "btn-mcplay", "btn-spire", "btn-discord"] },
     { key: "rosin", label: "Rosin", ids: ["btn-faces", "btn-mind", "btn-lore", "btn-changes", "btn-mail"] },
   ];
   const TOP = ["btn-host", "btn-imback", "btn-watch", "btn-chests", "btn-music", "btn-clips"];
@@ -225,6 +225,7 @@
     { id: "compass", panel: "compass", label: "Compass settings", range: [/^Track my mood over time/, null] },
     { id: "mcplay-more", panel: "mcplay", label: "More Minecraft options", rows: [/^Sign-in/, /^Stream view/, /^Version/] },
     { id: "mcplay-obs", panel: "mcplay", label: "Set up in OBS", range: [/^On stream$/, null] },
+    { id: "spire-setup", panel: "spire", label: "Set up the game", range: [/^Set up the game$/, null] },
     { id: "wos", panel: "wos", label: "Words options",
       rows: [/^How often/, /^How many/, /^Leave the longest words/, /^The game in OBS/, /^Onrizon/] },
   ];

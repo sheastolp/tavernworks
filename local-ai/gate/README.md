@@ -418,6 +418,47 @@ npm ci --omit=dev --ignore-scripts --prefix /opt/local-ai-gate/minecraft
 systemctl restart local-ai-gate
 ```
 
+## Rosin plays Slay the Spire (optional)
+
+Rosin can play its own run of Slay the Spire on stream, make the big choices itself and talk about it (Sheamus, Dec 14:
+"Give rosin the ability to play slay the spire"). Slay the Spire can't be joined over the network, so the game runs on a
+PC (Windows, Mac or Linux) with the free **CommunicationMod**, which lets another program play it. Nothing extra goes on
+the laptop: the strategy is in `server.mjs`.
+
+How it fits together: CommunicationMod starts Rosin's bridge, `spire/rosin-spire.ps1` (Windows PowerShell, nothing to
+install) or `spire/rosin-spire.mjs` (anywhere with Node 18+), and hands it the game's state as JSON. The bridge passes it
+to this gate with the **spire pass** (its own pass, not the laptop key; it can only send game states and get moves back)
+and types the gate's answer back to the game: play a card on a monster, end the turn, take a reward, pick a path. The
+gate plays the fights itself (finishing blows, then powers, then blocking what's coming, then the hardest hits, with
+potions at the start of elites and bosses or when it's in danger), and keeps the big choices (which card to add, which
+way on the map, events, campfires, boss relics) open for up to 25 s so Rosin can make them from its page with its
+`spire_play` tool and say why; if it doesn't in time, the gate's own pick stands. When a run ends, the next one starts by
+itself, as the hero picked in the panel. The game window goes to OBS like any game.
+
+**Set up, once, on the PC with the game:**
+
+1. On the Steam Workshop, subscribe to **ModTheSpire**, **BaseMod** and **CommunicationMod**.
+2. Start Slay the Spire with mods (Steam: Play → "Play With Mods"), tick BaseMod and CommunicationMod, play once and
+   quit. That makes CommunicationMod's settings file:
+   `%LOCALAPPDATA%\ModTheSpire\CommunicationMod\config.properties` on Windows.
+3. Save the bridge as `C:\Rosin\rosin-spire.ps1` (Rosin's ⋯ → Stream → Rosin's Slay the Spire has the link, or
+   `https://tavernworks.dev/local-ai/gate/spire/rosin-spire.ps1`).
+4. In the same panel, **Copy the bridge line** and put it in `config.properties` in place of the `command=` line. It looks
+   like `command=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Rosin/rosin-spire.ps1 -Gate https://… -Pass …`
+   (forward slashes, no spaces in the path: CommunicationMod splits the line at spaces).
+   With Node instead: `command=node C:/Rosin/rosin-spire.mjs --gate https://… --pass …`.
+5. Tick **Rosin plays** in the panel and start the game with mods. Rosin takes over from the main menu.
+
+"Rosin, play Slay the Spire" / "Rosin, stop playing Slay the Spire" switch it on and off. While it's off, the bridge
+just waits and you can play yourself. **New pass** in the panel makes a new spire pass (the old bridge line stops
+working). If the game seems stuck, CommunicationMod's log (in the same folder) shows what the bridge said.
+
+`GET /api/spire`, `POST /api/spire/settings { on, character, ascension, style, think, speed, chatty }` (character
+`IRONCLAD`, `THE_SILENT`, `DEFECT`, `WATCHER` or `random`; style `careful` or `bold`; speed `slow`, `normal` or `fast`),
+`POST /api/spire/do { what: "choose", option, why }` or `{ what: "style", style }`, `POST /api/spire/claim { upto, from }`
+(one device speaks each batch), `POST /api/spire/pass { renew }` (key), `POST /api/spire/step { msg }` (spire pass: the
+bridge). The state rides along in `/api/sync` as `spire`. Health shows `"spire":true`.
+
 ## Settings
 
 Environment variables, set with `Environment=` in the service file:
@@ -427,6 +468,7 @@ Environment variables, set with `Environment=` in the service file:
 | `GATE_MODELS` | every installed model | Only offer these models, comma-separated |
 | `GATE_MC_DIR` | `minecraft/` beside the gate | Where Rosin's Minecraft player and its packages are |
 | `GATE_MC_VIEW_PORT` | `8794` | The local port for Rosin's Minecraft view (127.0.0.1 only) |
+| `GATE_SPIRE_THINK_MS` | `25000` | How long a big Slay the Spire choice waits for Rosin to make it |
 | `GATE_MAX_CTX` | `32768` | Largest context window a chat may ask for |
 | `GATE_PORT` | `8793` | Port to listen on |
 | `GATE_HOST` | `127.0.0.1` | Address to listen on |

@@ -43,6 +43,7 @@
 //   POST /api/clips/…     Rosin's automatic stream clips, tall and wide, to save or share (see "Auto clips" below)
 //   POST /api/discord/link, /unlink, /settings, /voice   Rosin's own Discord bot, which the gate keeps connected (see "Discord" below)
 //   GET/POST /api/mcplay/…   Rosin playing Minecraft as its own player (see "Rosin plays Minecraft")
+//   GET/POST /api/spire/…    Rosin playing its own run of Slay the Spire (see "Rosin plays Slay the Spire")
 //   POST /api/mind/…      Rosin's notebook: memory, follow-ups, reminders, to-dos and background jobs (see "Rosin's mind")
 //   GET  /api/reply?id=…&from=N   the rest of a reply the browser lost hold of
 //   POST /api/stop?id=…           stop that reply
@@ -161,12 +162,13 @@ const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_contr
   "stage_pages", "stage_control", "stage_my_call", "obs_scenes", "obs_control",
   "twitch_channel", "twitch_poll", "twitch_prediction", "twitch_raid", "twitch_ad", "twitch_mod",
   "youtube_overview", "youtube_highlights", "youtube_make_clip", "youtube_short_script", "youtube_draft_replies", "youtube_draft_post",
-  "minecraft_play"]);
+  "minecraft_play", "spire_play"]);
 // Rosin's YouTube tools (rosin/rosin-youtube.js) run in the page through /api/youtube: they only fill the approval list.
 // Rosin's OBS tools (rosin/rosin-obs.js): scenes and sources through OBS WebSocket, run by the page on the PC with OBS.
 // Rosin's host powers (rosin/rosin-host.js): its Twitch tools, which the laptop carries out with his channel's link.
 // Rosin's Minecraft tool (rosin/rosin-mc-play.js): what Rosin does next in its own game, through /api/mcplay/do.
-const PAGE_TOOLS = ["spotify", "stage", "obs", "twitch", "youtube", "minecraft"];   // told to the pages in /health, so they know these reach the model
+// Rosin's Slay the Spire tool (rosin/rosin-spire.js): the big choices in its own run, through /api/spire/do.
+const PAGE_TOOLS = ["spotify", "stage", "obs", "twitch", "youtube", "minecraft", "spire"];   // told to the pages in /health, so they know these reach the model
 function pickTools(asked) {
   const names = asked.map((t) => String(t?.function?.name || ""));
   const out = WEB_TOOLS.filter((t) => names.includes(t.function.name));
@@ -1941,10 +1943,10 @@ const AWARE_KEY = /^aware\.d\.[\w-]{8,32}$/, AWARE_MAX = 16;
 const SYNC_PER_IP = { n: 900, ms: 10 * 60 * 1000 };     // a few devices waiting and posting their Twitch status
 const TWITCH_SAY = { n: 40, ms: 10 * 60 * 1000 };       // lines posted in Twitch chat
 const sync = { rev: 1, values: {}, site: { rev: 0, at: 0 } };
-const links = { spotify: null, twitch: null, discord: null, stage: null, host: null };   // the secrets: refresh tokens, the Discord bot token and the stage pass, only on the laptop
+const links = { spotify: null, twitch: null, discord: null, stage: null, host: null, spire: null };   // the secrets: refresh tokens, the Discord bot token and the stage pass, only on the laptop
 const persists = () => !!STATE_DIR;
 try { if (SYNC_FILE) { const j = JSON.parse(readFileSync(SYNC_FILE, "utf8")); if (j && typeof j.values === "object") { sync.values = j.values; sync.rev = (Number(j.rev) || 1) + 1; } } } catch {}
-try { if (SECRET_FILE) { const j = JSON.parse(readFileSync(SECRET_FILE, "utf8")); links.spotify = j.spotify || null; links.twitch = j.twitch || null; links.discord = j.discord || null; links.stage = j.stage || null; links.host = j.host || null; } } catch {}
+try { if (SECRET_FILE) { const j = JSON.parse(readFileSync(SECRET_FILE, "utf8")); links.spotify = j.spotify || null; links.twitch = j.twitch || null; links.discord = j.discord || null; links.stage = j.stage || null; links.host = j.host || null; links.spire = j.spire || null; } } catch {}
 function saveFile(file, data) {
   if (!file) return;
   try { writeFileSync(file + ".tmp", JSON.stringify(data), { mode: 0o600 }); renameSync(file + ".tmp", file); }
@@ -1997,7 +1999,7 @@ setTimeout(() => { checkStreamLive().catch(() => {}); setInterval(() => checkStr
 function syncSnapshot() {
   return { rev: sync.rev, persist: persists(), values: sync.values, site: sync.site, twitch: twitchShared(),
     spotify: links.spotify ? { linked: true, clientId: links.spotify.clientId, by: links.spotify.by || "", at: links.spotify.at || 0 } : { linked: false },
-    discord: discordShared(), stage: stageShared(), chests: chestShared(), minecraft: mcShared(), mcplay: mcPlayShared(), playing: gameShared(), remote: remoteShared() };
+    discord: discordShared(), stage: stageShared(), chests: chestShared(), minecraft: mcShared(), mcplay: mcPlayShared(), spire: spShared(), playing: gameShared(), remote: remoteShared() };
 }
 const cleanKey = (k) => String(k || "").slice(0, 40);
 function syncValue(v) {
@@ -5917,6 +5919,490 @@ function mcViewUpgrade(req, sock, head) {
 }
 setTimeout(() => { if (mcPlay.cfg.on) mcStart(); }, 3000);
 
+// ── Rosin plays Slay the Spire: Rosin's own run of the real game, with its own commentary ──
+// Sheamus, Dec 14: "Give rosin the ability to play slay the spire". Slay the Spire can't be joined over the network the
+// way Minecraft can, so the game itself runs on a PC (his, or any) with the free CommunicationMod (Steam Workshop, with
+// ModTheSpire and BaseMod). That mod starts a small bridge, spire/rosin-spire.ps1 (Windows) or spire/rosin-spire.mjs
+// (anywhere with Node), and hands it the game's state as JSON; the bridge passes each state here with the "spire pass"
+// (not the laptop key) and types back the one command the gate answers: play a card, end the turn, pick a path, and so
+// on. The gate plays by itself with the small strategy below (fights, card picks, paths, campfires, shops, events), and
+// keeps the big choices (which card to take, which way to go, events, campfires, boss relics) open for a few seconds so
+// Rosin can make them itself from its page with the spire_play tool. The Rosin page speaks the commentary (Rosin's own
+// voice, persona and fixes); the gate never speaks for it. The game window goes to OBS like any game.
+//   GET  /api/spire                      settings, the run so far, the choice waiting (if any) and the last happenings
+//   POST /api/spire/settings             { on, character, ascension, style, think, speed, chatty }
+//   POST /api/spire/do                   { what: "choose", option, why, by } | { what: "style", style }
+//   POST /api/spire/claim                { upto, from }   one device speaks each batch of happenings
+//   POST /api/spire/pass                 { renew }   (key) the pass the bridge uses, or a new one (the old one stops working)
+//   POST /api/spire/step (spire pass)    { msg }   the bridge: the game's state in, { cmd } (or { again: ms }) out
+const SPIRE_FILE = STATE_DIR && join(STATE_DIR, "spire.json");
+const SP_CHARS = { IRONCLAD: "the Ironclad", THE_SILENT: "the Silent", DEFECT: "the Defect", WATCHER: "the Watcher" };
+const SP_CHAR_IN = { ironclad: "IRONCLAD", silent: "THE_SILENT", the_silent: "THE_SILENT", defect: "DEFECT", watcher: "WATCHER", random: "random" };
+const SP_SPEED = { slow: 1400, normal: 650, fast: 120 };   // the wait before each move, so viewers can follow it
+const SP_THINK_MS = Math.max(1000, Number(process.env.GATE_SPIRE_THINK_MS) || 25000);   // how long a big choice waits for Rosin
+const SP_OVER_MS = Math.max(0, Number(process.env.GATE_SPIRE_OVER_MS ?? 8000));
+const SP_PER_IP = { n: 600, ms: 10 * 60 * 1000 };
+const SP_DO = { n: 120, ms: 10 * 60 * 1000 };
+const SP_STEP = { n: 8000, ms: 10 * 60 * 1000 };   // the bridge, a few moves a second at most
+const SP_DEFAULTS = { on: false, character: "IRONCLAD", ascension: 0, style: "careful", think: true, speed: "normal", chatty: "normal" };
+const spire = { cfg: { ...SP_DEFAULTS }, stats: { runs: 0, wins: 0, best: 0 }, msg: null, sum: null, events: [], seq: 0, claim: { upto: 0, by: "", at: 0 },
+  mem: {}, ask: null, askSeq: 0, waiter: null, bridgeAt: 0, pageAt: 0, lastCmd: "", why: "" };
+try { if (SPIRE_FILE) { const j = JSON.parse(readFileSync(SPIRE_FILE, "utf8")) || {}; Object.assign(spire.cfg, j.cfg || {}); Object.assign(spire.stats, j.stats || {}); } } catch {}
+const spSave = () => saveFile(SPIRE_FILE, { cfg: spire.cfg, stats: spire.stats });
+function spirePass() {
+  if (!links.spire?.pass) { links.spire = { pass: randomBytes(18).toString("base64url"), at: Date.now() }; saveLinks(); }
+  return links.spire.pass;
+}
+function spirePassOk(req) {
+  const given = String(req.headers["x-spire-pass"] || "").trim(), have = links.spire?.pass;
+  if (!given || !have) return false;
+  return timingSafeEqual(createHash("sha256").update(given).digest(), createHash("sha256").update(have).digest());
+}
+
+// ---------- what Rosin knows about the cards ----------
+// Base damage and block of the usual cards (an upgrade adds about 3). Unknown attacks count as 6 + 3 per energy.
+const SP_DMG = { Strike: 6, Bash: 8, "Pommel Strike": 9, "Twin Strike": 10, Cleave: 8, Clothesline: 12, Headbutt: 9, "Iron Wave": 5, "Wild Strike": 12,
+  Carnage: 20, Uppercut: 13, Hemokinesis: 15, Bludgeon: 32, Immolate: 21, Pummel: 8, Anger: 6, "Perfected Strike": 10, Thunderclap: 4, Dropkick: 5,
+  "Heavy Blade": 14, Whirlwind: 10, "Body Slam": 6, Reaper: 4, Feed: 10, "Searing Blow": 12, "Sever Soul": 16, "Fiend Fire": 14,
+  Neutralize: 3, "Quick Slash": 8, "Poisoned Stab": 6, "Dagger Throw": 9, "Sucker Punch": 7, Slice: 6, Backstab: 11, Dash: 10, "Die Die Die": 13,
+  Skewer: 7, Predator: 15, Bane: 7, Unload: 14, "Riddle with Holes": 15, Eviscerate: 21, "Dagger Spray": 8, "Flying Knee": 8, "Heel Hook": 5,
+  "Glass Knife": 16, "All-Out Attack": 10, Finisher: 6, "Masterful Stab": 12, "Choke": 12,
+  Zap: 0, "Ball Lightning": 7, "Beam Cell": 3, "Cold Snap": 6, "Compile Driver": 7, "Go for the Eyes": 3, Rebound: 9, Streamline: 15, Sunder: 24,
+  "Sweeping Beam": 6, Claw: 3, Barrage: 8, "Doom and Gloom": 10, Melter: 10, Hyperbeam: 26, "Core Surge": 11, "Meteor Strike": 24, "Thunder Strike": 7,
+  "Dualcast": 0, "Blizzard": 6, "Bullseye": 8, "Ftl": 5, "FTL": 5, "Rip and Tear": 14, "Scrape": 7, "Lock-On": 8,
+  Eruption: 9, "Flurry of Blows": 4, "Flying Sleeves": 8, "Bowling Bash": 7, "Crush Joints": 8, "Cut Through Fate": 7, "Empty Fist": 9, "Follow-Up": 7,
+  "Just Lucky": 3, "Sash Whip": 8, Consecrate: 5, Tantrum: 9, "Wheel Kick": 15, Wallop: 9, Ragnarok: 25, Conclude: 12, "Reach Heaven": 10,
+  "Talk to the Hand": 5, "Carve Reality": 6, "Windmill Strike": 7, "Signature Move": 30, "Fear No Evil": 8, "Sands of Time": 20, "Weave": 4,
+  "Lesson Learned": 10, "Brilliance": 12, "Ragnarok+": 30 };
+const SP_BLOCK = { Defend: 5, "Shrug It Off": 8, "Iron Wave": 5, "Flame Barrier": 12, "Ghostly Armor": 10, Impervious: 30, "Power Through": 15,
+  "True Grit": 7, "Second Wind": 10, Sentinel: 5,
+  Survivor: 8, Backflip: 5, "Cloak and Dagger": 6, Deflect: 4, "Dodge and Roll": 4, "Leg Sweep": 11, Blur: 5, "Escape Plan": 3,
+  "Charge Battery": 7, Leap: 9, Glacier: 7, "Reinforced Body": 7, "Auto-Shields": 11, "Boot Sequence": 10, Equilibrium: 13, "Genetic Algorithm": 1,
+  Hologram: 3, "Steam Barrier": 6, Stack: 5, "Conserve Battery": 7,
+  Vigilance: 8, Protect: 12, "Third Eye": 7, Halt: 3, "Empty Body": 7, Evaluate: 6, "Spirit Shield": 6, "Deceive Reality": 4 };
+// Cards worth taking, for any of the four (well-liked picks); and ones Rosin leaves.
+const SP_GOOD = new Set(["Offering", "Shrug It Off", "Pommel Strike", "Inflame", "Feed", "Demon Form", "Battle Trance", "Uppercut", "Carnage",
+  "Whirlwind", "Flame Barrier", "Impervious", "Barricade", "Limit Break", "Reaper", "Shockwave", "Disarm", "Twin Strike", "Headbutt", "Hemokinesis",
+  "Bludgeon", "Immolate", "Corruption", "Feel No Pain", "Dark Embrace", "Clothesline", "Body Slam", "Thunderclap", "Armaments", "Seeing Red",
+  "Metallicize", "Power Through", "True Grit", "Second Wind", "Burning Pact", "Dropkick", "Fiend Fire",
+  "Footwork", "Noxious Fumes", "Backflip", "Acrobatics", "Blade Dance", "Leg Sweep", "Dash", "Predator", "Catalyst", "Bouncing Flask",
+  "Deadly Poison", "Poisoned Stab", "Wraith Form", "Adrenaline", "After Image", "Malaise", "Piercing Wail", "Well-Laid Plans", "Terror",
+  "Calculated Gamble", "Dagger Spray", "Cloak and Dagger", "Accuracy", "Infinite Blades", "Die Die Die", "Corpse Explosion", "Glass Knife",
+  "Skewer", "Burst", "Escape Plan", "Prepared", "Sucker Punch", "Bane", "Blur", "Dodge and Roll", "Tools of the Trade", "A Thousand Cuts", "Envenom",
+  "Glacier", "Defragment", "Coolheaded", "Ball Lightning", "Cold Snap", "Compile Driver", "Echo Form", "Biased Cognition", "Electrodynamics",
+  "Capacitor", "Loop", "Consume", "Seek", "Skim", "Charge Battery", "Hologram", "Reinforced Body", "Buffer", "Fusion", "Doom and Gloom",
+  "Sweeping Beam", "Melter", "Turbo", "Machine Learning", "Storm", "Tempest", "Chill", "Meteor Strike", "Self Repair", "Rainbow", "Recycle",
+  "Auto-Shields", "Core Surge", "Equilibrium", "Creative AI", "Thunder Strike", "Multi-Cast", "All for One", "Leap", "Boot Sequence",
+  "Talk to the Hand", "Wallop", "Tantrum", "Fear No Evil", "Inner Peace", "Cut Through Fate", "Empty Fist", "Empty Body", "Flurry of Blows",
+  "Mental Fortress", "Rushdown", "Like Water", "Ragnarok", "Wheel Kick", "Sanctity", "Third Eye", "Evaluate", "Protect", "Deceive Reality",
+  "Indignation", "Conclude", "Reach Heaven", "Battle Hymn", "Blasphemy", "Omniscience", "Scrawl", "Vault", "Wreath of Flame", "Lesson Learned",
+  "Brilliance", "Devotion", "Establishment", "Deva Form", "Wave of the Hand", "Sash Whip", "Crush Joints", "Carve Reality", "Weave", "Meditate",
+  "Spirit Shield", "Wish", "Worship", "Halt"]);
+const SP_MEH = new Set(["Clash", "Warcry", "Reckless Charge", "Wild Strike", "Searing Blow", "Havoc", "Flex", "Dual Wield", "Exhume", "Rampage",
+  "Sentinel", "Infernal Blade", "Combust", "Double Tap", "Flechettes", "Distraction", "Expertise", "Setup", "Outmaneuver", "Concentrate",
+  "Bullet Time", "Masterful Stab", "Grand Finale", "Stack", "Steam Barrier", "Static Discharge", "Rebound", "Darkness", "Aggregate", "Hello World",
+  "Overclock", "Fission", "Reboot", "Pray", "Prostrate", "Swivel", "Simmering Fury", "Foreign Influence", "Alpha", "Collect", "Nirvana", "Study",
+  "Pressure Points", "Judgment", "Jack of All Trades", "Madness", "Mind Blast", "Discovery", "Chrysalis", "Metamorphosis", "Transmutation"]);
+// Boss relics Rosin passes on when there's anything else (they hurt more than they help in a careless run).
+const SP_RISKY_RELICS = new Set(["Ectoplasm", "Cursed Key", "Runic Dome", "Snecko Eye", "Velvet Choker", "Mark of Pain", "Busted Crown", "Calling Bell", "Pandora's Box", "Astrolabe", "Empty Cage"]);
+const SP_ROOM = { M: "a fight", E: "an elite", R: "a campfire", $: "a shop", "?": "an unknown room", T: "a treasure chest", B: "the boss" };
+const SP_NO_POTION = new Set(["Smoke Bomb", "Fairy in a Bottle", "Potion Slot", "Entropic Brew"]);
+
+const spBase = (n) => String(n || "").replace(/\+\d*$/, "");
+const spUp = (c) => (c?.upgrades || 0) > 0 || /\+/.test(String(c?.name || ""));
+const spDmg = (c) => c.type !== "ATTACK" ? 0 : (SP_DMG[spBase(c.name)] ?? 6 + 3 * Math.max(0, c.cost)) + (spUp(c) ? 3 : 0);
+const spBlk = (c) => (SP_BLOCK[spBase(c.name)] || 0) + (SP_BLOCK[spBase(c.name)] && spUp(c) ? 3 : 0);
+// How much Rosin wants a card in its deck (higher is better).
+function spCardWorth(c, deck = []) {
+  const n = spBase(c.name);
+  if (c.type === "CURSE" || c.type === "STATUS") return -10;
+  let v = SP_GOOD.has(n) ? 3 : SP_MEH.has(n) ? -3 : 0;
+  v += c.rarity === "RARE" ? 1 : c.rarity === "UNCOMMON" ? 0.5 : 0;
+  if (c.type === "ATTACK" && deck.filter((d) => d.type === "ATTACK" && !/^Strike/.test(spBase(d.name))).length < 3) v += 1;
+  if (c.type === "POWER") v += 0.5;
+  if (spUp(c)) v += 0.5;
+  return v;
+}
+// The worst card to lose: curses, then statuses, then Strikes, then Defends, then the least wanted.
+function spWorst(cards, deck) {
+  let best = -1, bv = Infinity;
+  cards.forEach((c, i) => {
+    const n = spBase(c.name);
+    const v = c.type === "CURSE" ? -100 : c.type === "STATUS" ? -90 : /^Strike/.test(n) ? -50 : /^Defend/.test(n) ? -40 : spCardWorth(c, deck);
+    if (v < bv) { bv = v; best = i; }
+  });
+  return best;
+}
+// The best card to upgrade: the most wanted one not yet upgraded (Bash and friends count as wanted).
+function spBestUpgrade(cards, deck) {
+  let best = -1, bv = -Infinity;
+  cards.forEach((c, i) => {
+    if (c.type === "CURSE" || c.type === "STATUS" || (spUp(c) && spBase(c.name) !== "Searing Blow")) return;
+    const n = spBase(c.name);
+    const v = spCardWorth(c, deck) + (["Bash", "Neutralize", "Eruption", "Zap", "Dualcast", "Survivor"].includes(n) ? 2 : 0) + (c.type === "POWER" ? 1 : 0) - (/^(Strike|Defend)/.test(n) ? 2 : 0);
+    if (v > bv) { bv = v; best = i; }
+  });
+  return best < 0 ? 0 : best;
+}
+
+// ---------- the game in a few words ----------
+function spSum(m) {
+  const gs = m?.game_state;
+  if (!m || !m.in_game || !gs) return { inGame: false };
+  const cs = gs.combat_state;
+  const ss = gs.screen_state || {};
+  return {
+    inGame: true, char: gs.class || "", asc: gs.ascension_level || 0, floor: gs.floor || 0, act: gs.act || 1, hp: gs.current_hp ?? 0, maxHp: gs.max_hp ?? 0,
+    gold: gs.gold ?? 0, screen: gs.screen_type || "NONE", room: gs.room_type || "", phase: gs.room_phase || "", boss: gs.act_boss || "",
+    deck: (gs.deck || []).map((c) => String(c.name || "")), relics: (gs.relics || []).map((r) => String(r.name || "")),
+    potions: (gs.potions || []).filter((p) => p.id !== "Potion Slot").map((p) => String(p.name || "")),
+    fight: cs && gs.room_phase === "COMBAT" ? {
+      turn: cs.turn || 0, energy: cs.player?.energy ?? 0, block: cs.player?.block ?? 0, hand: (cs.hand || []).map((c) => String(c.name || "")),
+      foes: (cs.monsters || []).filter((x) => !x.is_gone && x.current_hp > 0).map((x) => ({ name: String(x.name || ""), hp: x.current_hp, max: x.max_hp, block: x.block || 0,
+        intent: String(x.intent || ""), dmg: /ATTACK/.test(x.intent || "") ? Math.max(0, x.move_adjusted_damage ?? x.move_base_damage ?? 0) * Math.max(1, x.move_hits || 1) : 0 })),
+    } : null,
+    event: gs.screen_type === "EVENT" ? String(ss.event_name || "") : "",
+    over: gs.screen_type === "GAME_OVER" ? { victory: !!ss.victory, score: ss.score || 0 } : null,
+  };
+}
+const spRoomKind = (room) => /Boss/.test(room) ? "boss" : /Elite/.test(room) ? "elite" : "fight";
+const spNames = (list) => { const c = {}; for (const n of list) c[n] = (c[n] || 0) + 1; return Object.entries(c).map(([n, k]) => (k > 1 ? `${k} ${n}s` : n)).join(", "); };
+const spMinus = (a, b) => { const left = [...b]; return a.filter((x) => { const i = left.indexOf(x); if (i >= 0) { left.splice(i, 1); return false; } return true; }); };
+// What changed between two looks at the game, as happenings for Rosin to talk about.
+function spHappenings(p, n, mem) {
+  const out = [];
+  if (!n.inGame) { if (p?.inGame && !p.over) out.push({ kind: "menu", text: "The run ended and the game is back at the main menu." }); return out; }
+  if (!p?.inGame || (n.floor < (p.floor || 0)) || (p.over && !n.over)) {
+    out.push({ kind: "start", big: true, text: `Started a new run as ${SP_CHARS[n.char] || n.char || "a hero"}${n.asc ? ` on Ascension ${n.asc}` : ""}. The act boss is ${n.boss || "a mystery"}.` });
+    return out;
+  }
+  if (n.act > p.act && !n.over) out.push({ kind: "act", big: true, text: `Made it to Act ${n.act}. The boss waiting there is ${n.boss || "unknown"}.` });
+  if (n.fight && (!p.fight || p.floor !== n.floor)) {
+    const k = spRoomKind(n.room), foes = spNames(n.fight.foes.map((f) => f.name));
+    out.push({ kind: k, big: k !== "fight", text: `Floor ${n.floor}: ${k === "boss" ? "the boss fight" : k === "elite" ? "an elite fight" : "a fight"} against ${foes || "something"}, with ${n.hp}/${n.maxHp} HP.` });
+    mem.foes = foes; mem.fightHp = n.hp; mem.lowSaid = false;
+  }
+  if (p.fight && !n.fight && !n.over && n.hp > 0) {
+    const k = spRoomKind(p.room), lost = (mem.fightHp ?? p.hp) - n.hp;
+    out.push({ kind: "won", big: k !== "fight", text: `Won the ${k === "fight" ? "fight" : k + " fight"} against ${mem.foes || "them"}${lost > 0 ? `, losing ${lost} HP` : " without a scratch"}; ${n.hp}/${n.maxHp} HP left.` });
+  }
+  if (p.fight && n.fight && p.floor === n.floor && p.hp - n.hp >= Math.max(8, 0.15 * n.maxHp))
+    out.push({ kind: "hurt", big: n.hp <= n.maxHp * 0.25, text: `Took ${p.hp - n.hp} damage in one go${n.fight.foes.length ? " from " + spNames(n.fight.foes.map((f) => f.name)) : ""}; ${n.hp}/${n.maxHp} HP left.` });
+  if (n.hp > 0 && n.hp <= n.maxHp * 0.25 && p.hp > p.maxHp * 0.25 && !mem.lowSaid) { mem.lowSaid = true; out.push({ kind: "low", big: true, text: `Down to ${n.hp}/${n.maxHp} HP. Dangerously low.` }); }
+  for (const r of spMinus(n.relics, p.relics)) out.push({ kind: "relic", big: true, text: `Got the relic ${r}.` });
+  const added = spMinus(n.deck, p.deck), gone = spMinus(p.deck, n.deck);
+  const upgraded = added.filter((a) => /\+/.test(a) && gone.includes(spBase(a)));
+  for (const u of upgraded) { added.splice(added.indexOf(u), 1); gone.splice(gone.indexOf(spBase(u)), 1); out.push({ kind: "upgrade", text: `Upgraded ${spBase(u)}.` }); }
+  for (const c of added) out.push({ kind: "card", text: `Added ${c} to the deck (${n.deck.length} cards now).` });
+  for (const c of gone) out.push({ kind: "card", text: `Removed ${c} from the deck.` });
+  if (n.event && n.event !== p.event) out.push({ kind: "event", text: `Floor ${n.floor}: an event, ${n.event}.` });
+  if (n.screen !== p.screen && ["REST", "SHOP_ROOM", "CHEST"].includes(n.screen) && mem.roomFloor !== n.floor) {
+    mem.roomFloor = n.floor;
+    if (n.screen === "REST") out.push({ kind: "room", text: `Floor ${n.floor}: a campfire, with ${n.hp}/${n.maxHp} HP.` });
+    else if (n.screen === "SHOP_ROOM") out.push({ kind: "room", text: `Floor ${n.floor}: a shop, with ${n.gold} gold.` });
+    else if (n.screen === "CHEST") out.push({ kind: "room", text: `Floor ${n.floor}: a treasure chest.` });
+  }
+  if (n.over && !p.over) out.push(n.over.victory
+    ? { kind: "victory", big: true, text: `Won the run on floor ${n.floor}! Score ${n.over.score}.` }
+    : { kind: "died", big: true, text: `Died on floor ${n.floor}${mem.foes ? ", to " + mem.foes : ""}. Score ${n.over.score}.` });
+  return out;
+}
+
+// ---------- the strategy: one command for the game's state ----------
+// Returns { cmd, why } for routine moves, or { ask: { kind, q, options: [{ label, cmd }], pick } } for a big choice Rosin
+// can make itself (pick is what the strategy would take). Every command is one CommunicationMod already offers.
+function spDecide(m, mem, cfg) {
+  const av = new Set(m.available_commands || []), gs = m.game_state || {}, ss = gs.screen_state || {}, list = gs.choice_list || [];
+  const go = () => (av.has("proceed") ? "proceed" : av.has("confirm") ? "confirm" : "proceed");
+  const back = () => ["skip", "cancel", "return", "leave"].find((c) => av.has(c)) || "return";
+  const byName = (name) => { const i = list.findIndex((c) => String(c).toLowerCase() === String(name).toLowerCase()); return i >= 0 ? "choose " + i : null; };
+  const hpPct = gs.max_hp ? gs.current_hp / gs.max_hp : 1;
+  if (!m.in_game) {
+    if (!av.has("start")) return { cmd: av.has("proceed") ? "proceed" : "state", why: "waiting at the menu" };
+    let ch = cfg.character;
+    if (!SP_CHARS[ch]) ch = Object.keys(SP_CHARS)[Math.floor(Math.random() * 4)];
+    return { cmd: `start ${ch} ${Math.max(0, Math.min(20, cfg.ascension | 0))}`, why: "starting a run as " + SP_CHARS[ch] };
+  }
+  const deck = gs.deck || [];
+  switch (gs.screen_type) {
+    case "GAME_OVER": case "COMPLETE": return { cmd: go(), why: "on to the next run" };
+    case "CARD_REWARD": {
+      const cards = ss.cards || [];
+      const opts = cards.map((c, i) => ({ label: c.name, cmd: "choose " + i, v: spCardWorth(c, deck) }));
+      const canSkip = ss.skip_available !== false;
+      if (canSkip) opts.push({ label: "Skip (take no card)", cmd: back(), v: deck.length >= 28 ? 1.5 : deck.length < 15 ? 0.5 : 1, skip: true });
+      if (ss.bowl_available) opts.push({ label: "Singing Bowl (+2 Max HP)", cmd: byName("bowl") || back(), v: 1.2 });
+      let pick = 0; opts.forEach((o, i) => { if (o.v > opts[pick].v) pick = i; });
+      if (!opts.length) return { cmd: back(), why: "nothing to take" };
+      return { ask: { kind: "card", q: "Which card to add to the deck", options: opts, pick } };
+    }
+    case "COMBAT_REWARD": {
+      const rewards = ss.rewards || [];
+      const full = !(gs.potions || []).some((p) => p.id === "Potion Slot");
+      for (let i = 0; i < rewards.length; i++) {
+        const r = rewards[i];
+        if (r.type === "POTION" && full) continue;
+        if (r.type === "CARD" && mem.cardSkipFloor === gs.floor) continue;
+        if (mem.tookFloor !== gs.floor) { mem.tookFloor = gs.floor; mem.took = {}; }
+        const key = r.type + ":" + (r.potion?.name || r.relic?.name || r.gold || "");
+        if ((mem.took[key] || 0) >= 2) continue;   // the game wouldn't give it twice: leave it
+        mem.took[key] = (mem.took[key] || 0) + 1;
+        return { cmd: "choose " + i, why: "taking the " + String(r.type).toLowerCase().replace("_", " ") };
+      }
+      return { cmd: go(), why: "leaving the rest" };
+    }
+    case "MAP": {
+      const next = ss.next_nodes || [];
+      if (ss.boss_available || (!next.length && list.length)) return { cmd: byName("boss") || "choose 0", why: "on to the boss" };
+      if (!next.length) return { cmd: go(), why: "on" };
+      const nodes = new Map((gs.map || []).map((n) => [n.x + "," + n.y, n]));
+      const bold = cfg.style === "bold", early = (gs.floor % 17) < 6;
+      const own = (sym, hp) => ({ T: 5, R: hp < 0.5 ? 8 : hp < 0.75 ? 4 : 1, E: bold ? (hp > 0.6 ? 6 : -3) : (hp > 0.85 ? 3 : -5), $: gs.gold >= 150 ? 5 : 1,
+        "?": 3, M: hp < 0.35 ? -2 : early ? 4 : 2 }[sym] ?? 1);
+      const worth = (n, depth) => {
+        const kids = depth > 0 ? (n.children || []).map((c) => nodes.get(c.x + "," + c.y)).filter(Boolean) : [];
+        return own(n.symbol, hpPct) + (kids.length ? 0.5 * Math.max(...kids.map((k) => worth(k, depth - 1))) : 0);
+      };
+      const opts = next.map((n, i) => {
+        const full = nodes.get(n.x + "," + n.y) || n;
+        return { label: `${SP_ROOM[n.symbol] || "a room"} (column ${n.x + 1})`, cmd: "choose " + i, v: worth(full, 3) };
+      });
+      let pick = 0; opts.forEach((o, i) => { if (o.v > opts[pick].v) pick = i; });
+      if (opts.length === 1) return { cmd: opts[0].cmd, why: "the only way on: " + opts[0].label };
+      return { ask: { kind: "path", q: "Which way to go next on the map", options: opts, pick } };
+    }
+    case "REST": {
+      if (ss.has_rested || !list.length) return { cmd: go(), why: "leaving the campfire" };
+      const bossNext = gs.floor % 17 === 15;
+      const opts = list.map((o, i) => ({ label: { rest: "Rest (heal 30%)", smith: "Smith (upgrade a card)", lift: "Lift (Girya)", dig: "Dig (Shovel)",
+        recall: "Recall (the Ruby Key)", toke: "Toke (remove a card)" }[o] || o, cmd: "choose " + i,
+        v: o === "rest" ? (hpPct < 0.5 || (bossNext && hpPct < 0.7) ? 10 : 2) : o === "smith" ? 5 : o === "lift" ? 4 : o === "dig" ? 4.5 : o === "toke" ? 3 : 0 }));
+      let pick = 0; opts.forEach((o, i) => { if (o.v > opts[pick].v) pick = i; });
+      if (opts.length === 1) return { cmd: opts[0].cmd, why: opts[0].label };
+      return { ask: { kind: "rest", q: `At the campfire with ${gs.current_hp}/${gs.max_hp} HP${bossNext ? ", boss next" : ""}`, options: opts, pick } };
+    }
+    case "BOSS_REWARD": {
+      const relics = ss.relics || [];
+      if (!relics.length) return { cmd: go(), why: "nothing to take" };
+      const opts = relics.map((r, i) => ({ label: r.name, cmd: "choose " + i, v: SP_RISKY_RELICS.has(r.name) ? 0 : 1 }));
+      let pick = 0; opts.forEach((o, i) => { if (o.v > opts[pick].v) pick = i; });
+      return { ask: { kind: "relic", q: "Which boss relic to take", options: opts, pick } };
+    }
+    case "EVENT": {
+      const options = (ss.options || []).map((o, i) => ({ ...o, at: o.choice_index ?? i })).filter((o) => !o.disabled);
+      if (!options.length || !av.has("choose")) return { cmd: go(), why: "moving on" };
+      const score = (t) => {
+        t = String(t || "");
+        let v = 0;
+        if (/\bcurse|regret|parasite|doubt|shame|pain|injury|decay|writhe|clumsy|normality|pride\b/i.test(t)) v -= 4;
+        if (/lose \d+ max hp/i.test(t)) v -= 3;
+        if (/lose \d+ hp|take \d+ damage/i.test(t)) v -= hpPct < 0.5 ? 4 : 1;
+        if (/lose (all|\d+) gold|pay \d+ gold/i.test(t)) v -= 1;
+        if (/relic/i.test(t)) v += 3;
+        if (/upgrade/i.test(t)) v += 2;
+        if (/remove|purge/i.test(t)) v += 2;
+        if (/gain|obtain|receive|heal/i.test(t)) v += 1.5;
+        if (/\b(leave|ignore|skip)\b/i.test(t)) v += 0.5;
+        return v;
+      };
+      const opts = options.map((o) => ({ label: String(o.label || o.text || "").replace(/\[|\]/g, "").replace(/#\w/g, "").replace(/\s+/g, " ").trim().slice(0, 90) || "Go on",
+        cmd: "choose " + o.at, v: score((o.label || "") + " " + (o.text || "")) }));
+      let pick = 0; opts.forEach((o, i) => { if (o.v > opts[pick].v) pick = i; });
+      if (opts.length === 1) return { cmd: opts[0].cmd, why: opts[0].label };
+      return { ask: { kind: "event", q: `The event ${ss.event_name || ""}`.trim(), options: opts, pick } };
+    }
+    case "CHEST": return list.length && av.has("choose") ? { cmd: byName("open") || "choose 0", why: "opening the chest" } : { cmd: go(), why: "moving on" };
+    case "SHOP_ROOM":
+      if (av.has("choose") && mem.shopFloor !== gs.floor && gs.gold >= 50) { mem.shopFloor = gs.floor; mem.buys = 0; return { cmd: byName("shop") || "choose 0", why: "going into the shop" }; }
+      return { cmd: go(), why: "leaving the shop" };
+    case "SHOP_SCREEN": {
+      if ((mem.buys || 0) < 4) {
+        const gold = gs.gold || 0;
+        const junk = deck.some((c) => c.type === "CURSE" || /^(Strike|Defend)/.test(spBase(c.name)));
+        if (ss.purge_available && gold >= (ss.purge_cost || 999) && junk && byName("purge")) { mem.buys = (mem.buys || 0) + 1; return { cmd: byName("purge"), why: "paying to remove a card" }; }
+        const relic = (ss.relics || []).filter((r) => r.price <= gold).sort((a, b) => a.price - b.price)[0];
+        if (relic && byName(relic.name)) { mem.buys = (mem.buys || 0) + 1; return { cmd: byName(relic.name), why: `buying ${relic.name} for ${relic.price} gold` }; }
+        const card = (ss.cards || []).filter((c) => c.price <= gold && spCardWorth(c, deck) >= 3).sort((a, b) => spCardWorth(b, deck) - spCardWorth(a, deck))[0];
+        if (card && byName(card.name)) { mem.buys = (mem.buys || 0) + 1; return { cmd: byName(card.name), why: `buying ${card.name} for ${card.price} gold` }; }
+      }
+      return { cmd: back(), why: "done shopping" };
+    }
+    case "GRID": {
+      const cards = ss.cards || [], picked = (ss.selected_cards || []).length;
+      if (ss.confirm_up || (picked && picked >= (ss.num_cards || 1)) || !cards.length || !av.has("choose")) return { cmd: go(), why: "done picking" };
+      const i = ss.for_upgrade ? spBestUpgrade(cards, deck) : (ss.for_purge || ss.for_transform) ? spWorst(cards, deck) : 0;
+      return { cmd: "choose " + Math.max(0, i), why: (ss.for_upgrade ? "upgrading " : ss.for_purge ? "removing " : ss.for_transform ? "transforming " : "picking ") + (cards[i]?.name || "a card") };
+    }
+    case "HAND_SELECT": {
+      const hand = ss.hand || [], picked = (ss.selected || []).length;
+      if (picked >= (ss.max_cards || 1) || !hand.length || !av.has("choose")) return { cmd: go(), why: "done picking" };
+      const i = spWorst(hand, deck);
+      return { cmd: "choose " + Math.max(0, i), why: "picking " + (hand[i]?.name || "a card") };
+    }
+  }
+  if (gs.room_phase === "COMBAT" && gs.combat_state && (av.has("play") || av.has("end"))) return spFight(gs, av, mem);
+  if (av.has("choose") && list.length) return { cmd: "choose 0", why: "going on" };
+  if (av.has("proceed") || av.has("confirm")) return { cmd: go(), why: "going on" };
+  return { cmd: "wait 30", why: "waiting for the game" };
+}
+function spFight(gs, av, mem) {
+  const cs = gs.combat_state, p = cs.player || {}, hand = (cs.hand || []).map((c, i) => ({ ...c, i }));
+  const foes = (cs.monsters || []).map((x, i) => ({ ...x, i })).filter((x) => !x.is_gone && !x.half_dead && x.current_hp > 0);
+  const incoming = foes.reduce((s, x) => s + (/ATTACK/.test(x.intent || "") ? Math.max(0, x.move_adjusted_damage ?? x.move_base_damage ?? 0) * Math.max(1, x.move_hits || 1) : 0), 0);
+  const need = incoming - (p.block || 0), hpPct = p.max_hp ? p.current_hp / p.max_hp : 1;
+  const weakest = foes.slice().sort((a, b) => (a.current_hp + a.block) - (b.current_hp + b.block))[0];
+  const big = /Elite|Boss/.test(gs.room_type || "");
+  // a potion: at the start of an elite or boss fight, or when it's getting dangerous
+  if (av.has("potion") && foes.length && (big && cs.turn <= 1 || (hpPct < 0.3 && need > 0) || /Boss/.test(gs.room_type || "") && hpPct < 0.5)) {
+    const slot = (gs.potions || []).findIndex((x) => x.can_use && !SP_NO_POTION.has(x.name) && x.id !== "Potion Slot");
+    if (slot >= 0) {
+      const pot = gs.potions[slot];
+      return { cmd: `potion use ${slot}${pot.requires_target ? " " + weakest.i : ""}`, why: "drinking " + pot.name, play: pot.name };
+    }
+  }
+  const playable = hand.filter((c) => c.is_playable && c.type !== "CURSE" && c.type !== "STATUS");
+  const sig = `${gs.floor}|${cs.turn}|${p.energy}|${hand.map((c) => c.name).join(",")}|${foes.map((f) => f.current_hp).join(",")}`;
+  mem.fightRep = mem.fightSig === sig ? (mem.fightRep || 0) + 1 : 0; mem.fightSig = sig;
+  if (!playable.length || !foes.length || mem.fightRep >= 3) return { cmd: "end", why: "ending the turn", end: true };
+  const play = (c, why) => {
+    const t = c.has_target ? (c.type === "ATTACK" ? weakest : foes.slice().sort((a, b) => b.current_hp - a.current_hp)[0]) : null;
+    return { cmd: `play ${c.i + 1}${t ? " " + t.i : ""}`, why: why + (t ? " on " + t.name : ""), play: c.name };
+  };
+  // 1. a finishing blow
+  const kills = playable.filter((c) => c.type === "ATTACK" && c.has_target && spDmg(c) >= weakest.current_hp + weakest.block).sort((a, b) => a.cost - b.cost);
+  if (kills.length) return play(kills[0], "finishing with " + kills[0].name);
+  // 2. powers early on, or when nothing's coming
+  const power = playable.find((c) => c.type === "POWER");
+  if (power && (cs.turn <= 2 || need <= 0)) return play(power, "playing " + power.name);
+  // 3. block what's coming
+  const blocks = playable.filter((c) => spBlk(c) > 0).sort((a, b) => spBlk(b) / Math.max(1, b.cost) - spBlk(a) / Math.max(1, a.cost));
+  if (need > 0 && blocks.length && !(hpPct > 0.8 && need < 6 && playable.some((c) => c.type === "ATTACK"))) return play(blocks[0], "blocking with " + blocks[0].name);
+  // 4. hit hardest
+  const attacks = playable.filter((c) => c.type === "ATTACK").sort((a, b) => spDmg(b) - spDmg(a));
+  if (attacks.length) return play(attacks[0], "hitting with " + attacks[0].name);
+  // 5. the rest: other skills, powers, then more block
+  const other = playable.find((c) => c.type === "SKILL" && !spBlk(c)) || power || blocks[0];
+  if (other) return play(other, "playing " + other.name);
+  return { cmd: "end", why: "ending the turn", end: true };
+}
+
+// ---------- the gate's side ----------
+function spEvent(e) {
+  const ev = { ...e, n: ++spire.seq, at: Date.now(), text: String(e.text || "").slice(0, 300) };
+  spire.events.push(ev);
+  if (spire.events.length > 60) spire.events.splice(0, spire.events.length - 60);
+  bump();
+}
+const spLinked = () => Date.now() - spire.bridgeAt < 60000;
+function spShared() {
+  const s = spire.sum;
+  return {
+    on: !!spire.cfg.on, linked: spLinked(), why: spire.why, character: spire.cfg.character, ascension: spire.cfg.ascension, style: spire.cfg.style,
+    think: !!spire.cfg.think, speed: spire.cfg.speed, chatty: spire.cfg.chatty, stats: spire.stats,
+    now: s?.inGame ? { char: s.char, floor: s.floor, act: s.act, hp: s.hp, maxHp: s.maxHp, gold: s.gold, screen: s.screen, deck: s.deck.length,
+      foes: s.fight ? s.fight.foes.map((f) => `${f.name} ${f.hp}/${f.max}`) : [] } : null,
+    ask: spire.ask ? { id: spire.ask.id, kind: spire.ask.kind, q: spire.ask.q, options: spire.ask.options, pick: spire.ask.pick, left: Math.max(0, spire.ask.until - Date.now()) } : null,
+    last: spire.seq, events: spire.events.slice(-12), claim: { upto: spire.claim.upto, by: spire.claim.by },
+  };
+}
+// Everything the page tells the model about the run, when it asks.
+function spState() {
+  const s = spire.sum;
+  if (!s?.inGame) return null;
+  return { ...s, deck: spNames(s.deck), relics: s.relics.join(", "), potions: s.potions.join(", "), lastMove: spire.lastWhy || "" };
+}
+async function spStep(b) {
+  const m = b?.msg;
+  if (!m || typeof m !== "object" || Array.isArray(m)) throw fail(400, "No game state.");
+  spire.bridgeAt = Date.now();
+  if (spire.why) { spire.why = ""; bump(); }
+  if (m.error) { console.log(new Date().toISOString(), "spire: the game said", String(m.error).slice(0, 200), "to", spire.lastCmd); spire.mem.bad = spire.lastCmd; }
+  const gotState = "in_game" in m || m.game_state;
+  if (gotState) {
+    const sum = spSum(m), was = spire.sum;
+    if (sum.inGame && (!was?.inGame || sum.floor < was.floor)) spire.mem = { bad: "" };   // a new run
+    for (const e of spHappenings(was, sum, spire.mem)) spEvent(e);
+    if (sum.over && !was?.over) {
+      spire.stats.runs++; if (sum.over.victory) spire.stats.wins++; spire.stats.best = Math.max(spire.stats.best, sum.floor); spSave();
+    }
+    if (!was || was.inGame !== sum.inGame || was.floor !== sum.floor || was.screen !== sum.screen) bump();
+    spire.sum = sum; spire.msg = m.error ? spire.msg : m;
+  }
+  if (!spire.cfg.on) return { again: 3000 };
+  if (!m.ready_for_command) return {};
+  const msg = m.error ? spire.msg : m;
+  if (!msg) return { cmd: "state" };
+  let d = spDecide(msg, spire.mem, spire.cfg);
+  // The game turned the last command away: try the usual ways on instead of asking again.
+  if (m.error && d.cmd && d.cmd === spire.mem.bad) {
+    const av = new Set(msg.available_commands || []);
+    const alt = ["proceed", "confirm", "return", "skip", "cancel", "leave", "end", "choose 0", "state"].find((c) => c !== spire.mem.bad && av.has(c.split(" ")[0]));
+    d = { cmd: alt || "state", why: "trying another way" };
+  }
+  let cmd = d.cmd, why = d.why || "";
+  if (d.ask) {
+    const a = d.ask, labels = a.options.map((o) => o.label);
+    let got = null;
+    if (spire.cfg.think && Date.now() - spire.pageAt < 30000) {
+      if (spire.waiter) spire.waiter.r(null);
+      spire.ask = { id: ++spire.askSeq, kind: a.kind, q: a.q, options: labels, pick: a.pick, until: Date.now() + SP_THINK_MS };
+      spEvent({ kind: "choice", big: true, ask: spire.ask.id, text: `${a.q}? ${labels.map((l, i) => `${i + 1}) ${l}`).join("; ")}. Your gut says ${a.pick + 1}.` });
+      got = await new Promise((r) => { const t = setTimeout(() => r(null), SP_THINK_MS); spire.waiter = { id: spire.ask.id, r: (v) => { clearTimeout(t); r(v); } }; });
+      spire.waiter = null; spire.ask = null; bump();
+      if (!spire.cfg.on) return { again: 3000 };
+    }
+    const i = got && got.i >= 0 && got.i < a.options.length ? got.i : a.pick;
+    cmd = a.options[i].cmd; why = labels[i];
+    if (a.kind === "card" && a.options[i].skip) spire.mem.cardSkipFloor = msg.game_state?.floor;
+    spEvent({ kind: "chose", big: !!got, text: got ? `You picked ${labels[i]}${got.why ? " (" + got.why + ")" : ""}.` : `Went with ${labels[i]}.` });
+  }
+  if (!msg.game_state?.combat_state || msg.game_state.room_phase !== "COMBAT") spire.mem.plays = [];
+  if (d.play) { (spire.mem.plays ||= []).push(d.play); }
+  if (d.end && spire.mem.plays?.length) { spEvent({ kind: "turn", text: `Turn ${msg.game_state?.combat_state?.turn || ""}: played ${spire.mem.plays.join(", ")}.` }); spire.mem.plays = []; }
+  else if (d.end) spire.mem.plays = [];
+  if (!/^[a-z]+( [A-Za-z0-9_-]+){0,3}$/.test(cmd)) cmd = "state";
+  // the moment a run ends gets a little longer on screen, so Rosin can talk about it
+  await new Promise((r) => setTimeout(r, (SP_SPEED[spire.cfg.speed] ?? SP_SPEED.normal) + (msg.game_state?.screen_type === "GAME_OVER" ? SP_OVER_MS : 0)));
+  spire.lastCmd = cmd; spire.lastWhy = why;
+  return { cmd };
+}
+function spSettings(b) {
+  const c = { ...spire.cfg };
+  if ("character" in b) { const ch = SP_CHAR_IN[String(b.character || "").toLowerCase().replace(/^the /, "").replace(/\s+/g, "_")] || (SP_CHARS[b.character] ? b.character : null); if (!ch) throw fail(400, "Pick the Ironclad, the Silent, the Defect, the Watcher or random."); c.character = ch; }
+  if ("ascension" in b) { const a = Math.floor(Number(b.ascension)); if (!(a >= 0 && a <= 20)) throw fail(400, "Ascension is 0 to 20."); c.ascension = a; }
+  if ("style" in b) c.style = b.style === "bold" ? "bold" : "careful";
+  if ("think" in b) c.think = b.think !== false;
+  if ("speed" in b) c.speed = SP_SPEED[b.speed] != null ? b.speed : "normal";
+  if ("chatty" in b) c.chatty = ["quiet", "normal", "chatty"].includes(b.chatty) ? b.chatty : "normal";
+  if ("on" in b) c.on = b.on === true;
+  spire.cfg = c; spSave();
+  if (!c.on && spire.waiter) spire.waiter.r(null);
+  if (c.on && !spLinked()) spire.why = "Waiting for the game: start Slay the Spire with CommunicationMod and Rosin's bridge (⋯ → Stream → Rosin's Slay the Spire).";
+  bump();
+  return { ok: true, settings: spire.cfg, now: spShared() };
+}
+function spDo(b) {
+  const what = String(b.what || "").toLowerCase();
+  if (what === "style") { spire.cfg.style = b.style === "bold" ? "bold" : "careful"; spSave(); bump(); return { ok: true, style: spire.cfg.style }; }
+  if (what !== "choose") throw fail(400, "Rosin doesn't know that one in Slay the Spire.");
+  if (!spire.ask || !spire.waiter) throw fail(409, "There's nothing to pick in the game right now.");
+  const labels = spire.ask.options;
+  let i = -1;
+  const o = b.option;
+  if (typeof o === "number" || /^\s*\d+\s*$/.test(String(o ?? ""))) i = Number(o) - 1;
+  else if (o != null) { const t = String(o).toLowerCase().trim(); i = labels.findIndex((l) => l.toLowerCase() === t); if (i < 0) i = labels.findIndex((l) => l.toLowerCase().includes(t) || t.includes(l.toLowerCase().replace(/\s*\(.*$/, ""))); }
+  if (!(i >= 0 && i < labels.length)) throw fail(400, `Pick one of: ${labels.map((l, k) => `${k + 1}) ${l}`).join("; ")}.`);
+  spire.waiter.r({ i, by: String(b.by || "rosin").slice(0, 30), why: noEmoji(String(b.why || "")).replace(/\s+/g, " ").trim().slice(0, 120) });
+  return { ok: true, picked: labels[i] };
+}
+function spClaim(b) {
+  const upto = Math.floor(Number(b.upto) || 0), from = String(b.from || "").slice(0, 40);
+  if (upto <= spire.claim.upto || upto > spire.seq) return { ok: false, upto: spire.claim.upto, by: spire.claim.by };
+  const after = spire.claim.upto;   // what the last claim already covered: that device has spoken about it
+  spire.claim = { upto, by: from, at: Date.now() };
+  return { ok: true, upto, after };
+}
+
 // ── Server ──
 const server = http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : null;
@@ -5941,7 +6427,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, fixes: true, ads: true, redeem: true, mcplay: true, mcplayInstalled: mcInstalled(), pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, fixes: true, ads: true, redeem: true, mcplay: true, mcplayInstalled: mcInstalled(), spire: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
@@ -5969,6 +6455,15 @@ const server = http.createServer(async (req, res) => {
         return send(res, 401, { error: "That stage pass is wrong or old. Copy the Minecraft link again from Rosin's ⋯ → Stream → Minecraft.", locked: true }, origin);
       }
       return send(res, 200, mcHud(), origin);
+    }
+    // Rosin's Slay the Spire bridge, on the PC with the game: the spire pass is enough (the laptop key works too).
+    if (req.method === "POST" && url.pathname === "/api/spire/step") {
+      if (!allowed("spstep:" + clientIp(req), SP_STEP)) return send(res, 429, { error: "Too many moves. Wait a few minutes." }, origin);
+      if (!spirePassOk(req) && !(KEY_HASH && keyOk(req))) {
+        if (req.headers["x-spire-pass"]) allowed("badkey:" + clientIp(req), BAD_KEY_PER_IP);
+        return send(res, 401, { error: "That spire pass is wrong or old. Copy the bridge line again from Rosin's ⋯ → Stream → Rosin's Slay the Spire.", locked: true }, origin);
+      }
+      return send(res, 200, await spStep(await readJson(req)), origin);
     }
     // A clip on Rosin's YouTube list, played before it goes up: its own peek code is enough.
     if (req.method === "GET" && url.pathname === "/api/youtube/file") {
@@ -6133,6 +6628,19 @@ const server = http.createServer(async (req, res) => {
       if (!allowed((mcKind === "claim" ? "mc:" : "mcdo:") + clientIp(req), mcKind === "claim" ? MC_PER_IP : MC_DO)) return send(res, 429, { error: "That's a lot of Minecraft orders. Wait a few minutes." }, origin);
       const b = await readJson(req);
       return send(res, 200, mcKind === "settings" ? mcSettings(b) : mcKind === "do" ? mcDo(b) : mcClaim(b), origin);
+    }
+    if (req.method === "GET" && url.pathname === "/api/spire") {
+      if (!allowed("sp:" + clientIp(req), SP_PER_IP)) return send(res, 429, { error: "Too many Slay the Spire checks. Wait a few minutes." }, origin);
+      spire.pageAt = Date.now();
+      return send(res, 200, { settings: spire.cfg, now: spShared(), state: spState() }, origin);
+    }
+    const spKind2 = /^\/api\/spire\/(settings|do|claim|pass)$/.exec(url.pathname)?.[1];
+    if (spKind2 && req.method === "POST") {
+      if (!allowed((spKind2 === "claim" ? "sp:" : "spdo:") + clientIp(req), spKind2 === "claim" ? SP_PER_IP : SP_DO)) return send(res, 429, { error: "That's a lot of Slay the Spire orders. Wait a few minutes." }, origin);
+      const b = await readJson(req);
+      spire.pageAt = Date.now();
+      if (spKind2 === "pass") { if (b.renew === true) { links.spire = null; } return send(res, 200, { pass: spirePass() }, origin); }
+      return send(res, 200, spKind2 === "settings" ? spSettings(b) : spKind2 === "do" ? spDo(b) : spClaim(b), origin);
     }
     const mindKind = /^\/api\/mind\/(get|note|forget|edit|follow|remind|fire|todo|digest|job|fix)$/.exec(url.pathname)?.[1];
     if (mindKind && req.method === "POST") {
