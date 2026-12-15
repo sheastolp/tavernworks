@@ -714,7 +714,10 @@ if (process.env.ROSIN_SPIRE_TEST) app.whenReady().then(() => setTimeout(async ()
   try {
     settings.buddy = true; settings.mini = false; hidden = false; applyMode(false); await wait(1500);
     const d = screen.getPrimaryDisplay().bounds;
-    spireRect = { x: d.x + 100, y: d.y + 50, width: 1200, height: 675 }; spireRectAt = Date.now();
+    // a pretend game window that fits the screen (Windows CI's screen is small), away from the edges
+    const gw = Math.min(1200, d.width - 200), gh = Math.round(gw * 9 / 16);
+    const game0 = { x: d.x + 100, y: d.y + 50, width: gw, height: Math.min(gh, d.height - 150) };
+    spireRect = { ...game0 }; spireRectAt = Date.now();
     const area = spireArea();
     const mid = () => { const b = buddy.getBounds(); return { x: b.x + BUDDY[0] / 2, y: b.y + BUDDY[1] - RIG_UP }; };
     const home = mid();
@@ -775,7 +778,7 @@ if (process.env.ROSIN_SPIRE_TEST) app.whenReady().then(() => setTimeout(async ()
     spireMove({ screen: "NONE", cmd: "end", hand: 0, foes: [true] }); await wait(900);
     check(whole(mid()), "and stays on the screen", { m: mid(), d });
     // The OBS overlay hears where Rosin goes, as parts of the game's picture
-    spireRect = { x: d.x + 100, y: d.y + 50, width: 1200, height: 675 }; spireRectAt = Date.now();
+    spireRect = { ...game0 }; spireRectAt = Date.now();
     const heard = [];
     await new Promise((res) => {
       const rq = require("http").get({ host: "127.0.0.1", port: OBS_PORT, path: "/mirror" }, (r) => {
