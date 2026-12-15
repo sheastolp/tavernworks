@@ -452,6 +452,13 @@ itself, as the hero picked in the panel. The game window goes to OBS like any ga
    game launch", and a "Start external process" button for right now).
 6. Tick **Rosin plays** in the panel and start the game with mods. Rosin takes over from the main menu.
 
+**Rosin's avatar plays along.** With Rosin's Windows app on the same PC, and just-Rosin on the desktop (not the small
+orb), Rosin flies over the game window as it plays: to the card in its hand and onto the monster it hits, to End Turn,
+to the card, path or option it picks, with a little tap each time; while it thinks over a choice it looks across the
+options. Between moves it drifts over the game, and a little while after the run stops it goes back to its spot. Drag
+it and it stays put for 20 s. It never clicks anything: the gate plays, the avatar acts it out for viewers. Capture the
+whole screen (or Rosin's window too) in OBS to show it. This needs the newest Windows app.
+
 "Rosin, play Slay the Spire" / "Rosin, stop playing Slay the Spire" switch it on and off. While it's off, the bridge
 just waits and you can play yourself. **New pass** in the panel makes a new spire pass (the old bridge line stops
 working). If the game seems stuck, `communication_mod_errors.log` in the game's install folder (Steam: right-click Slay

@@ -55,6 +55,9 @@ const { T, g, msg, card, STRIKE, DEFEND, BASH, startGame } = require("./spire_fa
     // Rosin's page: it keeps looking (so the gate knows it's there to choose), and picks the card itself.
     let picked = null, asked = [];
     const seen = new Map();   // every happening the page saw
+    // the Windows app's side: each move as it's made (for Rosin's avatar to act out over the game)
+    const moves = []; let mvSince = 0, watching = true;
+    (async () => { while (watching) { try { const j = (await get(`/api/spire/move?since=${mvSince}&wait=5`)).j; if (j.move) { moves.push(j.move); mvSince = j.move.n; } } catch { await wait(200); } } })();
     const page = setInterval(async () => {
       const s = (await get("/api/spire").catch(() => ({ j: {} }))).j;
       for (const e of s.now?.events || []) seen.set(e.n, e);
@@ -63,6 +66,7 @@ const { T, g, msg, card, STRIKE, DEFEND, BASH, startGame } = require("./spire_fa
     }, 300);
     const over = await until(() => T.died, 90000);
     const again = await until(() => T.starts >= 2, 15000);
+    watching = false;
     clearInterval(page);
     ok(T.cmds[0] === "start IRONCLAD 0", "the run starts as the Ironclad on Ascension 0", T.cmds.slice(0, 3));
     ok(over, "a whole run: Neow, map, fight, rewards, campfire, elite, game over", { screen: g.screen, floor: g.floor, cmds: T.cmds.slice(-15), log: log.slice(-800) });
@@ -71,6 +75,12 @@ const { T, g, msg, card, STRIKE, DEFEND, BASH, startGame } = require("./spire_fa
     ok(T.bad.length === 0, "the game never turned a command away", T.bad);
     ok(T.played.some((c) => /Strike|Bash/.test(c)) && T.played.includes("Defend") && T.ends >= 1, "cards were played on the monsters, block when hit, and turns ended", T);
     ok(T.potionUsed === true, "the Fire Potion went on the elite", T.cmds.filter((c) => c.startsWith("potion")));
+    const play = moves.find((m) => /^play \d+ \d+$/.test(m.cmd));
+    ok(play && play.screen === "NONE" && play.hand >= 1 && Array.isArray(play.foes) && play.foes[0] === true && play.card && play.card.type, "each card played is told as it's made: which card, from how big a hand, at which monster", play || moves.slice(0, 5));
+    ok(moves.some((m) => m.cmd === "end") && moves.some((m) => m.cmd.startsWith("potion use")), "so are End Turn and the potion", moves.map((m) => m.cmd).slice(0, 40));
+    ok(moves.some((m) => m.think && m.kind === "card" && m.options === 4 && m.screen === "CARD_REWARD"), "while Rosin thinks over a choice, the app hears that too, with how many options", moves.filter((m) => m.think));
+    ok(moves.some((m) => m.screen === "MAP" && /^choose \d$/.test(m.cmd) && Array.isArray(m.cols) && m.cols.length >= 1), "a path on the map comes with the columns it can go to", moves.filter((m) => m.screen === "MAP"));
+    ok(moves.length > 10 && moves.every((m, i) => !i || m.n > moves[i - 1].n), "the moves come in order, none twice", moves.map((m) => m.n));
     ok(picked && picked.j.ok === true && /Shrug It Off/.test(picked.j.picked), "Rosin's own pick of card goes through", picked);
     const s = (await get("/api/sync")).j.spire;
     for (const e of s.events) seen.set(e.n, e);

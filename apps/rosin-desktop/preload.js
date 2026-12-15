@@ -63,6 +63,8 @@ contextBridge.exposeInMainWorld("RosinDesk", {
     parts: (from, to) => ipcRenderer.invoke("rosin-replay-parts", Number(from), Number(to)),
     part: (name) => ipcRenderer.invoke("rosin-replay-part", String(name || "")),
   },
+  // Rosin plays Slay the Spire (rosin/rosin-spire.js): each move, for just-Rosin to act out over the game (main.js).
+  spireMove: (m) => ipcRenderer.send("rosin-spire-move", m && typeof m === "object" ? JSON.parse(JSON.stringify(m)) : null),
   setMinimized: (on) => { mini = !!on; ipcRenderer.send("rosin-desktop", mini ? "mini-on" : "mini-off"); },
 });
 ipcRenderer.invoke("rosin-desktop-state").then((s) => { if (s && !!s.mini !== mini) { mini = !!s.mini; miniChanged(); } }).catch(() => {});

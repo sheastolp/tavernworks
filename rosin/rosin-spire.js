@@ -54,6 +54,23 @@
     if (!was || was.linked !== m.linked || was.now?.floor !== m.now?.floor || !!was.ask !== !!m.ask) look();
     draw();
   });
+  // In Rosin's Windows app: each move, as it's made, goes to the app, which flies just-Rosin over the game to act it out
+  // (apps/rosin-desktop/spire-moves.js). Sheamus, Dec 15: "Make your avatar float around the screen and play the game".
+  const desk = window.RosinDesk && typeof window.RosinDesk.spireMove === "function" ? window.RosinDesk : null;
+  if (desk) (async () => {
+    let since = -1;
+    while (true) {
+      if (!up() || desk.minimized?.()) { since = -1; await new Promise((r) => setTimeout(r, 3 * SEC)); continue; }
+      try {
+        const r = await fetch(GATE + `/api/spire/move?since=${Math.max(0, since)}&wait=20`, H.gopts({ signal: H.timeout(30 * SEC), cache: "no-store" }));
+        if (!r.ok) throw new Error(String(r.status));
+        const j = await r.json();
+        if (since < 0) since = j.seq || 0;                                 // start from now, not from an old move
+        else if (j.move) { since = j.move.n; if (j.age != null && j.age < 10 * SEC) desk.spireMove(j.move); }
+        else since = Math.min(since, j.seq || 0);
+      } catch { await new Promise((r) => setTimeout(r, 5 * SEC)); }
+    }
+  })();
   // While Rosin plays, the gate needs to know a page is here to make the big choices.
   H.tick(10 * SEC, () => { if (on()) look(); });
 
@@ -202,7 +219,7 @@
   const paceSel = el("select"); for (const [v, t] of [["quiet", "Only big moments"], ["normal", "Now and then"], ["chatty", "Most things"]]) paceSel.append(new Option(t, v));
   const statsP = el("p", "mp-dim");
   const setH = el("p", "mp-h", "Set up the game");
-  const setP = el("p", "mp-dim", "Once, on the PC with Slay the Spire: subscribe to ModTheSpire, BaseMod and CommunicationMod on the Steam Workshop, and start the game with mods (Play With Mods). Save Rosin's bridge as C:/Rosin/rosin-spire.ps1 (the link below), then paste the bridge line into CommunicationMod's config.properties, in %LOCALAPPDATA%\\ModTheSpire\\CommunicationMod (the game makes it the first time it runs with the mod), and change runAtGameStart=false to runAtGameStart=true there. Restart the game with mods: Rosin takes over from the main menu while Rosin plays is ticked. (Or, in the game: Mods → CommunicationMod → Config → Start external process.) If it still waits, communication_mod_errors.log in the game's install folder says why.");
+  const setP = el("p", "mp-dim", "Once, on the PC with Slay the Spire: subscribe to ModTheSpire, BaseMod and CommunicationMod on the Steam Workshop, and start the game with mods (Play With Mods). Save Rosin's bridge as C:/Rosin/rosin-spire.ps1 (the link below), then paste the bridge line into CommunicationMod's config.properties, in %LOCALAPPDATA%\\ModTheSpire\\CommunicationMod (the game makes it the first time it runs with the mod), and change runAtGameStart=false to runAtGameStart=true there. Restart the game with mods: Rosin takes over from the main menu while Rosin plays is ticked. With Rosin's Windows app on the same PC, Rosin's avatar flies over the game and acts out each move. (Or, in the game: Mods → CommunicationMod → Config → Start external process.) If it still waits, communication_mod_errors.log in the game's install folder says why.");
   const dlA = Object.assign(el("a", "", "Download Rosin's bridge (rosin-spire.ps1)"), { href: SITE + "/local-ai/gate/spire/rosin-spire.ps1", download: "rosin-spire.ps1", target: "_blank", rel: "noopener" });
   const copyBtn = el("button", "", "Copy the bridge line"); copyBtn.type = "button";
   const renewBtn = el("button", "", "New pass (the old line stops working)"); renewBtn.type = "button";

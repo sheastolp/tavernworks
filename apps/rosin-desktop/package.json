@@ -24,6 +24,7 @@
     "files": [
       "main.js",
       "games.js",
+      "spire-moves.js",
       "preload.js",
       "desktop.css",
       "buddy.html",

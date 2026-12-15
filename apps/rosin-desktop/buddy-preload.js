@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("rosinBuddy", {
   music: (cmd) => { if (MUSIC.has(cmd)) ipcRenderer.send("rosin-buddy-music", cmd); },
   // Minimized: where the small orb sits in the window, and whether there's room for words (main.js placeBuddy).
   onMiniLayout: (fn) => ipcRenderer.on("rosin-mini-layout", (_e, l) => { try { fn(l || {}); } catch {} }),
+  onSpireTap: (fn) => ipcRenderer.on("rosin-spire-tap", () => { try { fn(); } catch {} }),
   onMusicBar: (fn) => ipcRenderer.on("rosin-buddy-music-bar", (_e, off) => { try { fn(!!off); } catch {} }),
   onState: (fn) => {
     ipcRenderer.on("rosin-state", (_e, s) => { try { fn(s); } catch {} });

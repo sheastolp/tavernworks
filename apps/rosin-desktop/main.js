@@ -284,7 +284,7 @@ function createWindows() {
 
 /** Just Rosin's eye looks toward the middle of the screen it's on (buddy.js turns it). */
 function aimEye() {
-  if (!buddy || buddy.isDestroyed()) return;
+  if (!buddy || buddy.isDestroyed() || puppet.on) return;   // playing Slay the Spire, Rosin looks where it's going
   const b = buddy.getBounds(), a = screen.getDisplayMatching(b).workArea;
   // Rosin is 150 px square at the bottom middle of its window; the eye is a little right of and below its centre.
   // The small orb: its middle.
@@ -560,7 +560,7 @@ ipcMain.on("rosin-buddy", (e, what) => {
   // take the mouse only while it's over Rosin, so clicks everywhere else reach the desktop
   else if (what === "over") buddy.setIgnoreMouseEvents(false);
   else if (what === "out") buddy.setIgnoreMouseEvents(true, { forward: true });
-  else if (what === "drag-start") dragFrom = buddy.getPosition();
+  else if (what === "drag-start") { dragFrom = buddy.getPosition(); puppetHold(); }
   else if (what === "drag-end") {
     dragFrom = null; const [x, y] = buddy.getPosition();
     if (settings.mini) settings.miniPos = { x: x + miniOrb.x + MINI / 2, y: y + miniOrb.y + MINI / 2 };
@@ -581,6 +581,127 @@ ipcMain.on("rosin-buddy-drag", (e, dx, dy) => {
   if (!buddy || e.sender !== buddy.webContents || !dragFrom) return;
   buddy.setPosition(Math.round(dragFrom[0] + dx), Math.round(dragFrom[1] + dy));
 });
+
+// ---------- Rosin plays Slay the Spire: just-Rosin flies over the game and acts out each move ----------
+// Sheamus, Dec 15: "Make your avatar float around the screen and play the game". The page (rosin/rosin-spire.js) hears
+// each move the laptop's gate makes in Rosin's run and passes it here; spire-moves.js says where on the game's window
+// that is (the card in the hand, the monster it hits, End Turn, the card or path it picks). Just-Rosin flies there,
+// looks where it's going, and gives a little tap. Between moves it drifts over the game; a while after the last move
+// it flies back to its own spot. Drag it, and it stays where it's put for a little while. It never clicks anything:
+// the gate plays the game; this is Rosin acting it out where viewers can see.
+const SPIRE = require("./spire-moves.js");
+let spireRect = null, spireRectAt = 0;
+const puppet = { on: false, lastAt: 0, holdUntil: 0, timer: null, queue: [], flying: false, idleTimer: null };
+/** The game's picture on the screen, in the app's units: from the hidden PowerShell, else the whole main screen. */
+function spireArea() {
+  if (spireRect && Date.now() - spireRectAt < 30000) {
+    try { return process.platform === "win32" ? screen.screenToDipRect(null, spireRect) : spireRect; } catch { return spireRect; }
+  }
+  return screen.getPrimaryDisplay().bounds;
+}
+const puppetCan = () => buddy && !buddy.isDestroyed() && !hidden && settings.buddy && !settings.mini && !dragFrom && Date.now() >= puppet.holdUntil;
+function puppetHold() {
+  puppet.holdUntil = Date.now() + 20000; puppet.queue = [];
+  clearInterval(puppet.timer); puppet.timer = null; puppet.flying = false;
+}
+// Rosin's middle is 150 px square, 80 px up from the bottom of its window, in the middle across.
+const RIG_UP = 80 + 75;
+/** Fly Rosin's middle to (x, y) in ms, then call done. It looks the way it's going. */
+function flyTo(x, y, ms, done) {
+  const b = buddy.getBounds();
+  const from = { x: b.x, y: b.y }, to = { x: Math.round(x - BUDDY[0] / 2), y: Math.round(y - (BUDDY[1] - RIG_UP) - 40) };   // a little above the spot, not on it
+  const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
+  buddy.webContents.send("rosin-gaze", { x: dx / len, y: Math.max(-1, Math.min(1, dy / len + 0.35)) });
+  const t0 = Date.now();
+  clearInterval(puppet.timer);
+  puppet.timer = setInterval(() => {
+    if (!buddy || buddy.isDestroyed()) { clearInterval(puppet.timer); return; }
+    const k = Math.min(1, (Date.now() - t0) / Math.max(1, ms)), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    buddy.setPosition(Math.round(from.x + dx * e), Math.round(from.y + dy * e));
+    if (k >= 1) { clearInterval(puppet.timer); puppet.timer = null; done(); }
+  }, 16);
+}
+function puppetNext() {
+  const p = puppet.queue.shift();
+  if (!p || !puppetCan()) { puppet.flying = false; return; }
+  puppet.flying = true;
+  flyTo(p.x, p.y, p.ms, () => {
+    if (p.tap && buddy && !buddy.isDestroyed()) buddy.webContents.send("rosin-spire-tap");
+    puppetNext();
+  });
+}
+function puppetIdle() {
+  clearTimeout(puppet.idleTimer);
+  puppet.idleTimer = setTimeout(() => {
+    if (!puppet.on) return;
+    if (Date.now() - puppet.lastAt > 30000) {   // no moves for a while: back to its own spot
+      puppet.on = false;
+      if (puppetCan()) { const h = buddyBounds(); puppet.queue = [{ x: h.x + BUDDY[0] / 2, y: h.y + BUDDY[1] - RIG_UP + 40, ms: 900 }]; puppetNext(); setTimeout(aimEye, 1000); }
+      return;
+    }
+    if (!puppet.flying && puppetCan() && Date.now() - puppet.lastAt > 1500) { puppet.queue = [SPIRE.idleSpot(spireArea())]; puppetNext(); }
+    puppetIdle();
+  }, 2600);
+}
+ipcMain.on("rosin-spire-move", (e, raw) => { if (win && e.sender === win.webContents) spireMove(raw); });
+function spireMove(raw) {
+  const mv = SPIRE.clean(raw);
+  if (!mv || !puppetCan()) return;
+  const pts = SPIRE.path(mv, spireArea());
+  if (!pts.length) return;
+  puppet.on = true; puppet.lastAt = Date.now();
+  puppet.queue = pts;                 // a new move takes over from whatever was still going
+  clearInterval(puppet.timer); puppet.timer = null;
+  puppetNext(); puppetIdle();
+}
+// The self-check (ROSIN_SPIRE_TEST=1, run on Linux and Windows in .github/workflows/rosin-apps.yml): a pretend game
+// window, a few moves as the page would pass them, and where just-Rosin ends up after each. Nothing real is played.
+if (process.env.ROSIN_SPIRE_TEST) app.whenReady().then(() => setTimeout(async () => {
+  let ok = 0, bad = 0;
+  const check = (c, name, x = "") => { c ? ok++ : bad++; console.log(`ROSIN-SPIRE ${c ? "PASS" : "FAIL"} ${name} ${c ? "" : JSON.stringify(x)}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    settings.buddy = true; settings.mini = false; hidden = false; applyMode(false); await wait(1500);
+    const d = screen.getPrimaryDisplay().bounds;
+    spireRect = { x: d.x + 100, y: d.y + 50, width: 1200, height: 675 }; spireRectAt = Date.now();
+    const area = spireArea();
+    const mid = () => { const b = buddy.getBounds(); return { x: b.x + BUDDY[0] / 2, y: b.y + BUDDY[1] - RIG_UP }; };
+    const home = mid();
+    let taps = 0;
+    buddy.webContents.on("ipc-message", () => {});
+    const sent = buddy.webContents.send.bind(buddy.webContents);
+    buddy.webContents.send = (ch, ...a) => { if (ch === "rosin-spire-tap") taps++; return sent(ch, ...a); };
+    // a card from a hand of five, onto the second of two monsters
+    spireMove({ screen: "NONE", cmd: "play 1 1", hand: 5, foes: [true, true], card: { type: "ATTACK" } });
+    await wait(900);
+    let m = mid();
+    check(m.x > area.x + area.width * 0.7 && m.y < area.y + area.height * 0.6 && m.y > area.y, "a card played on the right-hand monster ends over that monster", { m, area });
+    check(taps === 2, "it taps on the card and on the monster", taps);
+    spireMove({ screen: "NONE", cmd: "end", hand: 0, foes: [true, true] });
+    await wait(700);
+    m = mid();
+    check(m.x > area.x + area.width * 0.75 && m.y > area.y + area.height * 0.55, "End Turn: bottom right of the game", { m, area });
+    spireMove({ screen: "MAP", cmd: "choose 0", count: 2, cols: [0, 5] });
+    await wait(700);
+    m = mid();
+    check(m.x < area.x + area.width * 0.45, "the first path on the map is on the left", { m, area });
+    spireMove({ screen: "NONE", cmd: "play 99", hand: "x", foes: "nope", junk: { a: 1 } });
+    await wait(700);
+    m = mid();
+    check(m.x >= area.x && m.x <= area.x + area.width && m.y >= area.y && m.y <= area.y + area.height, "an odd move from the page still keeps Rosin over the game", { m, area });
+    buddy.webContents.send = sent;
+    puppetHold(); puppet.holdUntil = 0;
+    spireMove({ screen: "NONE", cmd: "end" });
+    await wait(100);
+    check(puppet.on === true, "dragging Rosin away pauses it only for a while");
+    puppet.lastAt = Date.now() - 31000; puppetIdle();
+    await wait(4200);
+    const back = mid();
+    check(Math.abs(back.x - home.x) < 40 && Math.abs(back.y - home.y) < 60 && !puppet.on, "a while after the last move it goes back to its own spot", { back, home });
+  } catch (e) { bad++; console.log("ROSIN-SPIRE FAIL", e.stack); }
+  console.log(`ROSIN-SPIRE RESULT ${ok} passed, ${bad} failed`);
+  quitting = true; app.quit();
+}, 3000));
 
 // ---------- Rosin speaks up by itself soon after starting, instead of waiting minutes ----------
 let greeted = false;
@@ -750,6 +871,7 @@ function watchGames() {
       const got = GAMES.parseLine(buf.slice(0, n).trim()); buf = buf.slice(n + 1);
       if (!got) continue;
       gamePsTries = 0; gameAnyAt = Date.now();
+      spireRect = GAMES.spireRect(got.list); spireRectAt = Date.now();
       const g = GAMES.pickGame(got.list, got.fg);
       const was = game.any ? game.any.name : "";
       game.any = g;

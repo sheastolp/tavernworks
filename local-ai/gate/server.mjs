@@ -5935,6 +5935,8 @@ setTimeout(() => { if (mcPlay.cfg.on) mcStart(); }, 3000);
 //   POST /api/spire/claim                { upto, from }   one device speaks each batch of happenings
 //   POST /api/spire/pass                 { renew }   (key) the pass the bridge uses, or a new one (the old one stops working)
 //   POST /api/spire/step (spire pass)    { msg }   the bridge: the game's state in, { cmd } (or { again: ms }) out
+//   GET  /api/spire/move?since=n&wait=s  the next move as it's made (screen, command, card, targets, options), for Rosin's
+//                                        avatar in the Windows app to act out over the game
 const SPIRE_FILE = STATE_DIR && join(STATE_DIR, "spire.json");
 const SP_CHARS = { IRONCLAD: "the Ironclad", THE_SILENT: "the Silent", DEFECT: "the Defect", WATCHER: "the Watcher" };
 const SP_CHAR_IN = { ironclad: "IRONCLAD", silent: "THE_SILENT", the_silent: "THE_SILENT", defect: "DEFECT", watcher: "WATCHER", random: "random" };
@@ -5946,7 +5948,7 @@ const SP_DO = { n: 120, ms: 10 * 60 * 1000 };
 const SP_STEP = { n: 8000, ms: 10 * 60 * 1000 };   // the bridge, a few moves a second at most
 const SP_DEFAULTS = { on: false, character: "IRONCLAD", ascension: 0, style: "careful", think: true, speed: "normal", chatty: "normal" };
 const spire = { cfg: { ...SP_DEFAULTS }, stats: { runs: 0, wins: 0, best: 0 }, msg: null, sum: null, events: [], seq: 0, claim: { upto: 0, by: "", at: 0 },
-  mem: {}, ask: null, askSeq: 0, waiter: null, bridgeAt: 0, pageAt: 0, lastCmd: "", why: "" };
+  mem: {}, ask: null, askSeq: 0, waiter: null, bridgeAt: 0, pageAt: 0, lastCmd: "", why: "", move: null, moveSeq: 0, moveWaiters: new Set() };
 try { if (SPIRE_FILE) { const j = JSON.parse(readFileSync(SPIRE_FILE, "utf8")) || {}; Object.assign(spire.cfg, j.cfg || {}); Object.assign(spire.stats, j.stats || {}); } } catch {}
 const spSave = () => saveFile(SPIRE_FILE, { cfg: spire.cfg, stats: spire.stats });
 function spirePass() {
@@ -6311,6 +6313,36 @@ function spState() {
   if (!s?.inGame) return null;
   return { ...s, deck: spNames(s.deck), relics: s.relics.join(", "), potions: s.potions.join(", "), lastMove: spire.lastWhy || "" };
 }
+// Each move as it's made, for Rosin's avatar on the Windows app to act it out over the game (apps/rosin-desktop/
+// spire-moves.js): what kind of screen, which card on which monster, which of how many options. Only what it needs to
+// know where on the screen to go; the page long-polls GET /api/spire/move.
+function spMoveInfo(msg, cmd, extra = {}) {
+  const gs = msg?.game_state || {}, cs = gs.combat_state, ss = gs.screen_state || {};
+  const mv = { screen: String(gs.screen_type || (msg?.in_game ? "NONE" : "MENU")), cmd: String(cmd || ""), ...extra };
+  if (cs && gs.room_phase === "COMBAT") {
+    mv.hand = (cs.hand || []).length; mv.foes = (cs.monsters || []).map((x) => !x.is_gone && x.current_hp > 0);
+    const m = /^play (\d+)/.exec(cmd || "");
+    if (m) { const c = cs.hand?.[Number(m[1]) - 1]; if (c) mv.card = { type: String(c.type || ""), name: String(c.name || "").slice(0, 40) }; }
+  }
+  if (gs.screen_type === "MAP") mv.cols = (ss.next_nodes || []).map((n) => n.x);
+  mv.count = (gs.choice_list || []).length;
+  if (gs.screen_type === "CARD_REWARD") mv.count = (ss.cards || []).length;
+  if (gs.screen_type === "EVENT") mv.count = (ss.options || []).length;
+  return mv;
+}
+function spMove(mv) {
+  spire.move = { n: ++spire.moveSeq, at: Date.now(), ...mv };
+  for (const w of spire.moveWaiters) { spire.moveWaiters.delete(w); try { w(); } catch {} }
+}
+async function spMoveGet(url) {
+  const since = Math.floor(Number(url.searchParams.get("since")) || 0), wait = Math.max(0, Math.min(25, Number(url.searchParams.get("wait")) || 0));
+  const out = () => ({ move: spire.move && spire.move.n > since ? spire.move : null, age: spire.move ? Date.now() - spire.move.at : null, seq: spire.moveSeq });
+  if (since > spire.moveSeq) return { ...out(), move: spire.move };   // the laptop restarted
+  if (!(spire.move && spire.move.n > since) && wait) {
+    await new Promise((r) => { const w = () => { clearTimeout(t); spire.moveWaiters.delete(w); r(); }; const t = setTimeout(w, wait * 1000); spire.moveWaiters.add(w); });
+  }
+  return out();
+}
 async function spStep(b) {
   const m = b?.msg;
   if (!m || typeof m !== "object" || Array.isArray(m)) throw fail(400, "No game state.");
@@ -6346,6 +6378,7 @@ async function spStep(b) {
     if (spire.cfg.think && Date.now() - spire.pageAt < 30000) {
       if (spire.waiter) spire.waiter.r(null);
       spire.ask = { id: ++spire.askSeq, kind: a.kind, q: a.q, options: labels, pick: a.pick, until: Date.now() + SP_THINK_MS };
+      spMove(spMoveInfo(msg, "", { think: true, kind: a.kind, options: a.options.length, pick: a.pick, cols: msg.game_state?.screen_type === "MAP" ? (msg.game_state.screen_state?.next_nodes || []).map((n) => n.x) : undefined }));
       spEvent({ kind: "choice", big: true, ask: spire.ask.id, text: `${a.q}? ${labels.map((l, i) => `${i + 1}) ${l}`).join("; ")}. Your gut says ${a.pick + 1}.` });
       got = await new Promise((r) => { const t = setTimeout(() => r(null), SP_THINK_MS); spire.waiter = { id: spire.ask.id, r: (v) => { clearTimeout(t); r(v); } }; });
       spire.waiter = null; spire.ask = null; bump();
@@ -6361,6 +6394,7 @@ async function spStep(b) {
   if (d.end && spire.mem.plays?.length) { spEvent({ kind: "turn", text: `Turn ${msg.game_state?.combat_state?.turn || ""}: played ${spire.mem.plays.join(", ")}.` }); spire.mem.plays = []; }
   else if (d.end) spire.mem.plays = [];
   if (!/^[a-z]+( [A-Za-z0-9_-]+){0,3}$/.test(cmd)) cmd = "state";
+  spMove(spMoveInfo(msg, cmd, d.ask ? { kind: d.ask.kind, options: d.ask.options.length } : {}));
   // the moment a run ends gets a little longer on screen, so Rosin can talk about it
   await new Promise((r) => setTimeout(r, (SP_SPEED[spire.cfg.speed] ?? SP_SPEED.normal) + (msg.game_state?.screen_type === "GAME_OVER" ? SP_OVER_MS : 0)));
   spire.lastCmd = cmd; spire.lastWhy = why;
@@ -6628,6 +6662,10 @@ const server = http.createServer(async (req, res) => {
       if (!allowed((mcKind === "claim" ? "mc:" : "mcdo:") + clientIp(req), mcKind === "claim" ? MC_PER_IP : MC_DO)) return send(res, 429, { error: "That's a lot of Minecraft orders. Wait a few minutes." }, origin);
       const b = await readJson(req);
       return send(res, 200, mcKind === "settings" ? mcSettings(b) : mcKind === "do" ? mcDo(b) : mcClaim(b), origin);
+    }
+    if (req.method === "GET" && url.pathname === "/api/spire/move") {
+      if (!allowed("spmove:" + clientIp(req), SP_STEP)) return send(res, 429, { error: "Too many checks. Wait a few minutes." }, origin);
+      return send(res, 200, await spMoveGet(url), origin);
     }
     if (req.method === "GET" && url.pathname === "/api/spire") {
       if (!allowed("sp:" + clientIp(req), SP_PER_IP)) return send(res, 429, { error: "Too many Slay the Spire checks. Wait a few minutes." }, origin);

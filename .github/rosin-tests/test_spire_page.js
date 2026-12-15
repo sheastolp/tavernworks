@@ -46,7 +46,7 @@ function reply(b) {
   if (isCommentary(b)) return { message: { content: "[excited] Up the Spire we go, one bad decision at a time." } };
   return { message: { content: "[happy] Aye." } };
 }
-async function device(browser, { w, h, mob, ua, asks }) {
+async function device(browser, { w, h, mob, ua, asks, desk }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!mob, hasTouch: !!mob || /Edg/.test(ua || ""), userAgent: ua });
   const HD = { "Access-Control-Allow-Origin": SITE, "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "*" };
   await ctx.route(TAILNET + "/**", async (r) => {
@@ -63,6 +63,8 @@ async function device(browser, { w, h, mob, ua, asks }) {
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)(?!sheamus-tuf)/, (r) => r.abort());
   await ctx.addInitScript(require("./live_init.js"));
+  // the Windows app's preload: the page passes each Slay the Spire move to the app, here kept for the test to read
+  if (desk) await ctx.addInitScript(() => { window.__moves = []; window.RosinDesk = { spireMove: (m) => window.__moves.push(m), minimized: () => false }; });
   await ctx.addInitScript((KEY) => {
     if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1");
     localStorage.setItem("tavernworks.gateKey", KEY);
@@ -116,7 +118,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     ok(await p.locator("#spire a", { hasText: "rosin-spire.ps1" }).getAttribute("href") === SITE + "/local-ai/gate/spire/rosin-spire.ps1", "phone: the bridge is there to download");
 
     // the Legion Go 2 is open too: only one of them may speak each moment
-    const { ctx: ctx2, page: l } = await device(browser, { w: 1280, h: 800, ua: LEGION, asks: asks2 });
+    const { ctx: ctx2, page: l } = await device(browser, { w: 1280, h: 800, ua: LEGION, asks: asks2, desk: true });
     await p.locator("#spire label.chk", { hasText: "Rosin plays" }).locator("input").check();
     ok(await until(async () => /Waiting for the game/.test(await panelText(p))), "phone: ticked, it waits for the game", await panelText(p));
     await p.locator("#spire label.field", { has: p.locator("span", { hasText: /^Speed$/ }) }).locator("select").selectOption("fast");
@@ -136,6 +138,10 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     ok(cardAsks[0] && /playing your own run of Slay the Spire right now/.test(cardAsks[0].messages[0].content), "the system prompt tells Rosin it's playing");
     ok(await until(() => T.died, 90000), "the run goes on to its end", T.cmds.slice(-10));
     ok(T.bad.length === 0, "the game never turned a command away", T.bad);
+    const passed = await l.evaluate(() => window.__moves);
+    ok(passed.some((m) => /^play \d+/.test(m.cmd) && Array.isArray(m.foes)) && passed.some((m) => m.cmd === "end"), "in the Windows app, the page passes each move on for Rosin's avatar to act out", passed.slice(0, 6));
+    ok(passed.length > 8 && passed.every((m, i) => !i || m.n > passed[i - 1].n), "in order, none twice", passed.map((m) => m.n));
+    ok(!(await p.evaluate(() => "__moves" in window)), "the phone (not the Windows app) passes nothing on");
     const deaths = () => [...asks, ...asks2].filter((b) => isCommentary(b) && /Died on floor 3, to Gremlin Nob/.test(lastUser(b)) && !(b.messages || []).some((m) => m.role === "tool"));
     ok(await until(() => deaths().length, 30000), "Rosin comments on dying to the elite", [...asks, ...asks2].map(lastUser).join("\n").slice(-1500));
     await wait(5000);

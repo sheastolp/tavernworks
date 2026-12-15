@@ -47,6 +47,9 @@
   #gaze.on { display: block; }
   #gaze img { position: absolute; left: 0; top: 0; width: 150px; height: 150px; transition: transform .35s ease-out; }
   @keyframes bob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
+  /* Playing Slay the Spire: a quick press as Rosin plays a card or picks something (buddy.js, main.js). */
+  #rosin.tap { animation: tap .32s ease-out; }
+  @keyframes tap { 0% { transform: scale(1); } 35% { transform: scale(.82) translateY(10px); } 70% { transform: scale(1.08); } 100% { transform: scale(1); } }
   #bubble { position: absolute; left: 50%; bottom: 226px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 16px);
             box-sizing: border-box; background: #f3dcc0; color: #2a1308; border: 2px solid #8c2c14; border-radius: 16px; padding: 8px 12px;
             font: 15px/1.35 "Segoe UI", system-ui, sans-serif; opacity: 0; transition: opacity .15s; pointer-events: none; }

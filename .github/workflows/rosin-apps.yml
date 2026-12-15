@@ -152,6 +152,9 @@ jobs:
           # Off-stream clips: the recorder (replay.js) records this screen in pieces, finishes one on request, and cleans up.
           ROSIN_REPLAY_TEST=1 timeout 150 xvfb-run -a -s "-screen 0 1600x1000x24" npx electron . --no-sandbox 2>&1 | grep "ROSIN-REPLAY" | tee replay.log
           grep -q "ROSIN-REPLAY RESULT .* 0 failed" replay.log
+          # Slay the Spire: just-Rosin flies over a pretend game window to each move (spire-moves.js) and goes home after.
+          ROSIN_SPIRE_TEST=1 timeout 120 xvfb-run -a -s "-screen 0 1600x1000x24" npx electron . --no-sandbox 2>&1 | grep "ROSIN-SPIRE" | tee spire.log
+          grep -q "ROSIN-SPIRE RESULT .* 0 failed" spire.log
           for f in shots/*.png; do
             n=$(basename "$f" .png)
             python3 -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGBA');bg=Image.new('RGBA',im.size,(70,90,140,255));bg.alpha_composite(im);bg=bg.convert('RGB');bg.thumbnail((420,620));bg.save(sys.argv[2],quality=60)" "$f" "$n.jpg"
@@ -186,6 +189,15 @@ jobs:
         run: |
           ROSIN_REPLAY_TEST=1 npx electron . 2>&1 | grep "ROSIN-REPLAY" | tee replay.log
           grep -q "ROSIN-REPLAY RESULT .* 0 failed" replay.log
+      # Slay the Spire on real Windows (screen scaling and all): just-Rosin flies to each move over a pretend game window.
+      - name: Rosin acts out Slay the Spire moves on Windows
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: apps/rosin-desktop
+        shell: bash
+        run: |
+          ROSIN_SPIRE_TEST=1 npx electron . 2>&1 | grep "ROSIN-SPIRE" | tee spire.log
+          grep -q "ROSIN-SPIRE RESULT .* 0 failed" spire.log
       - uses: actions/upload-artifact@v4
         with:
           name: Rosin-windows

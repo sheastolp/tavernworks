@@ -185,3 +185,9 @@ window.addEventListener("pointerup", (e) => {
   setOver(onRosin(e.clientX, e.clientY) || onBar(e.clientX, e.clientY));
 });
 window.addEventListener("contextmenu", (e) => { e.preventDefault(); if (onRosin(e.clientX, e.clientY)) api.send("menu"); });
+
+// ---------- Rosin plays Slay the Spire: a little tap as it plays a card, hits a monster or picks (main.js flies it) ----------
+if (api.onSpireTap) api.onSpireTap(() => {
+  img.classList.remove("tap"); void img.offsetWidth; img.classList.add("tap");
+});
+img.addEventListener("animationend", (e) => { if (e.animationName === "tap") img.classList.remove("tap"); });

@@ -81,16 +81,26 @@ function pickGame(list, fg) {
 }
 
 // The PowerShell that main.js keeps running (hidden): every 8 seconds, one line with the programs that have a window,
-// where each was started from, and which is in front. Get-Process is the same list Task Manager shows.
+// where each was started from, and which is in front. Get-Process is the same list Task Manager shows. For Slay the
+// Spire's window, also where its picture is on the screen (r: left, top, width, height in screen pixels).
 const PS_SCRIPT = `
 $ErrorActionPreference = 'SilentlyContinue'
-Add-Type -Namespace RosinW -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);'
+Add-Type -Namespace RosinW -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [StructLayout(LayoutKind.Sequential)] public struct R { public int L; public int T; public int W; public int H; } [StructLayout(LayoutKind.Sequential)] public struct Pt { public int X; public int Y; } [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r); [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref Pt p); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);'
 while ($true) {
   [uint32]$fg = 0
   try { [void][RosinW.U]::GetWindowThreadProcessId([RosinW.U]::GetForegroundWindow(), [ref]$fg) } catch {}
   $l = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path } | ForEach-Object {
     $t = 0; try { $t = $_.StartTime.Ticks } catch {}
-    @{ i = $_.Id; p = $_.Path; w = $_.MainWindowTitle; t = $t }
+    # Slay the Spire's window: where its picture is on the screen, so Rosin's avatar can play over it (spire-moves.js)
+    $r = $null
+    if ($_.MainWindowTitle -like 'Slay the Spire*') { try {
+      $h = $_.MainWindowHandle
+      if (-not [RosinW.U]::IsIconic($h)) {
+        $c = New-Object RosinW.U+R; $o = New-Object RosinW.U+Pt
+        if ([RosinW.U]::GetClientRect($h, [ref]$c) -and [RosinW.U]::ClientToScreen($h, [ref]$o)) { $r = @($o.X, $o.Y, $c.W, $c.H) }
+      }
+    } catch {} }
+    @{ i = $_.Id; p = $_.Path; w = $_.MainWindowTitle; t = $t; r = $r }
   })
   [Console]::Out.WriteLine('ROSINGAMES ' + (ConvertTo-Json -InputObject @{ fg = $fg; l = $l } -Compress -Depth 3))
   [Console]::Out.Flush()
@@ -109,4 +119,13 @@ function parseLine(line) {
   } catch { return null; }
 }
 
-module.exports = { gameFromPath, pickGame, parseLine, PS_SCRIPT, tidy };
+// Where Slay the Spire's picture is on the screen, from a line's list: { x, y, width, height } in screen pixels, or null.
+function spireRect(list) {
+  for (const it of Array.isArray(list) ? list : []) {
+    const r = it && Array.isArray(it.r) ? it.r.map(Number) : null;
+    if (r && r.length === 4 && r.every(Number.isFinite) && r[2] >= 200 && r[3] >= 150) return { x: r[0], y: r[1], width: r[2], height: r[3] };
+  }
+  return null;
+}
+
+module.exports = { gameFromPath, pickGame, parseLine, spireRect, PS_SCRIPT, tidy };
