@@ -447,11 +447,15 @@ itself, as the hero picked in the panel. The game window goes to OBS like any ga
    like `command=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Rosin/rosin-spire.ps1 -Gate https://… -Pass …`
    (forward slashes, no spaces in the path: CommunicationMod splits the line at spaces).
    With Node instead: `command=node C:/Rosin/rosin-spire.mjs --gate https://… --pass …`.
-5. Tick **Rosin plays** in the panel and start the game with mods. Rosin takes over from the main menu.
+5. In the same file, change `runAtGameStart=false` to `runAtGameStart=true`. CommunicationMod doesn't start the bridge
+   by itself otherwise (in the game, Mods → CommunicationMod → Config has the same switch, "Start external process at
+   game launch", and a "Start external process" button for right now).
+6. Tick **Rosin plays** in the panel and start the game with mods. Rosin takes over from the main menu.
 
 "Rosin, play Slay the Spire" / "Rosin, stop playing Slay the Spire" switch it on and off. While it's off, the bridge
 just waits and you can play yourself. **New pass** in the panel makes a new spire pass (the old bridge line stops
-working). If the game seems stuck, CommunicationMod's log (in the same folder) shows what the bridge said.
+working). If the game seems stuck, `communication_mod_errors.log` in the game's install folder (Steam: right-click Slay
+the Spire → Manage → Browse local files) has what the bridge said; it waits 10 s for the bridge to say it's ready.
 
 `GET /api/spire`, `POST /api/spire/settings { on, character, ascension, style, think, speed, chatty }` (character
 `IRONCLAD`, `THE_SILENT`, `DEFECT`, `WATCHER` or `random`; style `careful` or `bold`; speed `slow`, `normal` or `fast`),
