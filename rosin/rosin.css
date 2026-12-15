@@ -670,6 +670,13 @@ body.mirror.mirror-green #embers { display: none; }
 /* ?bg=clear: see-through, for an OBS Browser Source (?from=app). */
 html.mirror-clear, body.mirror.mirror-clear { background: transparent !important; }
 body.mirror.mirror-clear #embers { display: none; }
+/* &spire=1: the Slay the Spire overlay, as big as the game, Rosin small and flying to its spots (rosin-mirror.js). */
+body.mirror-spire #stage { display: block; padding: 0; }
+body.mirror-spire #rosin { position: absolute; height: 17vh !important; width: calc(17vh * 1382 / 1698) !important;
+  left: calc(var(--sp-x, 0.5) * 100vw - 17vh * 1382 / 1698 / 2); top: calc(var(--sp-y, 0.35) * 100vh - 17vh * 0.8);
+  opacity: 0; transition: left var(--sp-ms, 0ms) ease-in-out, top var(--sp-ms, 0ms) ease-in-out, opacity .5s, filter .12s; }
+body.mirror-spire.spire-on #rosin { opacity: 1; }
+body.mirror-spire #rosin.sp-tap { filter: brightness(1.45) drop-shadow(0 0 14px rgba(255, 170, 80, .9)); }
 
 /* Under the version: whether this device syncs through the laptop, and whether Spotify is shared (rosin-sync.js). */
 #more .sync-ver { order: 100; border-top: 0; margin-top: 0; padding-top: 2px; font-size: 13px; }

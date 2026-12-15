@@ -225,7 +225,8 @@
     { id: "compass", panel: "compass", label: "Compass settings", range: [/^Track my mood over time/, null] },
     { id: "mcplay-more", panel: "mcplay", label: "More Minecraft options", rows: [/^Sign-in/, /^Stream view/, /^Version/] },
     { id: "mcplay-obs", panel: "mcplay", label: "Set up in OBS", range: [/^On stream$/, null] },
-    { id: "spire-setup", panel: "spire", label: "Set up the game", range: [/^Set up the game$/, null] },
+    { id: "spire-setup", panel: "spire", label: "Set up the game", range: [/^Set up the game$/, /^On stream \(OBS\)$/] },
+    { id: "spire-obs", panel: "spire", label: "On stream (OBS)", range: [/^On stream \(OBS\)$/, null] },
     { id: "wos", panel: "wos", label: "Words options",
       rows: [/^How often/, /^How many/, /^Leave the longest words/, /^The game in OBS/, /^Onrizon/] },
   ];

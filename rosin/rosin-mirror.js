@@ -12,6 +12,11 @@
  * gets the same messages from the app instead, at http://127.0.0.1:8796 (apps/rosin-desktop/main.js; ?port= to change).
  * With ?bg=clear that's a see-through Rosin, sized and placed like any browser source. Sheamus, Dec 6: "the background
  * needs to be transparent".
+ *
+ * &spire=1: the Slay the Spire overlay. Sheamus, Dec 15: "Rosin does not show on obs". OBS's Game or Window Capture of
+ * the game never includes just-Rosin's own window, so this browser source, the size of the game and laid exactly over
+ * it, shows a small Rosin flying to the same spots (the app sends them as parts of the game's picture). Rosin only
+ * shows here while it's playing; no subtitles unless &subs=1.
  */
 (() => {
   const R = window.Rosin;
@@ -76,7 +81,19 @@
   root.classList.add("mirror");
   if (q.get("bg") === "green") body.classList.add("mirror-green");
   else if (q.get("bg") === "clear") { body.classList.add("mirror-clear"); root.classList.add("mirror-clear"); }
-  if (q.get("subs") === "0") body.classList.remove("subs"); else body.classList.add("subs");
+  const SPIRE = FROM_APP && q.get("spire") === "1";
+  if (q.get("subs") === "0" || (SPIRE && q.get("subs") !== "1")) body.classList.remove("subs"); else body.classList.add("subs");
+  const rosinEl = document.getElementById("rosin");
+  let tapT = 0;
+  const spire = (p) => {   // { on, x, y, ms, tap }: where Rosin's middle goes, as parts of the game's picture
+    if (!SPIRE || !rosinEl || !p) return;
+    const n = (v, d) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : d);
+    root.style.setProperty("--sp-x", n(p.x, 0.5)); root.style.setProperty("--sp-y", n(p.y, 0.35));
+    root.style.setProperty("--sp-ms", `${Math.min(5000, Math.max(0, Number(p.ms) || 0))}ms`);
+    body.classList.toggle("spire-on", !!p.on);
+    if (p.tap) { rosinEl.classList.add("sp-tap"); clearTimeout(tapT); tapT = setTimeout(() => rosinEl.classList.remove("sp-tap"), 260); }
+  };
+  if (SPIRE) { body.classList.add("mirror-spire"); spire({ on: false }); }
   document.title = "Rosin – Stream";
   document.getElementById("wake")?.remove();
   document.getElementById("badge")?.remove();
@@ -91,6 +108,7 @@
   const onMsg = (e) => {
     const { m, a } = e.data || {};
     heard = Date.now(); body.classList.remove("mirror-alone");
+    if (m === "spire") { spire(a?.[0]); return; }
     if (m === "snap") {
       const s = a[0] || {};
       if (s.face) R.setExpression(s.face, 0);
