@@ -57,16 +57,21 @@
   // In Rosin's Windows app: each move, as it's made, goes to the app, which flies just-Rosin over the game to act it out
   // (apps/rosin-desktop/spire-moves.js). Sheamus, Dec 15: "Make your avatar float around the screen and play the game".
   const desk = window.RosinDesk && typeof window.RosinDesk.spireMove === "function" ? window.RosinDesk : null;
+  // Whether the avatar can play along here, for the panel to say: "" (not the Windows app), "app" (the app is too old),
+  // "gate" (the laptop's gate is too old), "wait" (no move yet), "ok".
+  const inApp = window.RosinDevice === "windows-app" || !!window.RosinDesk || /[?&]app=desktop\b/.test(location.search);
+  let avatar = inApp ? (desk ? "wait" : "app") : "";
   if (desk) (async () => {
     let since = -1;
     while (true) {
       if (!up() || desk.minimized?.()) { since = -1; await new Promise((r) => setTimeout(r, 3 * SEC)); continue; }
       try {
         const r = await fetch(GATE + `/api/spire/move?since=${Math.max(0, since)}&wait=20`, H.gopts({ signal: H.timeout(30 * SEC), cache: "no-store" }));
+        if (r.status === 404) { avatar = "gate"; draw(); await new Promise((res) => setTimeout(res, 30 * SEC)); continue; }
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
         if (since < 0) since = j.seq || 0;                                 // start from now, not from an old move
-        else if (j.move) { since = j.move.n; if (j.age != null && j.age < 10 * SEC) desk.spireMove(j.move); }
+        else if (j.move) { since = j.move.n; if (j.age != null && j.age < 10 * SEC) { desk.spireMove(j.move); if (avatar !== "ok") { avatar = "ok"; draw(); } } }
         else since = Math.min(since, j.seq || 0);
       } catch { await new Promise((r) => setTimeout(r, 5 * SEC)); }
     }
@@ -267,10 +272,16 @@
     if (!r) return "Connected. Starting a run…";
     return `${CHARS[r.char] || "Rosin"}, Act ${r.act}, floor ${r.floor}: ${r.hp}/${r.maxHp} HP, ${r.gold} gold, ${r.deck} cards` + (r.foes?.length ? `. Fighting ${r.foes.join(", ")}.` : ".");
   }
+  function avatarLine() {
+    if (avatar === "app") return " Rosin's avatar can't play along yet: install the newest Rosin Windows app.";
+    if (avatar === "gate") return " Rosin's avatar can't play along yet: the laptop's gate needs its update.";
+    if (avatar === "ok") return " Rosin's avatar is playing along over the game.";
+    return "";
+  }
   function draw() {
     if (panel.hidden) return;
     const n = S.now;
-    nowP.textContent = stateLine();
+    nowP.textContent = stateLine() + (up() ? avatarLine() : "");
     const a = n?.ask;
     askP.hidden = !a;
     if (a) askP.textContent = `Rosin is choosing: ${a.q}. ${a.options.map((o, i) => `${i + 1}) ${o}`).join("; ")}.`;

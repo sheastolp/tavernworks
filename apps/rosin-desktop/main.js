@@ -161,7 +161,7 @@ function miniLayout() {
   return { bounds: { x, y, width: w, height: h }, orb: { x: Math.round(c.x - MINI / 2 - x), y: Math.round(c.y - MINI / 2 - y) }, below };
 }
 function placeBuddy() {
-  if (!buddy || buddy.isDestroyed()) return;
+  if (!buddy || buddy.isDestroyed() || puppet.on) return;
   if (settings.mini) {
     const L = miniLayout();
     miniOrb = L.orb;
@@ -367,7 +367,7 @@ function applyMode(focus) {
     placeBuddy();
     buddy.showInactive();
   } else {
-    buddy.hide();
+    if (!puppet.on) buddy.hide();                    // playing Slay the Spire, Rosin stays out over the game
     if (win.isMinimized()) win.restore();
     if (focus) { win.show(); win.focus(); } else win.showInactive();
   }
@@ -591,7 +591,7 @@ ipcMain.on("rosin-buddy-drag", (e, dx, dy) => {
 // the gate plays the game; this is Rosin acting it out where viewers can see.
 const SPIRE = require("./spire-moves.js");
 let spireRect = null, spireRectAt = 0;
-const puppet = { on: false, lastAt: 0, holdUntil: 0, timer: null, queue: [], flying: false, idleTimer: null };
+const puppet = { on: false, shown: false, lastAt: 0, holdUntil: 0, timer: null, queue: [], flying: false, idleTimer: null };
 /** The game's picture on the screen, in the app's units: from the hidden PowerShell, else the whole main screen. */
 function spireArea() {
   if (spireRect && Date.now() - spireRectAt < 30000) {
@@ -599,7 +599,29 @@ function spireArea() {
   }
   return screen.getPrimaryDisplay().bounds;
 }
-const puppetCan = () => buddy && !buddy.isDestroyed() && !hidden && settings.buddy && !settings.mini && !dragFrom && Date.now() >= puppet.holdUntil;
+// Rosin plays along whether the app window is open or Rosin is the small orb: it comes out at full size over the game
+// while it plays, and goes back to how it was a while after the last move. Only "Hide Rosin" keeps it away.
+const puppetCan = () => buddy && !buddy.isDestroyed() && !hidden && !dragFrom && Date.now() >= puppet.holdUntil;
+function puppetShow() {
+  if (puppet.on) return;
+  puppet.shown = settings.mini || !buddy.isVisible();   // brought out for the game: put back after
+  if (settings.mini) {
+    const b = buddy.getBounds();
+    buddy.setBounds({ x: b.x, y: b.y, width: BUDDY[0], height: BUDDY[1] });
+    buddy.webContents.send("rosin-mini-layout", { mini: false });
+  }
+  if (!buddy.isVisible()) buddy.showInactive();
+}
+function puppetDone() {
+  puppet.on = false;
+  const was = puppet.shown; puppet.shown = false;
+  if (!buddy || buddy.isDestroyed()) return;
+  if (settings.buddy && !settings.mini && !was) {   // its own spot, flown back to
+    if (puppetCan()) { const h = buddyBounds(); puppet.queue = [{ x: h.x + BUDDY[0] / 2, y: h.y + BUDDY[1] - RIG_UP + 40, ms: 900 }]; puppetNext(); setTimeout(aimEye, 1000); }
+    return;
+  }
+  applyMode(false);                                  // the app window or the small orb, as before
+}
 function puppetHold() {
   puppet.holdUntil = Date.now() + 20000; puppet.queue = [];
   clearInterval(puppet.timer); puppet.timer = null; puppet.flying = false;
@@ -634,11 +656,7 @@ function puppetIdle() {
   clearTimeout(puppet.idleTimer);
   puppet.idleTimer = setTimeout(() => {
     if (!puppet.on) return;
-    if (Date.now() - puppet.lastAt > 30000) {   // no moves for a while: back to its own spot
-      puppet.on = false;
-      if (puppetCan()) { const h = buddyBounds(); puppet.queue = [{ x: h.x + BUDDY[0] / 2, y: h.y + BUDDY[1] - RIG_UP + 40, ms: 900 }]; puppetNext(); setTimeout(aimEye, 1000); }
-      return;
-    }
+    if (Date.now() - puppet.lastAt > 30000) { puppetDone(); return; }   // no moves for a while: back to how it was
     if (!puppet.flying && puppetCan() && Date.now() - puppet.lastAt > 1500) { puppet.queue = [SPIRE.idleSpot(spireArea())]; puppetNext(); }
     puppetIdle();
   }, 2600);
@@ -649,6 +667,7 @@ function spireMove(raw) {
   if (!mv || !puppetCan()) return;
   const pts = SPIRE.path(mv, spireArea());
   if (!pts.length) return;
+  puppetShow();
   puppet.on = true; puppet.lastAt = Date.now();
   puppet.queue = pts;                 // a new move takes over from whatever was still going
   clearInterval(puppet.timer); puppet.timer = null;
@@ -698,6 +717,22 @@ if (process.env.ROSIN_SPIRE_TEST) app.whenReady().then(() => setTimeout(async ()
     await wait(4200);
     const back = mid();
     check(Math.abs(back.x - home.x) < 40 && Math.abs(back.y - home.y) < 60 && !puppet.on, "a while after the last move it goes back to its own spot", { back, home });
+    // With the app window open, Rosin still comes out and plays, then goes away again
+    setBuddy(false, false); await wait(800);
+    check(!buddy.isVisible() && win.isVisible(), "the app window open: just-Rosin is away", buddy.isVisible());
+    spireMove({ screen: "NONE", cmd: "end", hand: 0, foes: [true] }); await wait(700);
+    m = mid();
+    check(buddy.isVisible() && m.x > area.x + area.width * 0.75, "the app window open: Rosin still comes out and plays over the game", { vis: buddy.isVisible(), m });
+    puppet.lastAt = Date.now() - 31000; puppetIdle(); await wait(3200);
+    check(!buddy.isVisible() && win.isVisible() && !puppet.on, "then goes away again, leaving the app window as it was", { vis: buddy.isVisible() });
+    // As the small orb: full size while it plays, the orb again after
+    setBuddy(true, false); settings.mini = true; placeBuddy(); await wait(800);
+    const orb = buddy.getBounds();
+    spireMove({ screen: "NONE", cmd: "end", hand: 0, foes: [true] }); await wait(700);
+    check(buddy.getBounds().width === BUDDY[0] && buddy.isVisible(), "the small orb: Rosin plays at full size", buddy.getBounds());
+    puppet.lastAt = Date.now() - 31000; puppetIdle(); await wait(3200);
+    check(buddy.getBounds().width === orb.width && !puppet.on, "then it's the small orb again", { now: buddy.getBounds(), orb });
+    settings.mini = false;
   } catch (e) { bad++; console.log("ROSIN-SPIRE FAIL", e.stack); }
   console.log(`ROSIN-SPIRE RESULT ${ok} passed, ${bad} failed`);
   quitting = true; app.quit();
