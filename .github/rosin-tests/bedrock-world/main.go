@@ -19,7 +19,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sandertv/go-raknet"
+	"github.com/sandertv/gophertunnel/minecraft"
 	"log/slog"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -147,6 +150,11 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	// Newer Dragonfly listens over NetherNet only. Rosin joins servers over RakNet, like a real Bedrock server, so
+	// listen there instead.
+	c.Listeners = []func(server.Config) (server.Listener, error){func(sc server.Config) (server.Listener, error) {
+		return server.ListenNetwork(sc, rakNet{}, addr)
+	}}
 	srv := c.New()
 	srv.CloseOnProgramEnd()
 	w := srv.World()
@@ -286,4 +294,19 @@ func logLevel() slog.Level {
 		return slog.LevelDebug
 	}
 	return slog.LevelWarn
+}
+
+// rakNet is gophertunnel's RakNet network with a logger set (its own zero value has none and panics when used).
+type rakNet struct{}
+
+func (rakNet) DialContext(ctx context.Context, address string) (net.Conn, error) {
+	return raknet.Dialer{ErrorLog: slog.Default()}.DialContext(ctx, address)
+}
+
+func (rakNet) PingContext(ctx context.Context, address string) ([]byte, error) {
+	return raknet.Dialer{ErrorLog: slog.Default()}.PingContext(ctx, address)
+}
+
+func (rakNet) Listen(address string) (minecraft.NetworkListener, error) {
+	return raknet.ListenConfig{ErrorLog: slog.Default()}.Listen(address)
 }
