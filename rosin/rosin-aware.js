@@ -146,8 +146,11 @@
     store.set("aware.d." + id, { ...m, at: Date.now() });
   }
   const shareSoon = () => { clearTimeout(shareT); shareT = setTimeout(share, 20000); };
+  // Only devices that have something to add count: a browser that opened Rosin once and was never talked to still
+  // shares its zeros, and the laptop keeps up to 16 of them, so without this "across your N devices" counts ghosts.
+  const adds = (o) => o && (o.said > 0 || o.talk > 0 || o.thoughts > 0);
   function totals() {
-    const m = mine(), list = Object.values(others);
+    const m = mine(), list = Object.values(others).filter(adds);
     return {
       since: Math.min(m.since, ...list.map((o) => o.since || Infinity)),
       said: m.said + list.reduce((a, o) => a + o.said, 0),

@@ -105,10 +105,15 @@ const lastAnswer = (p) => p.evaluate(() => { const h = window.RosinBrain._hooks.
     await P.evaluate(() => { window.__said = []; });
     await P.evaluate(() => window.RosinBrain.ask("Tell me about the tavern"));
     ok(!(await thinking(P)), "no ... after a reply that stalled" + tag);
+    // The first line is still on screen for about 3.6 s (voice off: 600 ms + 75 ms a letter) when the 3 s stall limit
+    // lets the reply go, so the rest comes out once that line is done: wait for it rather than read it the same moment.
+    // (the chat and the status are read first, as soon as the reply is let go)
+    const kept = await lastAnswer(P), st = await status(P);
+    await until(async () => /bard is about to/.test(await said(P)), 8000);
     const sa = await said(P);
     ok(/torches are lit/.test(sa) && /bard is about to/.test(sa), "what it had written is said, up to where it stopped" + tag, sa);
-    ok(/bard is about to/.test(await lastAnswer(P)), "and kept in the chat" + tag, await lastAnswer(P));
-    ok(/said what it had/i.test(await status(P)), "the status says it went quiet partway" + tag, await status(P));
+    ok(/bard is about to/.test(kept), "and kept in the chat" + tag, kept);
+    ok(/said what it had/i.test(st), "the status says it went quiet partway" + tag, st);
 
     mode = "think";
     const t1 = Date.now();
