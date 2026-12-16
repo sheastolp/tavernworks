@@ -161,7 +161,7 @@ function miniLayout() {
   return { bounds: { x, y, width: w, height: h }, orb: { x: Math.round(c.x - MINI / 2 - x), y: Math.round(c.y - MINI / 2 - y) }, below };
 }
 function placeBuddy() {
-  if (!buddy || buddy.isDestroyed()) return;
+  if (!buddy || buddy.isDestroyed() || puppet.on) return;
   if (settings.mini) {
     const L = miniLayout();
     miniOrb = L.orb;
@@ -367,7 +367,7 @@ function applyMode(focus) {
     placeBuddy();
     buddy.showInactive();
   } else {
-    buddy.hide();
+    if (!puppet.on) buddy.hide();                    // playing Slay the Spire, Rosin stays out over the game
     if (win.isMinimized()) win.restore();
     if (focus) { win.show(); win.focus(); } else win.showInactive();
   }
@@ -477,11 +477,15 @@ const OBS_PORT = 8796;
 const OBS_ORIGINS = new Set([`https://${HOST}`, ...(process.env.ROSIN_OBS_ORIGIN ? [process.env.ROSIN_OBS_ORIGIN] : [])]);
 const obsClients = new Set();
 const askSnap = () => { if (win && !win.isDestroyed()) win.webContents.send("rosin-mirror-hello"); };
-ipcMain.on("rosin-mirror", (e, d) => {
-  if (!win || e.sender !== win.webContents || !obsClients.size || !d || typeof d.m !== "string" || !Array.isArray(d.a)) return;
-  let line; try { line = JSON.stringify({ m: d.m.slice(0, 30), a: d.a.slice(0, 4) }); } catch { return; }
+function obsSend(m, a) {
+  if (!obsClients.size) return;
+  let line; try { line = JSON.stringify({ m: String(m).slice(0, 30), a: a.slice(0, 4) }); } catch { return; }
   if (line.length > 20000) return;
   for (const res of obsClients) { try { res.write(`data: ${line}\n\n`); } catch {} }
+}
+ipcMain.on("rosin-mirror", (e, d) => {
+  if (!win || e.sender !== win.webContents || !d || typeof d.m !== "string" || !Array.isArray(d.a)) return;
+  obsSend(d.m, d.a);
 });
 function startObsServer() {
   const http = require("http");
@@ -503,6 +507,7 @@ function startObsServer() {
       const ping = setInterval(() => { try { res.write(": ping\n\n"); } catch {} }, 15000);
       req.on("close", () => { clearInterval(ping); obsClients.delete(res); });
       askSnap();
+      try { res.write(`data: ${JSON.stringify({ m: "spire", a: [{ ...obsSpire, ms: 0, tap: false }] })}\n\n`); } catch {}
       return;
     }
     if (req.method === "POST" && url === "/hello") { req.resume(); askSnap(); res.writeHead(204); return res.end(); }
@@ -591,15 +596,58 @@ ipcMain.on("rosin-buddy-drag", (e, dx, dy) => {
 // the gate plays the game; this is Rosin acting it out where viewers can see.
 const SPIRE = require("./spire-moves.js");
 let spireRect = null, spireRectAt = 0;
-const puppet = { on: false, lastAt: 0, holdUntil: 0, timer: null, queue: [], flying: false, idleTimer: null };
+const puppet = { on: false, shown: false, lastAt: 0, holdUntil: 0, timer: null, queue: [], flying: false, idleTimer: null };
 /** The game's picture on the screen, in the app's units: from the hidden PowerShell, else the whole main screen. */
 function spireArea() {
   if (spireRect && Date.now() - spireRectAt < 30000) {
-    try { return process.platform === "win32" ? screen.screenToDipRect(null, spireRect) : spireRect; } catch { return spireRect; }
+    let r = spireRect;
+    try { if (process.platform === "win32") r = screen.screenToDipRect(null, spireRect); } catch {}
+    // Only a spot that's mostly on a screen: else the whole screen nearest it (never somewhere Rosin can't be seen)
+    const d = screen.getDisplayMatching(r).bounds;
+    const w = Math.min(r.x + r.width, d.x + d.width) - Math.max(r.x, d.x), h = Math.min(r.y + r.height, d.y + d.height) - Math.max(r.y, d.y);
+    if (w > 0 && h > 0 && w * h >= 0.5 * r.width * r.height) return r;
+    return d;
   }
   return screen.getPrimaryDisplay().bounds;
 }
-const puppetCan = () => buddy && !buddy.isDestroyed() && !hidden && settings.buddy && !settings.mini && !dragFrom && Date.now() >= puppet.holdUntil;
+/** A point for Rosin's middle, kept on the screen it's over with all of Rosin showing. */
+function onScreenPoint(x, y) {
+  const a = screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).bounds;
+  const half = 80;   // Rosin is 150 px: its middle stays this far from every edge
+  return { x: Math.min(Math.max(x, a.x + half), a.x + a.width - half), y: Math.min(Math.max(y, a.y + half + 40), a.y + a.height - half) };
+}
+// The OBS overlay (rosin-mirror.js ?view=stream&from=app&bg=clear&spire=1): a see-through page the size of the game,
+// over the game in OBS, where Rosin flies the same way. OBS's Game or Window Capture never shows just-Rosin's own
+// window, so this is what viewers see. Spots go as parts of the game's picture (0 to 1), whatever its size.
+let obsSpire = { on: false, x: 0.5, y: 0.35, ms: 0, tap: false };
+function obsSpireSend(p) {
+  obsSpire = { ...obsSpire, ...p };
+  obsSend("spire", [obsSpire]);
+}
+// Rosin plays along whether the app window is open or Rosin is the small orb: it comes out at full size over the game
+// while it plays, and goes back to how it was a while after the last move. Only "Hide Rosin" keeps it away.
+const puppetCan = () => buddy && !buddy.isDestroyed() && !hidden && !dragFrom && Date.now() >= puppet.holdUntil;
+function puppetShow() {
+  if (puppet.on) return;
+  puppet.shown = settings.mini || !buddy.isVisible();   // brought out for the game: put back after
+  if (settings.mini) {
+    const b = buddy.getBounds();
+    buddy.setBounds({ x: b.x, y: b.y, width: BUDDY[0], height: BUDDY[1] });
+    buddy.webContents.send("rosin-mini-layout", { mini: false });
+  }
+  if (!buddy.isVisible()) buddy.showInactive();
+}
+function puppetDone() {
+  puppet.on = false;
+  obsSpireSend({ on: false, tap: false, ms: 0 });
+  const was = puppet.shown; puppet.shown = false;
+  if (!buddy || buddy.isDestroyed()) return;
+  if (settings.buddy && !settings.mini && !was) {   // its own spot, flown back to
+    if (puppetCan()) { const h = buddyBounds(); puppet.queue = [{ x: h.x + BUDDY[0] / 2, y: h.y + BUDDY[1] - RIG_UP + 40, ms: 900 }]; puppetNext(); setTimeout(aimEye, 1000); }
+    return;
+  }
+  applyMode(false);                                  // the app window or the small orb, as before
+}
 function puppetHold() {
   puppet.holdUntil = Date.now() + 20000; puppet.queue = [];
   clearInterval(puppet.timer); puppet.timer = null; puppet.flying = false;
@@ -608,6 +656,7 @@ function puppetHold() {
 const RIG_UP = 80 + 75;
 /** Fly Rosin's middle to (x, y) in ms, then call done. It looks the way it's going. */
 function flyTo(x, y, ms, done) {
+  ({ x, y } = onScreenPoint(x, y));
   const b = buddy.getBounds();
   const from = { x: b.x, y: b.y }, to = { x: Math.round(x - BUDDY[0] / 2), y: Math.round(y - (BUDDY[1] - RIG_UP) - 40) };   // a little above the spot, not on it
   const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
@@ -625,7 +674,12 @@ function puppetNext() {
   const p = puppet.queue.shift();
   if (!p || !puppetCan()) { puppet.flying = false; return; }
   puppet.flying = true;
+  if (puppet.on) {
+    const a = spireArea();
+    obsSpireSend({ on: true, x: Math.min(1, Math.max(0, (p.x - a.x) / a.width)), y: Math.min(1, Math.max(0, (p.y - a.y) / a.height)), ms: p.ms, tap: false });
+  }
   flyTo(p.x, p.y, p.ms, () => {
+    if (p.tap && puppet.on) obsSpireSend({ tap: true, ms: 0 });
     if (p.tap && buddy && !buddy.isDestroyed()) buddy.webContents.send("rosin-spire-tap");
     puppetNext();
   });
@@ -634,11 +688,7 @@ function puppetIdle() {
   clearTimeout(puppet.idleTimer);
   puppet.idleTimer = setTimeout(() => {
     if (!puppet.on) return;
-    if (Date.now() - puppet.lastAt > 30000) {   // no moves for a while: back to its own spot
-      puppet.on = false;
-      if (puppetCan()) { const h = buddyBounds(); puppet.queue = [{ x: h.x + BUDDY[0] / 2, y: h.y + BUDDY[1] - RIG_UP + 40, ms: 900 }]; puppetNext(); setTimeout(aimEye, 1000); }
-      return;
-    }
+    if (Date.now() - puppet.lastAt > 30000) { puppetDone(); return; }   // no moves for a while: back to how it was
     if (!puppet.flying && puppetCan() && Date.now() - puppet.lastAt > 1500) { puppet.queue = [SPIRE.idleSpot(spireArea())]; puppetNext(); }
     puppetIdle();
   }, 2600);
@@ -649,6 +699,7 @@ function spireMove(raw) {
   if (!mv || !puppetCan()) return;
   const pts = SPIRE.path(mv, spireArea());
   if (!pts.length) return;
+  puppetShow();
   puppet.on = true; puppet.lastAt = Date.now();
   puppet.queue = pts;                 // a new move takes over from whatever was still going
   clearInterval(puppet.timer); puppet.timer = null;
@@ -698,6 +749,46 @@ if (process.env.ROSIN_SPIRE_TEST) app.whenReady().then(() => setTimeout(async ()
     await wait(4200);
     const back = mid();
     check(Math.abs(back.x - home.x) < 40 && Math.abs(back.y - home.y) < 60 && !puppet.on, "a while after the last move it goes back to its own spot", { back, home });
+    // With the app window open, Rosin still comes out and plays, then goes away again
+    setBuddy(false, false); await wait(800);
+    check(!buddy.isVisible() && win.isVisible(), "the app window open: just-Rosin is away", buddy.isVisible());
+    spireMove({ screen: "NONE", cmd: "end", hand: 0, foes: [true] }); await wait(700);
+    m = mid();
+    check(buddy.isVisible() && m.x > area.x + area.width * 0.75, "the app window open: Rosin still comes out and plays over the game", { vis: buddy.isVisible(), m });
+    puppet.lastAt = Date.now() - 31000; puppetIdle(); await wait(3200);
+    check(!buddy.isVisible() && win.isVisible() && !puppet.on, "then goes away again, leaving the app window as it was", { vis: buddy.isVisible() });
+    // As the small orb: full size while it plays, the orb again after
+    setBuddy(true, false); settings.mini = true; placeBuddy(); await wait(800);
+    const orb = buddy.getBounds();
+    spireMove({ screen: "NONE", cmd: "end", hand: 0, foes: [true] }); await wait(700);
+    check(buddy.getBounds().width === BUDDY[0] && buddy.isVisible(), "the small orb: Rosin plays at full size", buddy.getBounds());
+    puppet.lastAt = Date.now() - 31000; puppetIdle(); await wait(3200);
+    check(buddy.getBounds().width === orb.width && !puppet.on, "then it's the small orb again", { now: buddy.getBounds(), orb });
+    settings.mini = false; placeBuddy(); await wait(500);
+    // Never off the screen: a potion at the very top of a game that fills the screen, and a game window mostly off it
+    const whole = (mm) => mm.x - 75 >= d.x && mm.x + 75 <= d.x + d.width && mm.y - 75 >= d.y && mm.y + 75 <= d.y + d.height;
+    spireRect = { x: d.x, y: d.y, width: d.width, height: d.height }; spireRectAt = Date.now();
+    spireMove({ screen: "NONE", cmd: "potion use 0", foes: [true] }); await wait(900);
+    check(whole(mid()), "a potion at the top of the screen: all of Rosin stays on the screen", { m: mid(), d });
+    spireRect = { x: d.x + d.width - 120, y: d.y + d.height - 90, width: 1200, height: 675 }; spireRectAt = Date.now();
+    check(spireArea().width === d.width, "a game spot mostly off the screen: Rosin uses the whole screen instead", spireArea());
+    spireMove({ screen: "NONE", cmd: "end", hand: 0, foes: [true] }); await wait(900);
+    check(whole(mid()), "and stays on the screen", { m: mid(), d });
+    // The OBS overlay hears where Rosin goes, as parts of the game's picture
+    spireRect = { x: d.x + 100, y: d.y + 50, width: 1200, height: 675 }; spireRectAt = Date.now();
+    const heard = [];
+    await new Promise((res) => {
+      const rq = require("http").get({ host: "127.0.0.1", port: OBS_PORT, path: "/mirror" }, (r) => {
+        r.setEncoding("utf8");
+        r.on("data", (c) => { for (const l of c.split("\n")) if (l.startsWith("data: ")) { try { const j = JSON.parse(l.slice(6)); if (j.m === "spire") heard.push(j.a[0]); } catch {} } });
+        setTimeout(() => { spireMove({ screen: "NONE", cmd: "end", hand: 0, foes: [true] }); }, 300);
+        setTimeout(() => { rq.destroy(); res(); }, 1500);
+      });
+      rq.on("error", res);
+    });
+    const end = heard.find((h) => h && h.on && h.x > 0.8 && h.y > 0.7 && h.y < 0.9);
+    check(!!end && heard.some((h) => h.tap), "the OBS overlay hears End Turn, bottom right of the game, and the tap", heard);
+    puppet.lastAt = Date.now() - 31000; puppetIdle(); await wait(3200);
   } catch (e) { bad++; console.log("ROSIN-SPIRE FAIL", e.stack); }
   console.log(`ROSIN-SPIRE RESULT ${ok} passed, ${bad} failed`);
   quitting = true; app.quit();

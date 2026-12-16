@@ -452,12 +452,17 @@ itself, as the hero picked in the panel. The game window goes to OBS like any ga
    game launch", and a "Start external process" button for right now).
 6. Tick **Rosin plays** in the panel and start the game with mods. Rosin takes over from the main menu.
 
-**Rosin's avatar plays along.** With Rosin's Windows app on the same PC, and just-Rosin on the desktop (not the small
-orb), Rosin flies over the game window as it plays: to the card in its hand and onto the monster it hits, to End Turn,
+**Rosin's avatar plays along.** With Rosin's Windows app on the same PC (just-Rosin, the small orb or the app window:
+it comes out at full size while it plays, then goes back), Rosin flies over the game window as it plays: to the card in its hand and onto the monster it hits, to End Turn,
 to the card, path or option it picks, with a little tap each time; while it thinks over a choice it looks across the
 options. Between moves it drifts over the game, and a little while after the run stops it goes back to its spot. Drag
-it and it stays put for 20 s. It never clicks anything: the gate plays, the avatar acts it out for viewers. Capture the
-whole screen (or Rosin's window too) in OBS to show it. This needs the newest Windows app.
+it and it stays put for 20 s. It never clicks anything: the gate plays, the avatar acts it out for viewers. Its spots
+are always kept on the screen. Set the game to Borderless or Windowed: nothing can show over Fullscreen.
+
+**On stream.** OBS's Game Capture or Window Capture of the game doesn't include Rosin's window. Add a Browser Source with
+`https://tavernworks.dev/rosin/?view=stream&from=app&bg=clear&spire=1` (the panel's "Copy the OBS overlay link"), sized
+like the game (1920x1080) and laid exactly over it: a see-through page where a small Rosin flies to the same spots,
+fed by the Windows app on that PC (127.0.0.1:8796). This needs the newest Windows app.
 
 "Rosin, play Slay the Spire" / "Rosin, stop playing Slay the Spire" switch it on and off. While it's off, the bridge
 just waits and you can play yourself. **New pass** in the panel makes a new spire pass (the old bridge line stops

@@ -142,6 +142,9 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     ok(passed.some((m) => /^play \d+/.test(m.cmd) && Array.isArray(m.foes)) && passed.some((m) => m.cmd === "end"), "in the Windows app, the page passes each move on for Rosin's avatar to act out", passed.slice(0, 6));
     ok(passed.length > 8 && passed.every((m, i) => !i || m.n > passed[i - 1].n), "in order, none twice", passed.map((m) => m.n));
     ok(!(await p.evaluate(() => "__moves" in window)), "the phone (not the Windows app) passes nothing on");
+    await openPanel(l);
+    ok(await until(async () => /Rosin's avatar is playing along/.test(await panelText(l)), 10000), "the Windows app's panel says the avatar is playing along", await panelText(l));
+    ok(!/Rosin's avatar (is|can't)/.test(await panelText(p)), "the phone's panel says nothing about an avatar", await panelText(p));
     const deaths = () => [...asks, ...asks2].filter((b) => isCommentary(b) && /Died on floor 3, to Gremlin Nob/.test(lastUser(b)) && !(b.messages || []).some((m) => m.role === "tool"));
     ok(await until(() => deaths().length, 30000), "Rosin comments on dying to the elite", [...asks, ...asks2].map(lastUser).join("\n").slice(-1500));
     await wait(5000);

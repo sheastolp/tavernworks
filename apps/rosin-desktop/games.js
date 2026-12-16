@@ -86,6 +86,10 @@ function pickGame(list, fg) {
 const PS_SCRIPT = `
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -Namespace RosinW -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [StructLayout(LayoutKind.Sequential)] public struct R { public int L; public int T; public int W; public int H; } [StructLayout(LayoutKind.Sequential)] public struct Pt { public int X; public int Y; } [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r); [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref Pt p); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);'
+# Real screen pixels, not Windows' scaled guess for a program that doesn't know about display scaling (with 125% or
+# 150% scaling, or two screens, the game's spot came out wrong and Rosin flew off the screen).
+try { Add-Type -Namespace RosinW -Name D -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+  if (-not [RosinW.D]::SetProcessDpiAwarenessContext([IntPtr](-4))) { [void][RosinW.D]::SetProcessDPIAware() } } catch {}
 while ($true) {
   [uint32]$fg = 0
   try { [void][RosinW.U]::GetWindowThreadProcessId([RosinW.U]::GetForegroundWindow(), [ref]$fg) } catch {}

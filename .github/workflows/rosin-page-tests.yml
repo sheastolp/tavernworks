@@ -316,6 +316,10 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: SHOTS="$RUNNER_TEMP/shots" node test_spire_page.js
+      - name: Rosin's Slay the Spire overlay for OBS
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_spire_overlay.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true

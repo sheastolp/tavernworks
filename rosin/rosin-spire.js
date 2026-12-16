@@ -57,16 +57,21 @@
   // In Rosin's Windows app: each move, as it's made, goes to the app, which flies just-Rosin over the game to act it out
   // (apps/rosin-desktop/spire-moves.js). Sheamus, Dec 15: "Make your avatar float around the screen and play the game".
   const desk = window.RosinDesk && typeof window.RosinDesk.spireMove === "function" ? window.RosinDesk : null;
+  // Whether the avatar can play along here, for the panel to say: "" (not the Windows app), "app" (the app is too old),
+  // "gate" (the laptop's gate is too old), "wait" (no move yet), "ok".
+  const inApp = window.RosinDevice === "windows-app" || !!window.RosinDesk || /[?&]app=desktop\b/.test(location.search);
+  let avatar = inApp ? (desk ? "wait" : "app") : "";
   if (desk) (async () => {
     let since = -1;
     while (true) {
       if (!up() || desk.minimized?.()) { since = -1; await new Promise((r) => setTimeout(r, 3 * SEC)); continue; }
       try {
         const r = await fetch(GATE + `/api/spire/move?since=${Math.max(0, since)}&wait=20`, H.gopts({ signal: H.timeout(30 * SEC), cache: "no-store" }));
+        if (r.status === 404) { avatar = "gate"; draw(); await new Promise((res) => setTimeout(res, 30 * SEC)); continue; }
         if (!r.ok) throw new Error(String(r.status));
         const j = await r.json();
         if (since < 0) since = j.seq || 0;                                 // start from now, not from an old move
-        else if (j.move) { since = j.move.n; if (j.age != null && j.age < 10 * SEC) desk.spireMove(j.move); }
+        else if (j.move) { since = j.move.n; if (j.age != null && j.age < 10 * SEC) { desk.spireMove(j.move); if (avatar !== "ok") { avatar = "ok"; draw(); } } }
         else since = Math.min(since, j.seq || 0);
       } catch { await new Promise((r) => setTimeout(r, 5 * SEC)); }
     }
@@ -219,15 +224,27 @@
   const paceSel = el("select"); for (const [v, t] of [["quiet", "Only big moments"], ["normal", "Now and then"], ["chatty", "Most things"]]) paceSel.append(new Option(t, v));
   const statsP = el("p", "mp-dim");
   const setH = el("p", "mp-h", "Set up the game");
-  const setP = el("p", "mp-dim", "Once, on the PC with Slay the Spire: subscribe to ModTheSpire, BaseMod and CommunicationMod on the Steam Workshop, and start the game with mods (Play With Mods). Save Rosin's bridge as C:/Rosin/rosin-spire.ps1 (the link below), then paste the bridge line into CommunicationMod's config.properties, in %LOCALAPPDATA%\\ModTheSpire\\CommunicationMod (the game makes it the first time it runs with the mod), and change runAtGameStart=false to runAtGameStart=true there. Restart the game with mods: Rosin takes over from the main menu while Rosin plays is ticked. With Rosin's Windows app on the same PC, Rosin's avatar flies over the game and acts out each move. (Or, in the game: Mods → CommunicationMod → Config → Start external process.) If it still waits, communication_mod_errors.log in the game's install folder says why.");
+  const setP = el("p", "mp-dim", "Once, on the PC with Slay the Spire: subscribe to ModTheSpire, BaseMod and CommunicationMod on the Steam Workshop, and start the game with mods (Play With Mods). Save Rosin's bridge as C:/Rosin/rosin-spire.ps1 (the link below), then paste the bridge line into CommunicationMod's config.properties, in %LOCALAPPDATA%\\ModTheSpire\\CommunicationMod (the game makes it the first time it runs with the mod), and change runAtGameStart=false to runAtGameStart=true there. Restart the game with mods: Rosin takes over from the main menu while Rosin plays is ticked. With Rosin's Windows app on the same PC, Rosin's avatar flies over the game and acts out each move (set the game to Borderless or Windowed: nothing shows over Fullscreen). (Or, in the game: Mods → CommunicationMod → Config → Start external process.) If it still waits, communication_mod_errors.log in the game's install folder says why.");
   const dlA = Object.assign(el("a", "", "Download Rosin's bridge (rosin-spire.ps1)"), { href: SITE + "/local-ai/gate/spire/rosin-spire.ps1", download: "rosin-spire.ps1", target: "_blank", rel: "noopener" });
   const copyBtn = el("button", "", "Copy the bridge line"); copyBtn.type = "button";
   const renewBtn = el("button", "", "New pass (the old line stops working)"); renewBtn.type = "button";
   const linkBox = Object.assign(el("textarea"), { readOnly: true, rows: 3, spellcheck: false }); linkBox.hidden = true; linkBox.setAttribute("aria-label", "Bridge line for CommunicationMod");
   const noteP = el("p", "mp-dim"); noteP.setAttribute("aria-live", "polite");
+  // On stream: OBS's Game or Window Capture never shows Rosin's own window, so a see-through browser source laid over the
+  // game shows Rosin flying there instead (rosin-mirror.js &spire=1, fed by the Windows app on the same PC).
+  const OBS_URL = SITE + "/rosin/?view=stream&from=app&bg=clear&spire=1";
+  const obsH = el("p", "mp-h", "On stream (OBS)");
+  const obsP = el("p", "mp-dim", "OBS's Game Capture or Window Capture of Slay the Spire can't see Rosin's window. Add a Browser Source with the link below, set it to 1920 by 1080 (or the game's own size), and lay it exactly over the game in OBS (right-click → Transform → Fit to screen, the same as the game). Rosin flies over the game there while it plays, from Rosin's Windows app on the same PC. In Slay the Spire, use Borderless or Windowed, not Fullscreen, or Rosin can't show over the game on your own screen either.");
+  const obsBtn = el("button", "", "Copy the OBS overlay link"); obsBtn.type = "button";
+  const obsBox = Object.assign(el("textarea"), { readOnly: true, rows: 2, spellcheck: false, value: OBS_URL }); obsBox.hidden = true; obsBox.setAttribute("aria-label", "OBS overlay link");
+  const obsNote = el("p", "mp-dim"); obsNote.setAttribute("aria-live", "polite");
+  obsBtn.addEventListener("click", async () => {
+    if (await H.copy(OBS_URL)) { obsNote.textContent = "Copied. Paste it as the URL of a Browser Source in OBS."; obsBox.hidden = true; }
+    else { obsBox.hidden = false; obsBox.focus(); obsBox.select(); obsNote.textContent = "This app wouldn't copy it. Select it in the box."; }
+  });
   const closeBtn = el("button", "", "Close"); closeBtn.type = "button";
   panel.append(head, nowP, askP, onBox, thinkBox, H.field("Hero", charSel), H.field("Ascension", ascIn), H.field("Style", styleSel), H.field("Speed", speedSel),
-    H.field("Commentary", paceSel), statsP, setH, setP, dlA, copyBtn, renewBtn, linkBox, noteP, closeBtn);
+    H.field("Commentary", paceSel), statsP, setH, setP, dlA, copyBtn, renewBtn, linkBox, noteP, obsH, obsP, obsBtn, obsBox, obsNote, closeBtn);
   async function set(body) {
     try { const j = await call("POST", "/api/spire/settings", body); S.now = j.now; fill(j.settings); noteP.textContent = ""; }
     catch (e) { noteP.textContent = e.message; R.status?.(e.message, true); }
@@ -267,10 +284,16 @@
     if (!r) return "Connected. Starting a run…";
     return `${CHARS[r.char] || "Rosin"}, Act ${r.act}, floor ${r.floor}: ${r.hp}/${r.maxHp} HP, ${r.gold} gold, ${r.deck} cards` + (r.foes?.length ? `. Fighting ${r.foes.join(", ")}.` : ".");
   }
+  function avatarLine() {
+    if (avatar === "app") return " Rosin's avatar can't play along yet: install the newest Rosin Windows app.";
+    if (avatar === "gate") return " Rosin's avatar can't play along yet: the laptop's gate needs its update.";
+    if (avatar === "ok") return " Rosin's avatar is playing along over the game.";
+    return "";
+  }
   function draw() {
     if (panel.hidden) return;
     const n = S.now;
-    nowP.textContent = stateLine();
+    nowP.textContent = stateLine() + (up() ? avatarLine() : "");
     const a = n?.ask;
     askP.hidden = !a;
     if (a) askP.textContent = `Rosin is choosing: ${a.q}. ${a.options.map((o, i) => `${i + 1}) ${o}`).join("; ")}.`;
