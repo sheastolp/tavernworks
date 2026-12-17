@@ -81,14 +81,31 @@
     const scale = Math.min(1, 900 / Math.max(img.width, img.height));
     const G = greyOf(img, scale);
     const { rows, cols } = lineScores(G, 0, G.w, 0, G.h);
-    let best = null;
+    const cands = [];
     const minD = 12, maxD = Math.floor((Math.min(G.w, G.h) - 2) / 9);
     for (let d = minD; d <= maxD; d += 0.5) {
       const r = bestTen(rows, d), c = bestTen(cols, d);
       if (r.at < 0 || c.at < 0) continue;
       // Lines across must run about as long as the board is wide, and the other way: weigh by spacing.
       const score = Math.min(r.score, c.score) / (9 * d);
-      if (!best || score > best.score) best = { score, d, y: r.at, x: c.at };
+      if (score >= 0.35) cands.push({ score, d, y: r.at, x: c.at });
+    }
+    // Those lines were counted across the whole picture, so a small box in a busy patch (the leaderboard's evenly
+    // spaced rows beside the board, a column of chat) can outscore the board: what crosses the box counts, and so does
+    // everything else on its rows. So count again, only inside each of the strongest boxes, and keep the best of those.
+    // The strongest few of each size (a busy screen can fill the top of the list with small boxes alone).
+    cands.sort((a, b) => b.score - a.score);
+    const per = {}, pick = cands.filter((k) => { const band = Math.floor(Math.log2(k.d / minD)); per[band] = (per[band] || 0) + 1; return per[band] <= 4; });
+    let best = null;
+    for (const k of pick) {
+      const pad = k.d * 0.6;
+      const x0 = Math.max(0, Math.floor(k.x - pad)), x1 = Math.min(G.w, Math.ceil(k.x + 9 * k.d + pad));
+      const y0 = Math.max(0, Math.floor(k.y - pad)), y1 = Math.min(G.h, Math.ceil(k.y + 9 * k.d + pad));
+      const L = lineScores(G, x0, x1, y0, y1);
+      const r = bestTen(L.rows, k.d), c = bestTen(L.cols, k.d);
+      if (r.at < 0 || c.at < 0) continue;
+      const score = Math.min(r.score, c.score) / (9 * k.d);
+      if (!best || score > best.score) best = { score, d: k.d, y: r.at, x: c.at };
     }
     if (!best || best.score < 0.35) return null;
     // Sharpen: look again around the board only, at full size.
