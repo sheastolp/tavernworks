@@ -196,7 +196,8 @@ if (mode === "friend") {
         const v = Object.keys(Versions).find((k) => proto && Versions[k] === proto) || (Versions[String(cp.version || "")] ? String(cp.version) : "");
         // Dec 11: his world went to 1.26.70 before bedrock-protocol had it. a world newer than the newest it knows: join
         // with the newest it knows but tell the world it's the world's version. works as long as the update didn't
-        // change the packets Rosin uses. take this out once bedrock-protocol supports the version (issue #848)
+        // change the packets Rosin uses. Dec 16: bedrock-protocol 3.62.0 knows 1.26.70 (his game's 26.71 is the same
+        // protocol, 2259), so this only kicks in again when Minecraft gets ahead of it next time
         const newest = Object.keys(Versions).sort((a, b) => Versions[b] - Versions[a])[0];
         if (!v && proto > Versions[newest]) { spoof.proto = proto; spoof.version = String(cp.version || ""); opts.version = newest; }
         say("[join] world runs", String(cp.version || "?"), "protocol", String(cp.protocol || "?"),
