@@ -1011,6 +1011,29 @@ body.obs #mcplay, html.buddy #mcplay, html.buddy #btn-mcplay { display: none !im
 @media (max-height: 500px) { #spire { width: 100%; } #spire button, #spire .chk, #spire input, #spire select { min-height: 40px; } }
 body.obs #spire, html.buddy #spire, html.buddy #btn-spire { display: none !important; }
 
+/* ⋯ → Rosin → Bitaxe miner (rosin-miner.js): the same look as Rosin's Minecraft */
+#miner { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 8px;
+       background: rgba(12, 10, 6, 0.92); border: 1px solid #3b2414; border-radius: 12px; padding: 10px 12px;
+       max-height: max(140px, var(--tray-max)); overflow-y: auto; overflow-x: hidden;
+       -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; }
+#miner > * { min-width: 0; flex-shrink: 0; }
+#miner[hidden], #miner [hidden] { display: none !important; }
+#miner p { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#miner .mp-h { font-weight: 600; color: #e8c877; }
+#miner .mp-dim { opacity: 0.8; font-size: 14px; }
+#miner .mp-code { color: #ffe08a; font-weight: 600; }
+#miner .field { flex: 0 0 auto; }
+#miner input, #miner select, #miner textarea { min-height: 44px; font-size: 16px; box-sizing: border-box; width: 100%; }
+#miner .chk { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+#miner .chk input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: 0 0 auto; accent-color: #d0602a; }
+#miner .mp-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+#miner button { min-height: 44px; }
+#miner button:disabled { opacity: 0.5; }
+#miner a { color: #e8c877; font-size: 15px; }
+#miner .mp-primary { min-height: 48px; font-weight: 700; background: #12361b; border-color: #6fbf73; }
+@media (max-height: 500px) { #miner { width: 100%; } #miner button, #miner .chk, #miner input, #miner select { min-height: 40px; } }
+body.obs #miner, html.buddy #miner, html.buddy #btn-miner { display: none !important; }
+
 /* ⋯ sorted into groups (rosin-menu.js): a top row of everyday buttons, then Stream, Rosin and Settings, one open at a
    time. Same button look as before; the open group's button is lit like any open tray's. */
 #more .menu-groups { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; }

@@ -33,7 +33,7 @@
 
   const GROUPS = [
     { key: "stream", label: "Stream", ids: ["btn-twitch", "btn-obsws", "btn-mcplay", "btn-spire", "btn-discord"] },
-    { key: "rosin", label: "Rosin", ids: ["btn-faces", "btn-mind", "btn-lore", "btn-changes", "btn-mail"] },
+    { key: "rosin", label: "Rosin", ids: ["btn-faces", "btn-mind", "btn-lore", "btn-changes", "btn-mail", "btn-miner"] },
   ];
   const TOP = ["btn-host", "btn-imback", "btn-watch", "btn-chests", "btn-music", "btn-clips"];
   const GROUP_OF = {};
@@ -227,6 +227,7 @@
     { id: "mcplay-obs", panel: "mcplay", label: "Set up in OBS", range: [/^On stream$/, null] },
     { id: "spire-setup", panel: "spire", label: "Set up the game", range: [/^Set up the game$/, /^On stream \(OBS\)$/] },
     { id: "spire-obs", panel: "spire", label: "On stream (OBS)", range: [/^On stream \(OBS\)$/, null] },
+    { id: "miner-setup", panel: "miner", label: "Miner address and password", range: [/^Your miner$/, null] },
     { id: "wos", panel: "wos", label: "Words options",
       rows: [/^How often/, /^How many/, /^Leave the longest words/, /^The game in OBS/, /^Onrizon/] },
   ];

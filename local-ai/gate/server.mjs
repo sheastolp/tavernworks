@@ -44,6 +44,7 @@
 //   POST /api/discord/link, /unlink, /settings, /voice   Rosin's own Discord bot, which the gate keeps connected (see "Discord" below)
 //   GET/POST /api/mcplay/…   Rosin playing Minecraft as its own player (see "Rosin plays Minecraft")
 //   GET/POST /api/spire/…    Rosin playing its own run of Slay the Spire (see "Rosin plays Slay the Spire")
+//   GET/POST /api/miner/…    Sheamus's Bitaxe, the Bitcoin miner on his home network (see "Bitaxe")
 //   POST /api/mind/…      Rosin's notebook: memory, follow-ups, reminders, to-dos and background jobs (see "Rosin's mind")
 //   GET  /api/reply?id=…&from=N   the rest of a reply the browser lost hold of
 //   POST /api/stop?id=…           stop that reply
@@ -62,7 +63,7 @@
 import http from "node:http";
 import { createHash, timingSafeEqual, randomUUID, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, renameSync, statSync, existsSync, mkdirSync, unlinkSync, readdirSync, createReadStream, createWriteStream } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, networkInterfaces } from "node:os";
 import { join, dirname } from "node:path";
 import { Readable } from "node:stream";
 import { execFileSync, spawn } from "node:child_process";
@@ -162,13 +163,14 @@ const PAGE_TOOL_NAMES = new Set(["spotify_play", "spotify_queue", "spotify_contr
   "stage_pages", "stage_control", "stage_my_call", "obs_scenes", "obs_control",
   "twitch_channel", "twitch_poll", "twitch_prediction", "twitch_raid", "twitch_ad", "twitch_mod",
   "youtube_overview", "youtube_highlights", "youtube_make_clip", "youtube_short_script", "youtube_draft_replies", "youtube_draft_post",
-  "minecraft_play", "spire_play"]);
+  "minecraft_play", "spire_play", "miner_control"]);
 // Rosin's YouTube tools (rosin/rosin-youtube.js) run in the page through /api/youtube: they only fill the approval list.
 // Rosin's OBS tools (rosin/rosin-obs.js): scenes and sources through OBS WebSocket, run by the page on the PC with OBS.
 // Rosin's host powers (rosin/rosin-host.js): its Twitch tools, which the laptop carries out with his channel's link.
 // Rosin's Minecraft tool (rosin/rosin-mc-play.js): what Rosin does next in its own game, through /api/mcplay/do.
 // Rosin's Slay the Spire tool (rosin/rosin-spire.js): the big choices in its own run, through /api/spire/do.
-const PAGE_TOOLS = ["spotify", "stage", "obs", "twitch", "youtube", "minecraft", "spire"];   // told to the pages in /health, so they know these reach the model
+// Rosin's Bitaxe tool (rosin/rosin-miner.js): Sheamus's Bitcoin miner at home, through /api/miner/do.
+const PAGE_TOOLS = ["spotify", "stage", "obs", "twitch", "youtube", "minecraft", "spire", "miner"];   // told to the pages in /health, so they know these reach the model
 function pickTools(asked) {
   const names = asked.map((t) => String(t?.function?.name || ""));
   const out = WEB_TOOLS.filter((t) => names.includes(t.function.name));
@@ -1943,10 +1945,10 @@ const AWARE_KEY = /^aware\.d\.[\w-]{8,32}$/, AWARE_MAX = 16;
 const SYNC_PER_IP = { n: 900, ms: 10 * 60 * 1000 };     // a few devices waiting and posting their Twitch status
 const TWITCH_SAY = { n: 40, ms: 10 * 60 * 1000 };       // lines posted in Twitch chat
 const sync = { rev: 1, values: {}, site: { rev: 0, at: 0 } };
-const links = { spotify: null, twitch: null, discord: null, stage: null, host: null, spire: null };   // the secrets: refresh tokens, the Discord bot token and the stage pass, only on the laptop
+const links = { spotify: null, twitch: null, discord: null, stage: null, host: null, spire: null, miner: null };   // the secrets: refresh tokens, the Discord bot token and the stage pass, only on the laptop
 const persists = () => !!STATE_DIR;
 try { if (SYNC_FILE) { const j = JSON.parse(readFileSync(SYNC_FILE, "utf8")); if (j && typeof j.values === "object") { sync.values = j.values; sync.rev = (Number(j.rev) || 1) + 1; } } } catch {}
-try { if (SECRET_FILE) { const j = JSON.parse(readFileSync(SECRET_FILE, "utf8")); links.spotify = j.spotify || null; links.twitch = j.twitch || null; links.discord = j.discord || null; links.stage = j.stage || null; links.host = j.host || null; links.spire = j.spire || null; } } catch {}
+try { if (SECRET_FILE) { const j = JSON.parse(readFileSync(SECRET_FILE, "utf8")); links.spotify = j.spotify || null; links.twitch = j.twitch || null; links.discord = j.discord || null; links.stage = j.stage || null; links.host = j.host || null; links.spire = j.spire || null; links.miner = j.miner || null; } } catch {}
 function saveFile(file, data) {
   if (!file) return;
   try { writeFileSync(file + ".tmp", JSON.stringify(data), { mode: 0o600 }); renameSync(file + ".tmp", file); }
@@ -6437,6 +6439,153 @@ function spClaim(b) {
   return { ok: true, upto, after };
 }
 
+// ---------- Bitaxe: Sheamus's little Bitcoin miner on the home network ----------
+// Sheamus, Dec 31: "I want rosin to control a bitax gamma 601 that I have". The miner's own firmware (AxeOS, from
+// ESP-Miner) has a small web API on the home network, which a page on the internet can't reach but this laptop can.
+// The gate keeps the miner's address (and its AxeOS password, if it has one), and only ever does the few things below.
+// Pool, wallet, Wi-Fi, firmware and passwords are never read out to a page or changed from here.
+//
+// Its limits, whoever asks:
+//   - the address must be a private IPv4 one, and a miner must answer there before it's kept;
+//   - clock and core voltage only take values the miner itself lists for its chip (/api/system/asic);
+//   - Rosin (its tool, voice) stays at or under the chip's stock clock and voltage. Going past stock is only for
+//     Sheamus's own hand in the panel (by: "panel");
+//   - after the miner has shut down from heat, tuning stays off until he clears that on the miner's own page;
+//   - a fan set by hand never goes under 30%.
+//
+//   GET  /api/miner                 { linked, host, hasPass, online, error, status, options }
+//   POST /api/miner/link            { host, pass? }   check a miner answers there, then keep it
+//   POST /api/miner/unlink          forget it
+//   POST /api/miner/find            look for a Bitaxe on the laptop's own home network
+//   POST /api/miner/do              { what: pause|resume|restart|identify|fan|tune, fan?, mhz?, mv?, by? }
+const MN_PORT = Number(process.env.GATE_MINER_PORT) || 80;              // another port only for the tests
+const MN_LOOPBACK = process.env.GATE_MINER_LOOPBACK === "1";            // 127.0.0.1 only for the tests
+const MN_PER_IP = { n: 400, ms: 10 * 60 * 1000 };
+const MN_DO = { n: 60, ms: 10 * 60 * 1000 };
+const MN_FIND = { n: 6, ms: 10 * 60 * 1000 };
+const MN_FAN_MIN = 30;
+const MN_MAX_REPLY = 256 * 1024;
+const mnPrivate = (h) => {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (!m) return false;
+  const [a, b, c, d] = m.slice(1).map(Number);
+  if ([a, b, c, d].some((x) => x > 255)) return false;
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (MN_LOOPBACK && a === 127);
+};
+function mnHost(v) {
+  const h = String(v || "").trim().replace(/^http:\/\//i, "").replace(/\/.*$/, "");
+  if (!mnPrivate(h)) throw fail(400, "Type the miner's address on your home network, like 192.168.1.50. It's on the Bitaxe's own little screen.");
+  return h.split(".").map(Number).join(".");
+}
+async function mnCall(link, method, path, body, ms = 6000) {
+  const headers = {};
+  if (body) headers["content-type"] = "application/json";
+  if (link.pass) headers.authorization = "Basic " + Buffer.from("admin:" + link.pass).toString("base64");
+  let r, text = "";
+  try {
+    r = await fetch(`http://${link.host}:${MN_PORT}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, redirect: "error", signal: AbortSignal.timeout(ms) });
+    let size = 0; const chunks = [];
+    for await (const c of r.body || []) { size += c.length; if (size > MN_MAX_REPLY) throw new Error("too big"); chunks.push(c); }
+    text = Buffer.concat(chunks).toString("utf8");
+  } catch { throw fail(502, "The Bitaxe isn't answering. Check it's plugged in and on the same network as the laptop."); }
+  if (r.status === 401) throw fail(409, link.pass ? "The Bitaxe turned its password down. Type it again in ⋯ → Rosin → Bitaxe miner." : "The Bitaxe wants its AxeOS password. Add it in ⋯ → Rosin → Bitaxe miner.");
+  if (r.status === 404) throw fail(409, "The Bitaxe's firmware is too old for that. Update AxeOS on the miner's own page.");
+  if (!r.ok) throw fail(502, `The Bitaxe said no (${r.status}).`);
+  try { return JSON.parse(text); } catch { return {}; }
+}
+const mnNum = (v, digits = 0) => { const n = typeof v === "number" ? v : NaN; return Number.isFinite(n) ? Number(n.toFixed(digits)) : null; };
+const mnStr = (v, n = 40) => String(v ?? "").replace(/[^\w .:+/-]/g, "").slice(0, n);
+// Only these go to a page: nothing about the pool, the wallet or the Wi-Fi.
+function mnStatus(i) {
+  const ghs = mnNum(i.hashRate, 1), watts = mnNum(i.power, 1), on = (v) => v === true || v === 1;
+  return {
+    paused: on(i.miningPaused), overheated: on(i.overheat_mode), fault: i.power_fault ? mnStr(i.power_fault, 80) : "",
+    ghs, ghs1h: mnNum(i.hashRate_1h, 1), expectedGhs: mnNum(i.expectedHashrate, 1), watts,
+    jth: ghs > 0 && watts > 0 ? Number((watts / (ghs / 1000)).toFixed(1)) : null,
+    temp: mnNum(i.temp, 1), vrTemp: mnNum(i.vrTemp, 1), fan: mnNum(i.fanspeed), rpm: mnNum(i.fanrpm), autoFan: on(i.autofanspeed),
+    mhz: mnNum(i.frequency), mv: mnNum(i.coreVoltage), accepted: mnNum(i.sharesAccepted), rejected: mnNum(i.sharesRejected),
+    best: typeof i.bestDiff === "number" ? i.bestDiff : mnStr(i.bestDiff, 20), bestSession: typeof i.bestSessionDiff === "number" ? i.bestSessionDiff : mnStr(i.bestSessionDiff, 20),
+    blocks: mnNum(typeof i.blockFound === "boolean" ? Number(i.blockFound) : i.blockFound) || 0, uptime: mnNum(i.uptimeSeconds), chip: mnStr(i.ASICModel), board: mnStr(i.boardVersion), version: mnStr(i.version),
+  };
+}
+const mnIs = (i) => !!i && typeof i === "object" && /^BM\d{4}/.test(String(i.ASICModel || "")) && "frequency" in i;
+async function mnOptions(link) {
+  const a = await mnCall(link, "GET", "/api/system/asic").catch(() => null);
+  const list = (v) => (Array.isArray(v) ? v.filter((x) => Number.isInteger(x) && x > 0).slice(0, 40).sort((x, y) => x - y) : []);
+  const mhz = list(a?.frequencyOptions), mv = list(a?.voltageOptions);
+  if (!mhz.length || !mv.length || !(a.defaultFrequency > 0) || !(a.defaultVoltage > 0)) return null;
+  return { mhz, mv, stockMhz: a.defaultFrequency, stockMv: a.defaultVoltage, model: mnStr(a.deviceModel) };
+}
+async function mnGet() {
+  const link = links.miner;
+  if (!link) return { linked: false };
+  const base = { linked: true, host: link.host, hasPass: !!link.pass };
+  try {
+    const i = await mnCall(link, "GET", "/api/system/info");
+    if (!mnIs(i)) throw fail(502, "Something else answers at the miner's address now. Find the Bitaxe again.");
+    return { ...base, online: true, error: "", status: mnStatus(i), options: await mnOptions(link) };
+  } catch (e) { return { ...base, online: false, error: e.status ? e.message : "Couldn't read the Bitaxe.", status: null, options: null }; }
+}
+async function mnLink(b) {
+  const host = mnHost(b.host), old = links.miner;
+  // a password goes only to the miner it was typed for
+  const pass = typeof b.pass === "string" && b.pass ? b.pass.slice(0, 128) : old?.host === host ? old.pass || "" : "";
+  const i = await mnCall({ host, pass }, "GET", "/api/system/info");
+  if (!mnIs(i)) throw fail(400, "Something answers there, but it isn't a Bitaxe.");
+  links.miner = { host, pass, at: Date.now() }; saveLinks();
+  return mnGet();
+}
+// The laptop's own home network only (its Wi-Fi or cable, at most the 254 addresses next to it), never a VPN or Docker.
+async function mnFind() {
+  const nets = new Set();
+  for (const [name, list] of Object.entries(networkInterfaces())) {
+    if (!MN_LOOPBACK && /^(lo|docker|br-|veth|virbr|tailscale|tun|wg|zt)/i.test(name)) continue;
+    for (const a of list || []) if (a.family === "IPv4" && mnPrivate(a.address)) nets.add(a.address.split(".").slice(0, 3).join("."));
+  }
+  const all = [...nets].slice(0, 3).flatMap((n) => Array.from({ length: 254 }, (_, k) => `${n}.${k + 1}`)), found = [];
+  let at = 0;
+  const one = async () => {
+    while (at < all.length) {
+      const host = all[at++];
+      const i = await mnCall({ host }, "GET", "/api/system/info", null, 2500).catch(() => null);
+      if (mnIs(i)) found.push({ host, chip: mnStr(i.ASICModel), board: mnStr(i.boardVersion), name: mnStr(i.hostname) });
+    }
+  };
+  await Promise.all(Array.from({ length: 48 }, one));
+  return { found: found.slice(0, 10) };
+}
+async function mnDo(b) {
+  const link = links.miner, what = String(b.what || ""), hand = b.by === "panel";
+  if (!link) throw fail(409, "No Bitaxe is set up yet. Add it in ⋯ → Rosin → Bitaxe miner.");
+  // Checked every time: the router may have given the miner's address to something else.
+  const now = await mnCall(link, "GET", "/api/system/info");
+  if (!mnIs(now)) throw fail(502, "Something else answers at the miner's address now. Find the Bitaxe again.");
+  const done = (did) => { console.log(new Date().toISOString(), "miner:", did); return { ok: true, did }; };
+  if (what === "pause" || what === "resume") { await mnCall(link, "POST", "/api/system/" + what); return done(what === "pause" ? "Mining is paused." : "Mining is running again."); }
+  if (what === "restart") { await mnCall(link, "POST", "/api/system/restart"); return done("The Bitaxe is restarting. It takes a minute or so to get going."); }
+  if (what === "identify") { await mnCall(link, "POST", "/api/system/identify"); return done("The Bitaxe is saying hi on its screen."); }
+  if (what === "fan") {
+    if (b.fan === "auto") { await mnCall(link, "PATCH", "/api/system", { autofanspeed: 1 }); return done("The fan runs itself."); }
+    const n = typeof b.fan === "number" ? Math.round(b.fan) : NaN;
+    if (!(n >= MN_FAN_MIN && n <= 100)) throw fail(400, `The fan is auto, or ${MN_FAN_MIN} to 100 percent.`);
+    await mnCall(link, "PATCH", "/api/system", { autofanspeed: 0, ["manualFanSpeed" in now ? "manualFanSpeed" : "fanspeed"]: n });
+    return done(`The fan is set to ${n}%.`);
+  }
+  if (what === "tune") {
+    if (mnStatus(now).overheated) throw fail(409, "The Bitaxe shut itself down from heat. Check its fan and heatsink, then clear the warning on the miner's own page before tuning it.");
+    const o = await mnOptions(link);
+    if (!o) throw fail(502, "The Bitaxe didn't say which clocks and voltages its chip takes, so nothing was changed.");
+    const mhz = b.mhz == null ? null : Number(b.mhz), mv = b.mv == null ? null : Number(b.mv);
+    if (mhz == null && mv == null) throw fail(400, "Say which clock (MHz) or core voltage (mV).");
+    if (mhz != null && !o.mhz.includes(mhz)) throw fail(400, `The clock can be ${o.mhz.join(", ")} MHz.`);
+    if (mv != null && !o.mv.includes(mv)) throw fail(400, `The core voltage can be ${o.mv.join(", ")} mV.`);
+    if (!hand && (mhz > o.stockMhz || mv > o.stockMv)) throw fail(403, `That's past stock (${o.stockMhz} MHz, ${o.stockMv} mV). Overclocking is only done by hand, in ⋯ → Rosin → Bitaxe miner.`);
+    await mnCall(link, "PATCH", "/api/system", { ...(mhz != null ? { frequency: mhz } : {}), ...(mv != null ? { coreVoltage: mv } : {}) });
+    return done(`The Bitaxe is set to ${[mhz != null ? mhz + " MHz" : "", mv != null ? mv + " mV" : ""].filter(Boolean).join(" at ")}.`);
+  }
+  throw fail(400, "Rosin doesn't know that one for the miner.");
+}
+
 // ── Server ──
 const server = http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : null;
@@ -6461,7 +6610,7 @@ const server = http.createServer(async (req, res) => {
         pool().catch(() => null),
       ]);
       const voices = await ttsReady();
-      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, fixes: true, ads: true, redeem: true, mcplay: true, mcplayInstalled: mcInstalled(), spire: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
+      return send(res, 200, { ok: true, gate: "Local AI", locked: true, keySet: !!KEY_HASH, ollama, search, whisper, voices, pool: !!poolUrl(), poolVision: !!p?.vision, video: !!VIDEO_URL, selfUpdate: !!GH_TOKEN, githubToken: GH_LOADED.shape, google: !!GOOGLE, youtube: !!GOOGLE && gHas("youtube"), clips: true, chests: true, minecraft: true, mckills: true, killlead: true, anygame: true, offstream: true, transcripts: true, races: true, remote: true, mind: true, fixes: true, ads: true, redeem: true, mcplay: true, mcplayInstalled: mcInstalled(), spire: true, miner: true, pageTools: PAGE_TOOLS, sync: true, syncPersist: persists() }, origin);
     }
     // A page of Sheamus's in OBS waiting for Rosin's commands: its stage pass is enough (the laptop key works too).
     if (req.method === "POST" && url.pathname === "/api/stage/pull") {
@@ -6679,6 +6828,17 @@ const server = http.createServer(async (req, res) => {
       spire.pageAt = Date.now();
       if (spKind2 === "pass") { if (b.renew === true) { links.spire = null; } return send(res, 200, { pass: spirePass() }, origin); }
       return send(res, 200, spKind2 === "settings" ? spSettings(b) : spKind2 === "do" ? spDo(b) : spClaim(b), origin);
+    }
+    if (req.method === "GET" && url.pathname === "/api/miner") {
+      if (!allowed("mn:" + clientIp(req), MN_PER_IP)) return send(res, 429, { error: "Too many miner checks. Wait a few minutes." }, origin);
+      return send(res, 200, await mnGet(), origin);
+    }
+    const mnKind = /^\/api\/miner\/(link|unlink|find|do)$/.exec(url.pathname)?.[1];
+    if (mnKind && req.method === "POST") {
+      if (!allowed((mnKind === "find" ? "mnfind:" : "mndo:") + clientIp(req), mnKind === "find" ? MN_FIND : MN_DO)) return send(res, 429, { error: "That's a lot of miner orders. Wait a few minutes." }, origin);
+      const b = await readJson(req);
+      if (mnKind === "unlink") { links.miner = null; saveLinks(); return send(res, 200, await mnGet(), origin); }
+      return send(res, 200, mnKind === "link" ? await mnLink(b) : mnKind === "find" ? await mnFind() : await mnDo(b), origin);
     }
     const mindKind = /^\/api\/mind\/(get|note|forget|edit|follow|remind|fire|todo|digest|job|fix)$/.exec(url.pathname)?.[1];
     if (mindKind && req.method === "POST") {

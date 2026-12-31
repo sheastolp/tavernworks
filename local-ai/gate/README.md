@@ -475,6 +475,27 @@ the Spire → Manage → Browse local files) has what the bridge said; it waits 
 (one device speaks each batch), `POST /api/spire/pass { renew }` (key), `POST /api/spire/step { msg }` (spire pass: the
 bridge). The state rides along in `/api/sync` as `spire`. Health shows `"spire":true`.
 
+## Bitaxe miner (optional)
+
+Rosin can check on and control Sheamus's Bitaxe (a Gamma 601; any Bitaxe on AxeOS / ESP-Miner should answer the same way).
+The miner's API only exists on the home network, so this gate, on the laptop, talks to it; the laptop and the miner have
+to be on the same network. Nothing extra to install.
+
+Set up, once: ⋯ → Rosin → **Bitaxe miner** → **Find my Bitaxe**, or type the address from the miner's little screen. If
+AxeOS has a password, type it there too. The gate checks that a miner really answers, then keeps the address and password in
+`links.json` in the state folder (no page ever gets the password back). Give the miner a fixed address in the router, or
+it has to be found again when its address changes.
+
+Then: "Rosin, how's the miner?", "pause the miner", "resume the miner", or ask for the fan, a restart or a slower clock.
+Limits, held by the gate: clock and core voltage only take values the miner lists for its own chip; Rosin stays at or
+under stock (a Gamma's is 525 MHz, 1150 mV) and going past that only works by hand in the panel; no tuning after an
+overheat shutdown until it's cleared on the miner's page; a hand-set fan is 30% or more. Pool, wallet, Wi-Fi and firmware are never shown or
+changed. Twitch viewers can't use it. A pause lasts until it's resumed or the miner restarts.
+
+`GET /api/miner`, `POST /api/miner/link { host, pass }`, `/unlink`, `/find`, and `/do { what, fan, mhz, mv, by }` (`what`:
+`pause`, `resume`, `restart`, `identify`, `fan` with `"auto"` or a percent, `tune`). All need the key. Health shows
+`"miner":true`.
+
 ## Settings
 
 Environment variables, set with `Environment=` in the service file:

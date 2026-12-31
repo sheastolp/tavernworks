@@ -320,6 +320,14 @@ jobs:
         if: always()
         working-directory: .github/rosin-tests
         run: node test_spire_overlay.js
+      - name: Rosin and the Bitaxe miner on the laptop (stand-in miner)
+        if: always()
+        working-directory: .github/rosin-tests
+        run: node test_miner_gate.js
+      - name: Rosin and the Bitaxe miner in the page
+        if: always()
+        working-directory: .github/rosin-tests
+        run: SHOTS="$RUNNER_TEMP/shots" node test_miner_page.js
       - name: Gate log
         if: always()
         run: tail -n 80 "$RUNNER_TEMP/gate.log" || true
